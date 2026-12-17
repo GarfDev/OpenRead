@@ -1,0 +1,131 @@
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { randomBytes, createHash } from 'node:crypto'
+import { mkdtemp, rm, writeFile, readFile, symlink, mkdir } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { createInterface } from 'node:readline'
+import { once } from 'node:events'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { chromium } from 'playwright-core'
+import { readCatalog, CHUNK } from './swarm.js'
+const temp = await mkdtemp(join(tmpdir(), 'openread-web-seed-'))
+const children = []
+const filename = 'Phiên bản thử.epub'
+const bytes = randomBytes(8 * CHUNK + 3)
+const id = createHash('sha256').update(bytes).digest('hex')
+const row = 'tr[data-id="' + id + '"]'
+const binary = process.env.OPENREAD_HOST || './host/target/debug/openread-host'
+const html = await readFile('OpenRead.html', 'utf8')
+let browser
+async function host() {
+  const child = spawn(binary, ['--share', temp, '--listen', '127.0.0.1:0', '--scan-seconds', '2'], {
+    stdio: ['ignore', 'pipe', 'inherit'],
+  })
+  children.push(child)
+  for await (const line of createInterface({ input: child.stdout })) {
+    if (line.startsWith('Listening on ')) return { child, origin: new URL(line.slice(13)).origin }
+  }
+  throw Error('Host failed to start')
+}
+async function stop(child) {
+  if (child.exitCode === null && child.signalCode === null) {
+    const exit = once(child, 'exit')
+    child.kill('SIGTERM')
+    await exit
+  }
+}
+try {
+  await writeFile(join(temp, filename), bytes)
+  await writeFile(join(temp, '.hidden.txt'), 'not shared')
+  await mkdir(join(temp, 'nested'))
+  await writeFile(join(temp, 'nested', 'other.md'), 'not shared')
+  await symlink(join(temp, '.hidden.txt'), join(temp, 'link.pdf'))
+  const [a, b] = await Promise.all([host(), host()])
+  const api = a.origin + '/openread/v1'
+  const res = await fetch(api + '/catalog')
+  const payload = await res.json()
+  assert.equal(payload.version, 1)
+  const catalog = readCatalog(payload)
+  assert.equal(catalog.books.size, 1)
+  assert.equal(catalog.books.get(id).name, filename)
+  assert.equal(
+    (await fetch(api + '/catalog', { headers: { 'If-None-Match': res.headers.get('etag') } }))
+      .status,
+    304,
+  )
+  assert.equal(await (await fetch(a.origin + '/')).text(), html)
+  assert.deepEqual(
+    new Uint8Array(await (await fetch(api + '/pieces/' + id + '/8')).arrayBuffer()),
+    new Uint8Array(bytes.subarray(8 * CHUNK)),
+  )
+  assert.equal(await (await fetch(a.origin + '/OpenRead.html')).text(), html)
+  assert.equal((await fetch(api + '/pieces/' + id + '/9')).status, 404)
+  assert.equal((await fetch(api + '/catalog', { method: 'POST' })).status, 405)
+  assert.equal((await fetch(a.origin + '/other.md')).status, 404)
+  console.log('PASS Rust catalog, read-only routes, ETag and standalone file')
+  if (!process.env.OPENREAD_API_ONLY) {
+    browser = await chromium.launch({ channel: 'chrome' })
+    const page = await browser.newPage()
+    const errors = []
+    page.setDefaultTimeout(10000)
+    page.on('pageerror', (e) => errors.push(e.message))
+    await page.routeWebSocket('**/*', (socket) => socket.close())
+    await page.goto(a.origin)
+    await page
+      .locator(row + ' .seed')
+      .filter({ hasText: '1' })
+      .waitFor()
+    await page.click('#manageHosts')
+    await page.fill('#hostAddresses', b.origin)
+    await page.click('#saveHosts')
+    await page
+      .locator(row + ' .seed')
+      .filter({ hasText: '2' })
+      .waitFor()
+    await page.reload()
+    await page
+      .locator(row + ' .seed')
+      .filter({ hasText: '2' })
+      .waitFor()
+    const origins = new Set()
+    let stopped = false
+    await page.route('**/openread/v1/pieces/**', async (route) => {
+      const origin = new URL(route.request().url()).origin
+      origins.add(origin)
+      if (origin === b.origin && !stopped) {
+        stopped = true
+        await stop(b.child)
+        return route.abort()
+      }
+      return route.continue()
+    })
+    await page.click(row + ' .primary')
+    const [download] = await Promise.all([page.waitForEvent('download'), page.click('#download')])
+    assert.deepEqual(await readFile(await download.path()), bytes)
+    assert.equal(download.suggestedFilename(), filename)
+    assert.equal(origins.size, 2)
+    await page.click('#manageHosts')
+    await page.fill('#hostAddresses', '')
+    await page.click('#saveHosts')
+    await page
+      .locator(row + ' .seed')
+      .filter({ hasText: '1' })
+      .waitFor()
+    assert.deepEqual(errors, [])
+    console.log('PASS same-site discovery, saved host, failover and byte-exact download')
+  }
+  await rm(join(temp, filename))
+  assert.equal((await fetch(api + '/pieces/' + id + '/0')).status, 404)
+  await writeFile(join(temp, 'new.txt'), 'new')
+  await sleep(2600)
+  assert.deepEqual(
+    (await (await fetch(api + '/catalog')).json()).books.map((b) => b.name),
+    ['new.txt'],
+  )
+  console.log('PASS withdrawal and live rescan')
+} finally {
+  await browser?.close()
+  await Promise.all(children.map(stop))
+  await rm(temp, { recursive: true, force: true })
+}

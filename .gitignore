@@ -8,3 +8,6 @@ mobile.png
 OpenRead-web.zip
 SHA256SUMS
 dark.png
+
+/host/target/
+/release/

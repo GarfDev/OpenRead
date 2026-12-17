@@ -1,3 +1,4 @@
+import { hostOrigin, parseHosts, observeHost } from './webseeds.js'
 import {
   storage,
   beginCheckpoint,
@@ -138,8 +139,90 @@ function completeOrCovered(book) {
   const masks = [...providers(peers, book).values()]
   return book.parts.every((_, i) => masks.some((mask) => mask[i] === '1'))
 }
+const webSeeds = new Map()
+const directCount = () => peers.size - [...peers.values()].filter((p) => p.origin).length
+let hostList = []
+let site
+try {
+  if (location.protocol === 'https:' || location.protocol === 'http:')
+    site = hostOrigin(location.origin)
+} catch {
+  /* Remote hosts must use HTTPS. */
+}
+
+function showHosts() {
+  const rows = []
+  for (const origin of webSeeds.keys()) {
+    const source = peers.get('host:' + origin)
+    if (origin === site && !source && !hostList.includes(origin)) continue
+    const item = document.createElement('li')
+    item.textContent =
+      origin +
+      ' · ' +
+      (source ? amount(source.books.size, 'book', 'tựa sách') : t('Unavailable', 'Chưa kết nối'))
+    rows.push(item)
+  }
+  $('hostList').replaceChildren(...rows)
+}
+
+function syncHosts() {
+  const desired = new Set(hostList)
+  if (site) desired.add(site)
+  for (const [origin, stop] of webSeeds)
+    if (!desired.has(origin)) {
+      webSeeds.delete(origin)
+      stop()
+    }
+  for (const origin of desired) {
+    if (webSeeds.has(origin)) continue
+    const key = 'host:' + origin
+    webSeeds.set(
+      origin,
+      observeHost(origin, (source) => {
+        if (source) {
+          peers.set(key, source)
+          for (const book of source.books.values()) remember(book)
+        } else peers.delete(key)
+        job?.wake?.()
+        network()
+        render()
+        showHosts()
+      }),
+    )
+  }
+  showHosts()
+}
+
+$('manageHosts').onclick = () => {
+  $('hostAddresses').value = hostList.join('\n')
+  text('hostError', '')
+  showHosts()
+  $('hosts').showModal()
+}
+$('saveHosts').onclick = () => {
+  try {
+    hostList = parseHosts($('hostAddresses').value)
+  } catch {
+    text(
+      'hostError',
+      t(
+        'Enter up to five HTTPS origins, one per line. HTTP is allowed on localhost.',
+        'Nhập tối đa 5 địa chỉ HTTPS, mỗi dòng một địa chỉ. Có thể dùng HTTP trên localhost.',
+      ),
+    )
+    return
+  }
+  try {
+    localStorage.setItem('openread.hosts', hostList.join('\n'))
+  } catch {
+    warn(t('Host settings apply to this tab only.', 'Danh sách host chỉ áp dụng cho tab này.'))
+  }
+  syncHosts()
+  $('hosts').close()
+}
+
 function announce(target) {
-  if (!list || !peers.size) return
+  if (!list || !directCount()) return
   const partial =
     job?.share && !seeds.has(job.id) ? { book: job.book, have: job.done.join('') } : null
   list
@@ -183,15 +266,23 @@ function network() {
     : 0
   const status = $('network')
   const online = navigator.onLine
+  const direct = directCount()
+  const hosts = peers.size - direct
   const state = !online ? 'offline' : peers.size ? 'connected' : relays ? 'searching' : 'connecting'
-  if (relays || peers.size) {
+  if (relays || direct) {
     reconnecting = true
     retryDelay = 1000
   }
   const label = !online
     ? t('Offline', 'Ngoại tuyến')
     : peers.size
-      ? amount(peers.size, 'peer', 'peer') + ' · ' + amount(relays, 'relay', 'relay')
+      ? [
+          direct ? amount(direct, 'peer', 'peer') : '',
+          hosts ? amount(hosts, 'host', 'host') : '',
+          amount(relays, 'relay', 'relay'),
+        ]
+          .filter(Boolean)
+          .join(' · ')
       : relays
         ? t('Finding peers', 'Đang tìm peer') + ' · ' + amount(relays, 'relay', 'relay')
         : reconnecting
@@ -208,7 +299,7 @@ function disconnect() {
   clearTimeout(recoveryTimer)
   const previous = room
   room = list = piece = have = null
-  peers.clear()
+  for (const [id, source] of peers) if (!source.origin) peers.delete(id)
   if (previous) leaving = previous.leave().catch(() => {})
   reconnecting = true
   network()
@@ -251,7 +342,7 @@ function listen(session) {
     if (room === session) retry()
   })
   session.onError(({ code }) => {
-    if (room === session && code === 'relay-failed' && !peers.size) retry()
+    if (room === session && code === 'relay-failed' && !directCount()) retry()
   })
   list = session.makeAction('catalog')
   piece = session.makeAction('piece', { kind: 'request' })
@@ -702,8 +793,11 @@ async function download(id, reseed, restored) {
   try {
     const result = await receive(transfer, {
       peers,
-      request: (pid, index, signal) =>
-        piece.request({ id, index }, { target: pid, timeoutMs: 12000, signal }),
+      request: (pid, index, signal) => {
+        const source = peers.get(pid)
+        if (source?.request) return source.request(id, index, signal)
+        return piece.request({ id, index }, { target: pid, timeoutMs: 12000, signal })
+      },
       waiting: (count) =>
         text(
           'jobStatus',
@@ -837,6 +931,12 @@ async function start() {
     }
   }
   render()
+  try {
+    hostList = parseHosts(localStorage.getItem('openread.hosts') || '')
+  } catch {
+    /* Browser storage is optional. */
+  }
+  syncHosts()
   window.addEventListener('offline', disconnect)
   window.addEventListener('online', () => {
     connect()
@@ -844,7 +944,7 @@ async function start() {
     // Give it one fresh attempt if no direct connection returned.
     clearTimeout(recoveryTimer)
     recoveryTimer = setTimeout(() => {
-      if (room && !peers.size && navigator.onLine) retry()
+      if (room && !directCount() && navigator.onLine) retry()
     }, 18000)
   })
   const resume = () => {

@@ -641,6 +641,22 @@
         min-height: 40px;
       }
     }
+    #hostAddresses {
+      font: inherit;
+      width: 100%;
+      padding: 8px;
+      resize: vertical;
+      background: transparent;
+      color: inherit;
+      border: 1px solid #998673;
+    }
+    #hostList {
+      padding-left: 18px;
+      overflow-wrap: anywhere;
+    }
+    #hostError {
+      color: #b35331;
+    }
   </style>
   <header>
     <div class="topline">
@@ -824,14 +840,39 @@
     </div>
     <footer>
       <p>
-        Seeds have complete copies. Leechers are downloading. Counts reflect connected peers only.
+        Seeds have complete copies. Leechers are downloading. Counts include connected peers and
+        hosts.
       </p>
       <div class="links">
-        <button id="shareApp">Share OpenRead</button><button id="helpApp">Help</button>
+        <button id="shareApp">Share OpenRead</button><button id="manageHosts">Hosts</button
+        ><button id="helpApp">Help</button>
       </div>
-      <span id="version">OpenRead · v0.10.0 · MIT</span>
+      <span id="version">OpenRead · v0.11.0 · MIT</span>
     </footer>
   </main>
+  <dialog id="hosts">
+    <h2>Book hosts</h2>
+    <p>
+      OpenRead also checks the current site for a catalog. Add up to five trusted hosts. They can
+      see your IP address and the pieces you request.
+    </p>
+    <label for="hostAddresses">One HTTPS address per line</label>
+    <textarea
+      id="hostAddresses"
+      rows="4"
+      placeholder="https://books.example.org"
+      spellcheck="false"
+      autocapitalize="off"
+    ></textarea>
+    <small
+      >Remove an address and save to disconnect. Browser peers keep working independently.</small
+    >
+    <ul id="hostList"></ul>
+    <div role="alert" id="hostError"></div>
+    <div class="tools">
+      <button data-close>Cancel</button><button id="saveHosts" class="primary">Save hosts</button>
+    </div>
+  </dialog>
   <dialog id="gettingStarted">
     <h2>Getting started</h2>
     <ol>

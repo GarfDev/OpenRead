@@ -11,7 +11,8 @@
     "check": "prettier --check . && npm run lint && npm test && npm run build",
     "lint": "eslint .",
     "test:ui": "node onboarding.mjs && node download-check.mjs",
-    "test:ipad": "npm run build && node ipad.mjs"
+    "test:ipad": "npm run build && node ipad.mjs",
+    "test:host": "cargo build --locked --manifest-path host/Cargo.toml && node host-test.mjs"
   },
   "dependencies": {
     "trystero": "0.27.0"
@@ -25,7 +26,7 @@
     "prettier": "3.10.3",
     "puppeteer-core": "26.3.0"
   },
-  "version": "0.10.0",
+  "version": "0.11.0",
   "license": "MIT",
   "description": "Browser-based, peer-to-peer library for redistributable books",
   "engines": {

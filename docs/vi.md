@@ -1,6 +1,6 @@
 # OpenRead · Hướng dẫn nhanh
 
-[README tiếng Anh](../README.md) · [Tải ứng dụng](../OpenRead.html) · [Quyền riêng tư](../SECURITY.md)
+[README tiếng Anh](../README.md) · [Tải ứng dụng](https://github.com/GarfDev/OpenRead/releases/latest/download/OpenRead.html) · [Quyền riêng tư](../SECURITY.md)
 
 OpenRead giúp bạn tìm và tải sách trực tiếp từ người đang chia sẻ. Bạn tự chọn sách muốn seed. Ứng dụng tải tệp gốc để bạn mở bằng phần mềm mình thích.
 
@@ -8,12 +8,23 @@ OpenRead giúp bạn tìm và tải sách trực tiếp từ người đang chia
 
 ## Thử với hai máy
 
-1. Mở [OpenRead.html](../OpenRead.html) trên GitHub, chọn **Download raw file**, rồi mở tệp đã tải xuống bằng Chrome trên máy tính. Chọn **Tiếng Việt** ở góc trên bên phải.
+1. Tải [OpenRead.html](https://github.com/GarfDev/OpenRead/releases/latest/download/OpenRead.html) từ GitHub Releases rồi mở tệp đã tải xuống bằng Chrome trên máy tính. Chọn **Tiếng Việt** ở góc trên bên phải.
 2. Chọn **Mời bạn** để gửi một bản ứng dụng sạch cho máy thứ hai. Ứng dụng tự kết nối khi mở. Hai máy cùng tham gia mạng công cộng.
 3. Ở máy thứ nhất, chọn **Góp sách cho cộng đồng → Dùng tuyển tập 3 truyện mẫu**, xác nhận quyền chia sẻ và bắt đầu seed.
 4. Ở máy thứ hai, tìm **Ba truyện ngắn** rồi bấm **Tải**. Để trống ô chia sẻ nếu chỉ muốn tải về.
 
 Tên tuyển tập theo ngôn ngữ của máy góp sách. Nếu máy đó dùng tiếng Anh, tìm **Three Short Stories**.
+
+## Chạy host riêng bằng Rust
+
+Tải [bản Linux hoặc macOS](https://github.com/GarfDev/OpenRead/releases/latest) đúng kiến trúc máy, giải nén rồi chạy hai lệnh sau trong thư mục vừa giải nén.
+
+```sh
+mkdir -p "$HOME/OpenRead-books"
+./openread-host --share "$HOME/OpenRead-books"
+```
+
+Chỉ đặt sách bạn có quyền phân phối vào thư mục này. Vào [trang cục bộ](http://127.0.0.1:7331/) để xem danh mục. Tiến trình Rust vẫn cấp sách khi bạn đóng tab. Để chia sẻ qua Internet, cần một địa chỉ HTTPS chuyển tiếp tới host. Người nhận mở trực tiếp địa chỉ này hoặc thêm vào mục **Host** trên bản HTML. Host không tự quảng bá qua Nostr. Xem [hướng dẫn vận hành](../host/README.md).
 
 ## Khi đang tải
 

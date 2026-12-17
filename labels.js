@@ -35,9 +35,17 @@ export const vietnamese = {
   'Peers downloading': 'Số người đang tải',
   Action: 'Thao tác',
   'No matching books.': 'Không có sách phù hợp.',
-  'Seeds have complete copies. Leechers are downloading. Counts reflect connected peers only.':
-    'Seed là số nguồn đầy đủ. Leech là số người đang tải. Chỉ tính các peer đã kết nối.',
+  'Seeds have complete copies. Leechers are downloading. Counts include connected peers and hosts.':
+    'Seed là số nguồn đầy đủ. Leech là số người đang tải. Tính cả peer và host đã kết nối.',
   'Share OpenRead': 'Chia sẻ OpenRead',
+  Hosts: 'Host',
+  'Book hosts': 'Host chia sẻ sách',
+  'OpenRead also checks the current site for a catalog. Add up to five trusted hosts. They can see your IP address and the pieces you request.':
+    'OpenRead tự tìm danh mục trên trang hiện tại. Bạn có thể thêm tối đa 5 host tin cậy. Host có thể thấy IP và những phần bạn yêu cầu.',
+  'One HTTPS address per line': 'Mỗi dòng một địa chỉ HTTPS',
+  'Remove an address and save to disconnect. Browser peers keep working independently.':
+    'Xóa địa chỉ rồi lưu để ngắt kết nối. Các peer trình duyệt vẫn hoạt động độc lập.',
+  'Save hosts': 'Lưu host',
   Help: 'Hướng dẫn',
   'Getting started': 'Lần đầu dùng OpenRead',
   'Open OpenRead.html in desktop Chrome. Three sample stories are available offline.':

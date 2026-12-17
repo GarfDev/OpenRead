@@ -1,0 +1,20 @@
+[Unit]
+Description=OpenRead read-only web seed
+After=network.target
+
+[Service]
+Type=simple
+User=openread
+Group=openread
+ExecStart=/usr/local/bin/openread-host --share /srv/openread/books --listen 127.0.0.1:7331
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

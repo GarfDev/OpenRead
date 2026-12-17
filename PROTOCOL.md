@@ -27,3 +27,12 @@ Only checked bytes enter the availability mask. The final digest must match befo
 An active tab keeps its manifest, opt-in flag, start time and random transfer token in session storage. IndexedDB holds each verified piece under the start time, token and piece index in a separate database. On reload, the tab validates the manifest and rechecks every saved piece against its pinned SHA-256 before advertising or using it. Missing or damaged pieces are requested again. A cached complete file takes precedence. Recovery requires the same browser session and surviving storage.
 
 On completion or cancellation the client drops its session record and requests deletion of its partial pieces. A new visit prunes abandoned records whose start time is more than 24 hours old. Closing or force-quitting the browser may prevent cleanup until a future visit. A storage failure leaves an in-memory transfer usable while the tab remains open.
+
+## Optional web seed protocol v1
+
+A web seed is an independent read-only source. Browsers check their own HTTPS origin and up to five manually configured origins. HTTP is supported for loopback testing. No host URLs are learned from peers. There is no registry or mandatory host.
+
+- `GET /openread/v1/catalog` returns JSON of the form `{"version":1,"books":[...],"wanted":""}` with at most 50 full manifests. All supported extensions use `books` here. The response includes an ETag. The browser limits each decoded response to 350,000 bytes.
+- `GET /openread/v1/pieces/{sha256}/{index}` returns raw bytes for a zero-based index, at most 262,144 bytes. The final piece can be shorter. Unknown, changed and missing pieces return 404. Busy hosts may return 503. The client applies the same pinned piece and whole-file hash checks as for WebRTC.
+- Catalog refreshes normally occur every 30 seconds. Requests omit credentials, refuse redirects and time out after 12 seconds. An unavailable source can return on a later poll. Removing a configured origin cancels its pending requests. The origin that serves the page is checked automatically.
+- `GET /` serves the browser app, `GET /OpenRead.html` downloads the same bytes and `GET /healthz` tests HTTP liveness.

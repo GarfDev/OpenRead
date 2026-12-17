@@ -11,3 +11,9 @@ An unfinished download leaves a temporary manifest and its sharing selection in 
 If a vulnerability is found, report it privately to the maintainer using the channel that supplied this copy, or use private vulnerability reporting if the source repository has it enabled. Include the version, minimal synthetic reproduction and impact. Do not publish sensitive data or exploit details in public issues.
 
 OpenRead downloads raw files without unpacking archives or rendering their contents. Use an up-to-date application to open trusted downloads. Extensions are checked but are not proof of content type.
+
+## Dedicated hosts
+
+The host is a public, read-only distributor with no authentication. Its default listener is loopback. CORS permits any website that the browser allows to reach the host to read its catalog and pieces, even on loopback. Never select a personal documents folder. Use a dedicated directory, a non-privileged account and read-only permissions. Do not place secrets, keys or server configuration inside it. Anyone with access may keep copies after you withdraw a file.
+
+The browser contacts its current origin and hosts you add. Hosts can observe your IP address and the book IDs and indices you request. Enter only origins you trust. A host serving the web app also controls the JavaScript on that origin. Use the standalone release with a manually entered HTTPS host if you prefer to keep the app separate. Hosts are never taken from remote catalogs.
