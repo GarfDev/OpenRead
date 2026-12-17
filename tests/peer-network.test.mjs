@@ -42,7 +42,7 @@ function fakeRoom() {
     },
   }
 }
-function setup() {
+function setup(sockets = {}) {
   const catalog = new Catalog()
   const rooms = []
   const rtc = createPeerNetwork({
@@ -51,7 +51,7 @@ function setup() {
       rooms.push(room)
       return room
     },
-    getRelaySockets: () => ({}),
+    getRelaySockets: () => sockets,
     online: () => true,
     onSource: (id, source) => catalog.updateSource(id, source),
     onChange: () => {},
@@ -228,4 +228,36 @@ test('routing skips empty slots and uses a later replica when a holder disconnec
   assert.equal(await query(), 1)
   assert.deepEqual(asked, ['e'])
   rtc.disconnect()
+})
+
+test('relay rows show observed acknowledgements and reset on reconnect', async () => {
+  const url = 'wss://relay.example:8443/room?private=1'
+  const socket = Object.assign(new EventTarget(), { readyState: 1 })
+  const sockets = { [url]: socket }
+  const { rtc } = setup(sockets)
+  await rtc.connect()
+  const row = () => rtc.pollStatus().relayList[0]
+  assert.deepEqual(row(), {
+    host: 'relay.example:8443',
+    connected: true,
+    read: false,
+    write: false,
+  })
+  const reply = (...args) =>
+    socket.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(args) }))
+  reply('EOSE', 'sub')
+  assert(row().read && !row().write)
+  reply('OK', 'id', true, '')
+  assert(row().write)
+  reply('OK', 'id', false, 'duplicate: seen')
+  assert(row().write)
+  reply('OK', 'id', false, 'restricted: rejected')
+  assert(!row().write)
+  socket.readyState = 3
+  assert(!row().connected)
+  assert.equal(rtc.pollStatus().relays, 0)
+  sockets[url] = Object.assign(new EventTarget(), { readyState: 1 })
+  assert(!row().read && !row().write)
+  rtc.disconnect()
+  assert.deepEqual(rtc.pollStatus().relayList, [])
 })

@@ -14,6 +14,8 @@ Mở tệp HTML bằng Chrome trên máy tính rồi chọn **Tiếng Việt**. 
 
 ![Trình duyệt nhận từng phần từ hai peer, kiểm tra tệp EPUB rồi chia sẻ lại nếu bạn đồng ý.](flow.svg)
 
+Rê chuột, nhấn Tab hoặc chạm vào trạng thái mạng để xem danh sách relay. Chấm xanh cho biết kết nối đang mở. Quyền đọc và ghi hiển thị theo phản hồi của relay trong lần kết nối hiện tại. Dấu gạch ngang nghĩa là chưa có xác nhận.
+
 ## Tìm sách và quyền riêng tư
 
 Nhập tên sách hoặc dán mã SHA-256 đầy đủ. Bộ lọc chỉ áp dụng cho sách đã có trong danh mục trên máy. **Xem thêm từ…** tải thêm một trang từ host.

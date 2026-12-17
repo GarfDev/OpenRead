@@ -1,3 +1,4 @@
+import { relayPanel } from './relay-panel.js'
 import { sampleStories } from './stories.js'
 import { BlockedFile } from './screen.js'
 import { hostOrigin, parseHosts, observeHost } from './webseeds.js'
@@ -335,8 +336,10 @@ $('saveHosts').onclick = () => {
   $('hosts').close()
 }
 
+const renderRelays = relayPanel(network)
 function network() {
-  const { direct, relays, reconnecting } = rtc.pollStatus()
+  const { direct, relays, relayList, reconnecting } = rtc.pollStatus()
+  renderRelays(relayList)
   const hosts = [...peers.values()].filter((s) => s.origin).length
   const status = $('network')
   let state, label

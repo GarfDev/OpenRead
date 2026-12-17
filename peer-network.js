@@ -17,6 +17,25 @@ const MAX_RETRY_MS = 30000
 const RECOVERY_MS = 18000
 const CONTROL_BYTES = 256
 
+// A socket being open does not prove that the relay accepts publications.
+// Observe Nostr acknowledgements without sending probes or retaining events.
+function relayStatus(url, socket) {
+  const entry = { host: new URL(url).host, read: false, write: false }
+  socket.addEventListener('message', ({ data }) => {
+    if (typeof data !== 'string') return
+    if (/^\[\s*"(EOSE|EVENT)"/.test(data)) entry.read = true
+    if (!/^\[\s*"OK"/.test(data) || data.length > 2048) return
+    try {
+      const [, , accepted, reason] = JSON.parse(data)
+      if (typeof accepted === 'boolean' && !String(reason).startsWith('duplicate:'))
+        entry.write = accepted
+    } catch {
+      // A malformed reply confirms nothing.
+    }
+  })
+  return entry
+}
+
 // Ignore download activity when the public summaries have not changed.
 function postingsChanged(previous, books, shards) {
   if ((!previous.shards && !shards) || (!previous.books.size && !books.size)) return false
@@ -54,15 +73,18 @@ export function createPeerNetwork({
     volunteer = true
   const direct = new Map()
 
+  const sessions = new WeakMap()
   function pollStatus() {
-    const relays = room
-      ? Object.values(getRelaySockets()).filter((s) => s.readyState === 1).length
-      : 0
+    const relayList = Object.entries(room ? getRelaySockets() : {}).map(([url, socket]) => {
+      if (!sessions.has(socket)) sessions.set(socket, relayStatus(url, socket))
+      return { ...sessions.get(socket), connected: socket.readyState === 1 }
+    })
+    const relays = relayList.filter((s) => s.connected).length
     if (relays || direct.size) {
       reconnecting = true
       delay = INITIAL_RETRY_MS
     }
-    return { direct: direct.size, relays, reconnecting }
+    return { direct: direct.size, relays, relayList, reconnecting }
   }
 
   function disconnect() {

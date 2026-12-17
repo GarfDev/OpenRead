@@ -1,4 +1,5 @@
 export const vietnamese = {
+  'Connected relays': 'Các relay đã kết nối',
   Previous: 'Trang trước',
   Next: 'Trang sau',
   'You are responsible for what you download and share.':

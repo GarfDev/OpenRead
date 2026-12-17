@@ -14,6 +14,8 @@ Open the saved HTML file in desktop Chrome. It includes three sample stories you
 
 ![A browser downloads pieces from two peers, verifies the EPUB and offers to share the complete file.](flow.svg)
 
+Hover over the network status, focus it with Tab or tap it to see relay connections. Green means the socket is open. The mode shows read and write acknowledgements seen on this connection. A dash means neither has been confirmed.
+
 ## Search and privacy
 
 Search by title or paste a full SHA-256 digest. Filters apply to books already in the browser. **Load more** fetches another page from a host.

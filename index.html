@@ -145,6 +145,65 @@
       align-items: center;
       font-size: 13px;
       color: #4e3b28;
+      min-height: 30px;
+    }
+    #relayAnchor {
+      position: relative;
+      text-align: left;
+    }
+    #network:hover:enabled {
+      text-decoration: none;
+    }
+    #relayPanel {
+      z-index: 10;
+      position: absolute;
+      left: 0;
+      top: 100%;
+      width: min(294px, 94vw);
+      padding: 10px 16px 14px 12px;
+      border-radius: 10px;
+      background: #101417;
+      color: #a8b0b7;
+      box-shadow:
+        0 8px 28px #0003,
+        0 0 0 1px #ffffff12;
+      max-height: calc(100dvh - 68px);
+      overflow: auto;
+      overscroll-behavior: contain;
+    }
+    #relayHeading {
+      font:
+        bold 21px/26px Arial,
+        sans-serif;
+      letter-spacing: -0.5px;
+      color: #f5f7fa;
+      margin: 0 0 10px;
+    }
+    #relayList {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    #relayList li {
+      display: grid;
+      grid-template-columns: 8px minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 10px;
+      min-height: 34px;
+      overflow-wrap: anywhere;
+    }
+    #relayList strong {
+      font-size: 13px;
+      white-space: nowrap;
+    }
+    .relayDot {
+      width: 8px;
+      height: 8px;
+      background: #9ba3af;
+      border-radius: 50%;
+    }
+    .relayDot[data-connected='true'] {
+      background: #19af53;
     }
     #network::before {
       content: '';
@@ -663,7 +722,20 @@
   </style>
   <header>
     <div class="topline">
-      <span id="network" role="status" aria-live="polite"></span>
+      <div id="relayAnchor">
+        <button
+          type="button"
+          id="network"
+          aria-controls="relayPanel"
+          aria-expanded="false"
+          aria-live="polite"
+        ></button>
+        <section id="relayPanel" aria-labelledby="relayHeading" hidden>
+          <h2 id="relayHeading">Connected relays</h2>
+          <ul id="relayList"></ul>
+          <div id="relayEmpty"></div>
+        </section>
+      </div>
       <div id="preferences">
         <select id="language" aria-label="Language">
           <option value="en">English</option>
