@@ -1,16 +1,22 @@
 # Security and privacy
 
-See the [usage disclaimer](DISCLAIMER.md) for the consequences of each browser and host action.
+OpenRead has not undergone an independent security audit. Treat peer listings and files as untrusted. See the [usage disclaimer](DISCLAIMER.md).
 
-OpenRead is experimental and has not undergone an independent security audit. Treat every remote peer, catalog entry and document as untrusted. Check an independent digest when possible. Never treat a filename or a successful transfer as evidence of safety.
+## Who sees your activity
 
-Opening OpenRead automatically contacts public Nostr relays and STUN infrastructure. They may observe network addresses and timing. Direct peers may see your IP address, advertised filenames, file identifiers, available pieces and which ID you request. WebRTC transport encryption does not hide this information from endpoints. There is no anonymity or revocation of remote copies.
+- Opening OpenRead contacts Nostr relays and STUN services. They can see network addresses and timing. Direct peers can see your IP, shared filenames, available pieces and requested IDs, even over encrypted WebRTC.
+- After 350 ms of inactivity, OpenRead sends queries of 3–192 characters to compatible hosts and volunteers up to two hops away. Recipients can record or forward them. Clearing the input cannot recall a query. The tab caches up to 12 queries per host until eviction, disconnect or a catalog revision change.
+- Volunteering is off by default. Enabling it for the current session can expose your IP to more peers. An intermediary sees the temporary room ticket. Only books you seed qualify for introductions.
+
+## Browser storage
 
 Only share redistributable books. Previously selected seeds resume automatically on opening or reconnecting. To review them without sharing, open the app offline and disable unwanted seeds before restoring connectivity. Browser storage may be cleared, evicted, or unavailable. Stop sharing on each open tab. If storage reports an error while disabling a seed, clear the application's local data before reconnecting or verify that the change persisted. Clearing local data can remove saved books.
 
 An unfinished download leaves a temporary manifest and its sharing selection in the current tab’s session storage. Saved pieces in IndexedDB can contain readable portions of a book. Reloading this tab can resume a pending request and its selected sharing mode. Cancel to clear the pending request. Old pieces are eligible for cleanup on the next visit after 24 hours from the start. Clear site data to remove local records, including saved books. Files already saved to Downloads are separate.
 
-If a vulnerability is found, report it privately to the maintainer using the channel that supplied this copy, or use private vulnerability reporting if the source repository has it enabled. Include the version, minimal synthetic reproduction and impact. Do not publish sensitive data or exploit details in public issues.
+## Reporting vulnerabilities
+
+Report vulnerabilities privately to the maintainer through the channel that supplied your copy or GitHub private vulnerability reporting if enabled. Include the version, impact and a minimal synthetic reproduction. Keep sensitive data and exploit details out of public issues.
 
 ## File screening
 
@@ -28,4 +34,4 @@ Use current endpoint protection and a patched reader. Check a trusted publisher 
 
 The host is a public, read-only distributor with no authentication. Its default listener is loopback. CORS permits any website that the browser allows to reach the host to read its catalog and pieces, even on loopback. Never select a personal documents folder. Use a dedicated directory, a non-privileged account and read-only permissions. Do not place secrets, keys or server configuration inside it. Anyone with access may keep copies after you withdraw a file.
 
-The browser contacts its current origin and hosts you add. Hosts can observe your IP address, search terms, book IDs and piece indices. When you type 3–192 characters the client automatically sends the query after a short pause to compatible hosts and volunteer peers up to two hops away. Clearing the input cannot recall a query. The host client keeps up to 12 queries per origin in tab memory until eviction, disconnection or revision change. Browser peers can log, alter or forward messages beyond the advertised limits. The intermediary knows the temporary connection ticket. Accepting volunteer requests is off by default and lasts only for this tab session. It can expose your IP to additional peers. Only opted-in books are eligible for a direct introduction. Enter only origins you trust. A host serving the web app also controls the JavaScript on that origin. Use the standalone release with a manually entered HTTPS host if you prefer to keep the app separate. Hosts are never taken from remote catalogs.
+The browser contacts the current origin and hosts you add. Peer catalogs cannot supply URLs. A host can log your IP, searches, book IDs and piece indices. A host serving the web app also controls its JavaScript. To separate the two, use the standalone release and add a trusted HTTPS host manually.

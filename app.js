@@ -74,8 +74,8 @@ $('showDisclaimer').onclick = () => {
   dialog.showModal()
   dialog.scrollTop = 0
 }
-$('guide').onclick = $('helpApp').onclick = () => $('gettingStarted').showModal()
-$('invite').onclick = $('shareApp').onclick = () => {
+$('guide').onclick = () => $('gettingStarted').showModal()
+$('invite').onclick = () => {
   const hosted = location.protocol === 'https:'
   show('webInvite', hosted)
   show('fileInvite', !hosted)
@@ -153,8 +153,8 @@ function searchNetwork(immediate = false, composing = false) {
   const query = $('query').value.trim().toLowerCase()
   const length = Array.from(query).length
   const hint = t(
-    'From 3 characters, searches go to connected hosts and volunteer peers up to two hops away.',
-    'Từ 3 ký tự, từ khóa được gửi đến host đã kết nối và peer tự nguyện trong hai bước.',
+    'Hosts and volunteer peers up to two hops away can see queries of 3–192 characters.',
+    'Host và peer tự nguyện cách tối đa hai bước có thể thấy từ khóa dài 3–192 ký tự.',
   )
   text('searchScope', hint)
   if (composing || length < 3 || length > 192) {
@@ -173,10 +173,7 @@ function searchNetwork(immediate = false, composing = false) {
       text(
         'searchScope',
         failed
-          ? t(
-              'Some sources did not respond. Showing available matches.',
-              'Một số nguồn chưa trả lời. Đang hiện kết quả có sẵn.',
-            )
+          ? t('Some sources did not respond.', 'Một số nguồn chưa trả lời.')
           : limited
             ? t(
                 'Up to 50 matches per host. Refine your search for more.',
@@ -365,6 +362,7 @@ $('example').onclick = async () => {
   $('file').value = ''
   $('bookGenre').value = 'Truyện ngắn'
   $('published').value = '2026-12-18'
+  show('picked', true)
   text('picked', t('Selected ', 'Đã chọn ') + example.name)
 }
 $('file').onchange = () => {
@@ -373,13 +371,13 @@ $('file').onchange = () => {
     $('published').value = ''
   }
   example = null
-  text('picked', t('Local file', 'Tệp trên máy'))
+  show('picked', false)
 }
 $('add').onclick = () => {
   $('bookGenre').value = ''
   $('published').value = ''
   example = null
-  text('picked', t('Or choose a local file', 'Hoặc chọn tệp trên máy'))
+  show('picked', false)
   $('remember').checked = false
   $('rights').checked = false
   $('file').value = ''
@@ -407,7 +405,7 @@ $('publish').onclick = async () => {
     return text(
       'problem',
       t(
-        'Confirm your permission to share this book before seeding.',
+        'Confirm you have permission to share this book.',
         'Cần xác nhận quyền chia sẻ trước khi seed.',
       ),
     )
@@ -650,7 +648,7 @@ function downloadError(err) {
       'Missing valid pieces. Try again when more sources connect.',
       'Thiếu phần hợp lệ. Thử lại khi có thêm nguồn.',
     )
-  return t('Download failed. Please try again.', 'Tải thất bại. Vui lòng thử lại.')
+  return t('Download failed. Try again.', 'Tải thất bại. Hãy thử lại.')
 }
 async function start() {
   for (const [title, content] of sampleStories())

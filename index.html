@@ -50,7 +50,6 @@
     }
     a,
     .title,
-    footer button,
     .link,
     td button {
       color: #392819;
@@ -251,14 +250,6 @@
       font-size: 12px;
       padding: 22px 0 28px;
     }
-    footer p {
-      margin: 5px auto;
-      max-width: 710px;
-    }
-    footer .links {
-      font-size: 13px;
-      margin-bottom: 8px;
-    }
     #jobName {
       overflow-wrap: anywhere;
       min-width: 0;
@@ -316,7 +307,7 @@
       font-size: 15px;
       margin: 16px 0 5px;
     }
-    dialog ol {
+    dialog ul {
       padding-left: 20px;
     }
     dialog li {
@@ -540,8 +531,7 @@
       background: #171716;
       color: #eee6d8;
     }
-    [data-theme='dark']
-      :is(h1, .mark, #network, #total, td .title, a, footer button, .link, td button) {
+    [data-theme='dark'] :is(h1, .mark, #network, #total, td .title, a, .link, td button) {
       color: #efcca0;
     }
     [data-theme='dark']
@@ -650,8 +640,7 @@
       }
       .links button,
       .tools button,
-      td button,
-      footer button {
+      td button {
         min-height: 40px;
       }
     }
@@ -813,7 +802,8 @@
 
     <div class="links">
       <button id="reset" hidden>Clear filters</button><button id="add">Share a book</button
-      ><button id="invite">Invite a friend</button><button id="guide">New here?</button>
+      ><button id="invite">Invite a friend</button><button id="manageHosts">Hosts</button
+      ><button id="guide">Help</button>
     </div>
   </header>
   <main>
@@ -864,42 +854,31 @@
       <button id="nextPage">Next</button>
     </div>
     <div id="moreHosts" class="links" hidden></div>
-    <footer>
-      <p>
-        Seeds have complete copies. Leechers are downloading. Counts include connected peers and
-        hosts.
-      </p>
-      <div class="links">
-        <button id="shareApp">Share OpenRead</button><button id="manageHosts">Hosts</button
-        ><button id="helpApp">Help</button>
-      </div>
-      <span id="version">OpenRead · v0.14.0 · MIT</span>
-    </footer>
+    <footer><span id="version">OpenRead · v0.14.1 · MIT</span></footer>
   </main>
   <dialog id="disclaimer" aria-labelledby="disclaimerTitle">
     <h2 id="disclaimerTitle" tabindex="-1" autofocus>Your responsibilities</h2>
     <h3>Access and downloads</h3>
     <p>
-      You are responsible for your actions in OpenRead. Follow applicable laws and licenses. Check
-      that you may access each file. Listings can be misleading, and file checks can miss malware.
-      Scan files before opening them.
+      Follow the laws and licenses that apply to each book. Listings may be inaccurate. OpenRead can
+      miss malware. Scan downloads before opening.
     </p>
     <h3>Sharing and hosting</h3>
     <p>
-      Only share files you may redistribute. Never distribute malware or disclose private material
-      without permission. Peers can copy the file and its metadata. Selected seeds can resume
-      automatically. A host can keep serving files after you close the tab.
+      Share only files you may redistribute. Never spread malware or disclose private material
+      without permission. Peers can copy files and metadata. Saved seeds may restart automatically.
+      Hosts can keep sharing after you close the tab.
     </p>
     <h3>Network and invitations</h3>
     <p>
-      OpenRead joins a public network automatically. Peers and network services may see your IP
-      address. Peers and hosts can see file requests. Searches of three or more characters may reach
-      hosts and volunteer peers. An invitation does not create a private room.
+      OpenRead joins a public network automatically. Peers and network services may see your IP.
+      Peers and hosts can see file requests. Hosts and volunteers may receive searches of 3–192
+      characters. Invites do not create private rooms.
     </p>
     <h3>Storage and removal</h3>
     <p>
-      The browser may retain files and resume interrupted transfers. Stopping a seed or removing a
-      browser copy cannot recall copies others received or delete files in Downloads.
+      Your browser may store files and resume downloads. Stopping a seed or deleting a browser copy
+      leaves files in Downloads and on other devices.
     </p>
     <h3>Warranty and liability</h3>
     <p>
@@ -912,11 +891,10 @@
   <dialog id="hosts">
     <h2>Book hosts</h2>
     <p>
-      OpenRead also checks the current site for a catalog. Add up to five trusted hosts. They can
-      see your IP address and the pieces you request.
+      OpenRead looks for a catalog on this site. Hosts can log your IP, searches and file requests.
     </p>
-    <p>Hosts can log searches and downloads. A host serving the app also controls its code.</p>
-    <label for="hostAddresses">One HTTPS address per line</label>
+    <p>A site that serves OpenRead can change its code.</p>
+    <label for="hostAddresses">Up to 5 trusted HTTPS addresses, one per line</label>
     <textarea
       id="hostAddresses"
       rows="4"
@@ -924,63 +902,50 @@
       spellcheck="false"
       autocapitalize="off"
     ></textarea>
-    <small
-      >Remove an address and save to disconnect. Browser peers keep working independently.</small
-    >
     <label
-      ><input type="checkbox" id="volunteer" autocomplete="off" /> Help other peers search this
+      ><input type="checkbox" id="volunteer" autocomplete="off" /> Help peers search during this
       session</label
     >
     <small
-      >Forward queries to volunteers and accept direct connections for books you seed. Peers can see
-      search terms and IP addresses.</small
+      >Forward searches and accept direct connections for books you seed. Other peers may see your
+      IP and search terms.</small
     >
     <ul id="hostList"></ul>
     <div role="alert" id="hostError"></div>
     <div class="tools">
-      <button data-close>Cancel</button><button id="saveHosts" class="primary">Save hosts</button>
+      <button data-close>Cancel</button><button id="saveHosts" class="primary">Save</button>
     </div>
   </dialog>
   <dialog id="gettingStarted">
-    <h2>Getting started</h2>
-    <ol>
-      <li>Open OpenRead.html in desktop Chrome. Three sample stories are available offline.</li>
+    <h2>Finding and sharing books</h2>
+    <ul>
+      <li>The three sample stories and saved books are available offline.</li>
       <li>
-        OpenRead connects automatically and retries when the network returns. Peers, Nostr relays
-        and STUN servers may see your IP address. Only selected books resume seeding.
+        OpenRead reconnects automatically. Peers, Nostr relays and STUN servers may see your IP.
       </li>
       <li>
-        Books appear as peers connect. Search for a title and select Download. If pieces are
-        missing, wait for more sources.
+        Seed shows how many sources have a full copy. Leech shows how many people are downloading
+        it. Missing pieces can stall a download.
       </li>
-      <li>
-        Select Share a book and choose a copy you have permission to distribute. Keep the tab open
-        to seed.
-      </li>
-    </ol>
-    <p>
-      No account or room code needed. This prototype supports up to 10 participants per group. Some
-      networks block direct WebRTC connections.
-    </p>
-    <div class="tools"><button data-close>Got it</button></div>
+      <li>Keep this tab open to seed. Only books you select can resume sharing.</li>
+    </ul>
+    <p>Each group holds up to 10 people. Some networks block direct connections.</p>
+    <div class="tools"><button data-close>Close</button></div>
   </dialog>
   <dialog id="invitation">
-    <h2>Invite a friend to OpenRead</h2>
-    <p>Tell the recipient that this invitation does not create a private room.</p>
+    <h2>Invite a friend</h2>
+    <p>
+      Your friend will join a public network. Anyone connected to you can request books you seed.
+    </p>
     <div id="webInvite" hidden>
-      <p>Share this link with a friend who uses Chrome.</p>
       <input type="text" id="address" aria-label="OpenRead URL" readonly /><button id="copyLink">
         Copy link
       </button>
     </div>
-    <p id="fileInvite">You opened a local file. Its address only works on this device.</p>
+    <p id="fileInvite">Send the HTML file. Its local address only works on this device.</p>
     <p>
-      Send the file below to a friend. It contains just the app and three sample stories. Your
-      books, history and preferences stay on your device.
-    </p>
-    <p>
-      Open the file in desktop Chrome on both devices. Each device joins the public network
-      automatically.
+      The file contains only OpenRead and three sample stories. Your books, history and settings
+      stay here.
     </p>
     <div class="tools">
       <a id="appFile" class="primary" download="OpenRead.html">Download OpenRead.html</a
@@ -990,16 +955,16 @@
   <dialog id="upload">
     <h2>Share a book</h2>
     <p>
-      Up to 250 MiB per file. Connected peers can see the file name, metadata and checksums and
-      download your book.
+      Each file can be up to 250 MiB. Peers can download the file and see its name, metadata and
+      hashes.
     </p>
-    <p>Check the contents before sharing. Once copied, the file cannot be recalled.</p>
+    <p>Check the contents first. You cannot recall shared copies.</p>
     <details>
       <summary>Supported formats</summary>
       <small id="formats"></small>
     </details>
     <button id="example">Use the sample collection</button>
-    <p id="picked">Or choose a local file</p>
+    <p id="picked" role="status" hidden></p>
     <input type="file" id="file" aria-label="Choose a book" />
     <div id="metadata">
       <label
@@ -1010,11 +975,10 @@
         >Release date<input type="date" id="published" min="0001-01-01" max="9999-12-31"
       /></label>
     </div>
-    <small>Enter the publication date of this edition. Leave blank if unknown.</small
+    <small>Use this edition’s date or leave it blank.</small
     ><label><input type="checkbox" id="rights" /> I have permission to share this copy.</label
     ><label
-      ><input type="checkbox" id="remember" /> Save a copy and seed it whenever I open
-      OpenRead.</label
+      ><input type="checkbox" id="remember" /> Save and seed again when I reopen OpenRead.</label
     >
     <p id="problem" role="alert"></p>
     <div class="line">
@@ -1026,8 +990,8 @@
     <p id="info"></p>
     <small id="hash"></small>
     <p id="copyNotice" hidden>
-      Check your rights before seeding. Removing a local copy cannot recall shared files or delete
-      downloads.
+      Only seed books you may share. Removing this copy leaves files in Downloads and on other
+      devices.
     </p>
     <div class="tools">
       <button data-close>Close</button><button id="save" class="primary" hidden>Download</button
@@ -1036,17 +1000,11 @@
   </dialog>
   <dialog id="confirm">
     <h2 id="ask"></h2>
-    <p>
-      Make sure you have the right to download this file. Peers can see its ID even if you do not
-      seed.
-    </p>
-    <p>
-      OpenRead checks file structure and SHA-256. This cannot rule out malware. Scan downloads
-      before opening.
-    </p>
+    <p>Check that you may download this file. Peers can see its ID even if you never seed.</p>
+    <p>A file can pass all checks and still contain malware. Scan it before opening.</p>
     <label
-      ><input type="checkbox" id="reseed" /> I have permission to share this book. Seed only after
-      the whole file passes checks and when I reopen OpenRead.</label
+      ><input type="checkbox" id="reseed" /> I have permission to share this book. Seed after the
+      full file passes checks and again when I reopen OpenRead.</label
     >
     <div class="line">
       <button data-close>Cancel</button

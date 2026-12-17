@@ -1,6 +1,6 @@
 # Contributing to OpenRead
 
-Keep changes focused. Describe the user-visible problem, test results, limitations and any changes to storage or wire compatibility. Include a regression test for scheduling, integrity or consent changes. Update PROTOCOL.md and change the room namespace for incompatible changes. Contributions are accepted under the [MIT license](LICENSE).
+Describe the problem, tests, limitations and any storage or wire changes in your PR. Add regression tests for scheduling, integrity and sharing consent. Update [PROTOCOL.md](PROTOCOL.md) for wire changes and switch room namespaces for incompatible messages. Contributions use the [MIT license](LICENSE).
 
 ## Code boundaries
 
@@ -13,26 +13,27 @@ Keep changes focused. Describe the user-visible problem, test results, limitatio
 
 ## Local verification
 
-Use Node.js 24. Run `npm ci --ignore-scripts`, `npm run check`, and `npm audit --omit=dev`. Use `npx prettier --write .` for formatting. The offline test suite uses synthetic data. CI requires no secrets and does not connect to public P2P infrastructure.
+With Node.js 24, run `npm ci --ignore-scripts`, `npm run check` and `npm audit --omit=dev`. Use `npx prettier --write .` for formatting. The unit tests use synthetic data and stay offline.
 
-## First-visit browser checks
-
-After building, run `npm run test:ui` with Chrome installed. This offline check covers narrow screens, first use, byte-for-byte app sharing with a private fixture present, a simulated HTTPS link without query parameters or fragments, theme and language preferences, and byte-for-byte downloads for all 14 supported extensions and refusal of a disguised file.
-
-## Large library test
-
-Run `npm run test:large` with Chrome, Rust and a Unix shell. Add `OPENREAD_WEBKIT=1` for desktop WebKit. This local test generates 1,000 small books and a 250 MiB PDF fixture, starts a loopback host under a 64-descriptor limit, checks 21 pages and compares the downloaded digest. Allow space for a browser profile, checkpoints and a full download. No third-party books are needed.
+| Command                                                                                                 | What it checks                                                                                                                                                      |
+| ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run test:ui`                                                                                       | Chrome layout at 320 px, language and theme, clean app exports, invitation URLs, 14 file types and a disguised file                                                 |
+| `npm run test:host`                                                                                     | Two local Rust hosts, catalog updates, withdrawal and Chrome failover. Set `OPENREAD_API_ONLY=1` to skip Chrome.                                                    |
+| `npm run test:large`                                                                                    | Chrome downloads a 250 MiB fixture from 1,001 books across 21 pages with a 64-descriptor limit. Requires Rust and a Unix shell. Add `OPENREAD_WEBKIT=1` for WebKit. |
+| `node search-benchmark.mjs`                                                                             | Chrome input-to-layout latency with synthetic catalogs                                                                                                              |
+| `cargo test --release --locked --manifest-path host/Cargo.toml million_titles -- --ignored --nocapture` | SQLite index build and search time for one million synthetic titles                                                                                                 |
 
 ## Optional real-network test
 
-With desktop Chrome installed, run `npm run test:network` only if public Nostr and STUN access is acceptable. The test uses three separate Chrome processes on one host with a random test namespace. It uses synthetic bytes, tests automatic connection on startup, recovery from a simulated outage, integrity, filtering, reseeding and withdrawal, then delays one source to verify that an incomplete copy is never redistributed. The synthetic .mobi filename exercises filtering and binary transport only. A screenshot is saved as preview.png. Network availability affects this test.
+These tests use synthetic data in randomly named rooms. They contact public Nostr relays and STUN servers, which may see your IP. Install Chrome and run `npm exec -- playwright-core install firefox webkit` for the additional engines.
 
-Three additional opt-in checks use the same public relay and STUN services with randomly isolated test rooms and synthetic data.
-
-- Run `npm exec -- playwright-core install firefox webkit` and then `npm run test:browsers` to download files from desktop Chrome to Playwright Firefox and WebKit, disconnect the seed for 35 seconds at four of five pieces, check the downloaded bytes and reopen both local copies. WebKit is an engine test and cannot establish how Safari behaves on an iPad.
-- Run `npm run test:background` with desktop Chrome to interrupt a transfer at four pieces, hide and freeze the tab for 35 seconds, and verify recovery while both the seed and the downloader stay hidden. The test uses Puppeteer to allow real visibility changes and checks Chrome's freeze and resume events.
-
-- Run `npm run test:ipad` with desktop Chrome and Playwright WebKit installed. This uses touch events, iPad Pro 11 and mini viewport sizes in both orientations, and a simulated HTTPS origin on the test machine. It interrupts a five-piece transfer after four pieces, damages one stored piece, reloads and verifies that only the two missing or damaged pieces are fetched. The browser engine is still desktop WebKit.
+| Command                   | What it checks                                                                                                                                   |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `npm run test:network`    | Three Chrome processes on one machine, reconnects, filtering, two-source downloads, reseeding, withdrawal and refusal to seed incomplete files   |
+| `node discovery-test.mjs` | Two-hop search, volunteer consent, direct transfer and opt-out                                                                                   |
+| `npm run test:browsers`   | Chrome to Firefox and WebKit with a 35-second source outage after four of five pieces                                                            |
+| `npm run test:background` | Chrome freezes a hidden tab for 35 seconds, resumes the transfer and checks for repeated piece requests                                          |
+| `npm run test:ipad`       | Desktop WebKit emulates iPad Pro and mini touch layouts and reloads a damaged checkpoint. Only missing and corrupt pieces should transfer again. |
 
 ### Physical iPad
 

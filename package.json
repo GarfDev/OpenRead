@@ -28,7 +28,7 @@
     "prettier": "3.10.3",
     "puppeteer-core": "26.3.0"
   },
-  "version": "0.14.0",
+  "version": "0.14.1",
   "license": "MIT",
   "description": "Browser-based, peer-to-peer library for redistributable books",
   "engines": {

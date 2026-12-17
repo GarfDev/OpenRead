@@ -40,6 +40,27 @@ try {
     assert(await p.locator('#disclaimer').evaluate((d) => d.scrollWidth <= d.clientWidth))
     await p.click('#disclaimer [data-close]')
     assert.equal(await p.isVisible('#disclaimer'), false)
+    const vi = lang === 'vi'
+    assert.match(
+      await p.locator('label:has(#status)').textContent(),
+      vi ? /Trạng thái seed/ : /Seed status/,
+    )
+    await p.click('#manageHosts')
+    assert.match(await p.textContent('#hosts'), vi ? /Hỗ trợ peer/ : /Help peers/)
+    assert(await p.locator('#hosts').evaluate((d) => d.scrollWidth <= d.clientWidth))
+    await p.click('#hosts [data-close]')
+    await p.click('#add')
+    assert(await p.isHidden('#picked'))
+    await p.click('#example')
+    await p.waitForSelector('#picked:visible')
+    assert.match(await p.textContent('#picked'), vi ? /Ba truyện ngắn/ : /Three Short Stories/)
+    await p.setInputFiles('#file', {
+      name: 'local.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('test'),
+    })
+    assert(await p.isHidden('#picked'))
+    await p.click('#upload [data-close]')
   }
   console.log('PASS offline responsibility notice in English and Vietnamese at 320px')
   await p.selectOption('#language', 'en')

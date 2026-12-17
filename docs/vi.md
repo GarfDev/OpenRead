@@ -1,54 +1,52 @@
-# OpenRead · Hướng dẫn nhanh
+# Hướng dẫn OpenRead
 
-[README tiếng Anh](../README.md) · [Tải ứng dụng](https://github.com/GarfDev/OpenRead/releases/latest/download/OpenRead.html) · [Quyền riêng tư](../SECURITY.md)
+[Tải OpenRead.html](https://github.com/GarfDev/OpenRead/releases/latest/download/OpenRead.html) · [English](usage.md) · [Quyền riêng tư](../SECURITY.md) · [Tài liệu phát triển](../README.md)
 
-OpenRead giúp bạn tìm và tải sách trực tiếp từ người đang chia sẻ. Bạn tự chọn sách muốn seed. Ứng dụng tải tệp gốc để bạn mở bằng phần mềm mình thích.
+Mở tệp HTML bằng Chrome trên máy tính rồi chọn **Tiếng Việt**. Bạn có thể tải ba truyện mẫu ngay cả khi mất mạng. Dùng ứng dụng đọc sách trên máy để mở tệp.
 
-![Hai người gửi các phần của một cuốn sách. Trình duyệt kiểm tra từng phần, tải tệp và có thể chia sẻ lại nếu bạn đồng ý.](flow.svg)
-
-> **Trách nhiệm khi sử dụng**
->
-> Bạn chịu trách nhiệm về mọi thao tác khi dùng OpenRead, bao gồm tải, mở, lưu, chia sẻ, seed và vận hành host. Hãy kiểm tra quyền tải và quyền phân phối riêng cho từng sách. Mạng công khai có thể làm lộ IP. Hãy quét tệp trước khi mở. OpenRead được cung cấp nguyên trạng, không có bảo hành. Xem [tuyên bố miễn trừ trách nhiệm](../DISCLAIMER.md).
+> OpenRead tự kết nối với mạng công khai. Peer, relay Nostr và máy chủ STUN có thể thấy IP của bạn. Quyền tải một cuốn sách chưa chắc đã bao gồm quyền chia sẻ lại. [Trách nhiệm khi sử dụng](../DISCLAIMER.md)
 
 ## Thử với hai máy
 
-1. Tải [OpenRead.html](https://github.com/GarfDev/OpenRead/releases/latest/download/OpenRead.html) từ GitHub Releases rồi mở tệp đã tải xuống bằng Chrome trên máy tính. Chọn **Tiếng Việt** ở góc trên bên phải.
-2. Chọn **Mời bạn** để gửi một bản ứng dụng sạch cho máy thứ hai. Ứng dụng tự kết nối khi mở. Hai máy cùng tham gia mạng công cộng.
-3. Ở máy thứ nhất, chọn **Góp sách cho cộng đồng → Dùng tuyển tập 3 truyện mẫu**, xác nhận quyền chia sẻ và bắt đầu seed.
-4. Ở máy thứ hai, tìm **Ba truyện ngắn** rồi bấm **Tải**. Để trống ô chia sẻ nếu chỉ muốn tải về.
+1. Chọn **Mời bạn** để gửi ứng dụng sang máy thứ hai. Tệp HTML không kèm sách riêng, lịch sử hay cài đặt của bạn. Cả hai máy cùng tham gia mạng công khai.
+2. Trên máy thứ nhất, chọn **Chia sẻ sách → Dùng tuyển tập 3 truyện mẫu**, xác nhận quyền chia sẻ rồi bấm **Bắt đầu seed**. Giữ tab này mở.
+3. Trên máy thứ hai, tìm **Ba truyện ngắn** rồi bấm **Tải**. Nếu máy thứ nhất dùng tiếng Anh, tìm **Three Short Stories**. Để trống ô chia sẻ nếu bạn chỉ muốn tải về.
 
-Tên tuyển tập theo ngôn ngữ của máy góp sách. Nếu máy đó dùng tiếng Anh, tìm **Three Short Stories**.
+![Trình duyệt nhận từng phần từ hai peer, kiểm tra tệp EPUB rồi chia sẻ lại nếu bạn đồng ý.](flow.svg)
 
-## Chạy host riêng bằng Rust
+## Tìm sách và quyền riêng tư
 
-Tải [bản Linux hoặc macOS](https://github.com/GarfDev/OpenRead/releases/latest) đúng kiến trúc máy, giải nén rồi chạy hai lệnh sau trong thư mục vừa giải nén.
+Nhập tên sách hoặc dán mã SHA-256 đầy đủ. Bộ lọc chỉ áp dụng cho sách đã có trong danh mục trên máy. **Xem thêm từ…** tải thêm một trang từ host.
+
+Khi bạn ngừng gõ 350 ms, OpenRead gửi từ khóa dài 3–192 ký tự đến các host hỗ trợ tìm kiếm và peer tự nguyện trong phạm vi hai bước. Họ có thể ghi lại từ khóa. Mỗi host trả về tối đa 50 kết quả. Các peer tự nguyện bổ sung tổng cộng tối đa 20 kết quả. Nếu chưa tìm thấy sách, nguồn có thể đang ngoại tuyến hoặc nằm ngoài phạm vi tìm kiếm.
+
+Để giúp người khác tìm sách, mở **Host**, bật **Hỗ trợ peer tìm sách trong phiên này** rồi lưu. Tab của bạn có thể chuyển tiếp từ khóa và nhận kết nối trực tiếp cho sách bạn seed. Peer trung gian biết từ khóa và mã kết nối. Hai máy truyền tệp trực tiếp cho nhau. Tắt tùy chọn để đóng các kết nối được giới thiệu đến bạn.
+
+## Khi tải bị gián đoạn
+
+Đóng tab sẽ dừng seed. Chuyển ứng dụng có thể khiến trình duyệt tạm dừng truyền tệp. OpenRead tự kết nối lại khi có mạng, nhưng vẫn phải chờ nguồn có đủ các phần còn thiếu. Một số mạng chặn kết nối WebRTC trực tiếp.
+
+Nếu tải lại cùng tab trong vòng 24 giờ kể từ lúc bắt đầu và trình duyệt còn giữ dữ liệu tạm, OpenRead kiểm tra lại từng phần rồi chỉ tải những phần thiếu hoặc hỏng. Mở tab mới có thể khiến bạn phải tải từ đầu.
+
+Nếu trình duyệt chặn lưu tệp, bấm **Tải** lần nữa. Để ngừng chia sẻ, chọn tên sách rồi bấm **Dừng seed** trong từng tab. Người đã tải sách vẫn giữ bản của họ.
+
+## Kiểm tra tệp
+
+Hãy quét tệp trước khi mở. Mã SHA-256 khớp chỉ xác nhận bạn nhận đúng dữ liệu mà nguồn công bố. Tệp vẫn có thể chứa mã độc. [Bộ kiểm tra](../SECURITY.md#file-screening) cũng có thể chặn nhầm một số tệp PDF và sách mã hóa.
+
+## Giới hạn
+
+- Mỗi tệp tối đa 250 MiB. Với tệp trên 20 MiB, cả hai máy cần v0.13 trở lên. Sách scan lớn có thể vượt bộ nhớ của điện thoại hoặc iPad.
+- Mỗi tab tải một cuốn và seed tối đa 50 cuốn cùng lúc. Mỗi nhóm có tối đa 10 người.
+- Mỗi trang hiển thị tối đa 100 kết quả. Xem [định dạng hỗ trợ](usage.md#library-and-limits).
+
+## Chạy host riêng
+
+[Bản Linux và macOS](https://github.com/GarfDev/OpenRead/releases/latest) có thể chia sẻ sách khi bạn đóng tab. Đối chiếu mã băm với `SHA256SUMS` trước khi giải nén. Các gói chưa có chữ ký số. Chạy hai lệnh sau trong thư mục vừa giải nén.
 
 ```sh
 mkdir -p "$HOME/OpenRead-books"
 ./openread-host --share "$HOME/OpenRead-books"
 ```
 
-Chỉ đặt sách bạn có quyền phân phối vào thư mục này. Vào [trang cục bộ](http://127.0.0.1:7331/) để xem danh mục. Tiến trình Rust vẫn cấp sách khi bạn đóng tab. Để chia sẻ qua Internet, cần một địa chỉ HTTPS chuyển tiếp tới host. Người nhận mở trực tiếp địa chỉ này hoặc thêm vào mục **Host** trên bản HTML. Host không tự quảng bá qua Nostr. Xem [hướng dẫn vận hành](../host/README.md).
-
-## Dung lượng và số sách
-
-Từ v0.13, mỗi tệp tối đa **250 MiB**. Cả hai bên cần cập nhật để truyền tệp trên 20 MiB. Mỗi tab trình duyệt seed tối đa 50 cuốn cùng lúc. Rust không đặt trần số cuốn và chỉ mở tệp khi cần đọc. Thư viện lớn vẫn cần đủ bộ nhớ để giữ thông tin sách và mã kiểm tra.
-
-Bảng hiển thị 100 kết quả mỗi trang. Dùng **Trang trước** và **Trang sau** để duyệt kết quả đã nạp. Bấm **Xem thêm từ…** để duyệt thêm một trang. Khi bạn ngừng gõ 350 ms, ứng dụng tự gửi từ khóa dài 3–192 ký tự đến host hỗ trợ tìm kiếm và peer tự nguyện trong tối đa hai bước. Họ có thể ghi lại từ khóa. Mỗi host trả về tối đa 50 kết quả từ toàn bộ chỉ mục. Các peer tự nguyện bổ sung tối đa 20 kết quả. Bạn có thể dán mã SHA-256 đầy đủ để tìm đúng tệp.
-
-Muốn giúp người khác tìm kiếm, mở **Hosts**, bật **Giúp peer khác tìm kiếm trong phiên này** rồi lưu. Tùy chọn này cho phép chuyển tiếp truy vấn và kết nối trực tiếp với người cần cuốn bạn đang seed. Peer trung gian biết từ khóa và mã kết nối, không truyền nội dung sách. Tắt tùy chọn để đóng các kết nối được giới thiệu đến bạn.
-
-Tệp lớn có thể vượt quá bộ nhớ của tab trên điện thoại hoặc iPad.
-
-## Kiểm tra tệp
-
-OpenRead chỉ lưu bản hoàn chỉnh và bắt đầu seed sau khi kiểm tra toàn bộ tệp. Bản web không có cơ sở dữ liệu virus. Hãy quét tệp trước khi mở. Một số sách hợp lệ có thể bị chặn, gồm CBR, KFX, một số PDF và sách có mã hóa hoặc script. Người vận hành host có thể bật thêm [ClamAV](../host/README.md#clamav).
-
-## Khi đang tải
-
-- Nếu mất mạng, OpenRead tự kết nối lại và chờ nguồn có phần còn thiếu.
-- Nếu trình duyệt tải lại cùng tab và dữ liệu tạm vẫn còn, OpenRead kiểm tra lại từng phần rồi tiếp tục. Lượt tải phải bắt đầu trong vòng 24 giờ. Đóng hẳn tab hoặc xóa dữ liệu có thể làm mất tiến độ.
-- Khi hệ điều hành đóng băng tab, việc tải và seed tạm dừng. Chưa kiểm chứng trên iPad thật.
-- Để ngừng chia sẻ, bấm tên sách rồi chọn **Dừng seed**. Bản người khác đã nhận vẫn còn trên máy họ.
-
-Ứng dụng tự liên hệ relay Nostr và máy chủ STUN để tìm peer. Các dịch vụ này và peer có thể thấy IP của bạn. Chỉ chia sẻ sách bạn có quyền phân phối. Xem [giới hạn](usage.md#library-and-limits) và [cách kiểm thử](../CONTRIBUTING.md).
+Chỉ đặt sách bạn có quyền phân phối vào thư mục này. Xem [danh mục trên máy](http://127.0.0.1:7331/). Mặc định, host quét thư mục mỗi 30 giây, không giới hạn số cuốn và không tự quảng bá cho peer. Để chia sẻ qua Internet, hãy [cấu hình HTTPS](../host/README.md#share-over-the-internet) rồi gửi địa chỉ cho người nhận.

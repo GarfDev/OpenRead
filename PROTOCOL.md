@@ -1,18 +1,24 @@
 # OpenRead wire protocol v3
 
-Each instance joins the Trystero Nostr strategy with app ID `openread-p2p-v3` and room `community`. This public namespace isolates incompatible versions, not strangers. No stable user identity is required. The application sends control and file data to peers over WebRTC. No third-party TURN service is configured.
+Browsers use Trystero with Nostr signaling, app ID `openread-p2p-v3` and public room `community`. Anyone can join without a stable identity. WebRTC carries control messages and file bytes. OpenRead configures no TURN fallback.
 
 ## Identity and discovery
 
-A manifest contains `name`, `size`, `id`, and `parts`. The identifier is the lowercase SHA-256 hex digest of all raw file bytes. Each item in parts is a lowercase SHA-256 digest of a consecutive 262144-byte piece. The last piece may be shorter. The display name has no role in content identity. Peers with the same file and different names can collaborate.
+| Manifest field       | Meaning                                                                                             |
+| -------------------- | --------------------------------------------------------------------------------------------------- |
+| `name`               | Display name. Different filenames can identify the same bytes.                                      |
+| `size`               | File length in bytes                                                                                |
+| `id`                 | Lowercase SHA-256 hex digest of the file                                                            |
+| `parts`              | Lowercase SHA-256 hex digests of consecutive 262,144-byte pieces. The final piece can be shorter.   |
+| `genre`, `published` | Optional contributor labels from [library.js](library.js) and the edition date in YYYY-MM-DD format |
 
-Optional fields `genre` (a label from library.js) and `published` (a valid YYYY-MM-DD calendar date for the edition) accompany both complete and partial manifests. They are unverified contributor descriptions. Unknown or invalid values become empty, and older clients can omit them. They do not affect file identity or piece selection. The local copy takes precedence, otherwise the first nonempty value is retained for a matching manifest.
+Complete and partial manifests can include unverified labels. Invalid values become empty. Local labels take priority, followed by the first nonempty value for a matching manifest. Labels do not affect identity or scheduling.
 
 The catalog action sends a snapshot on connection, seed changes and download transitions. Each legacy snapshot has at most 50 full manifests in `books`, an empty string or the active file ID in `wanted`, and optional `partial` with a manifest in `book` and a string `have` of one 0 or 1 per piece. A partial source is not counted as a full seed. The active file ID is visible to connected peers even if the downloader opts out of seeding.
 
-Version 0.6 adds optional fields `extra` and `extraPartial` for formats beyond EPUB, PDF and TXT so earlier readers can still accept the legacy list. The combined limit is 50 full entries. The transport and hashing rules are unchanged. Genre values stay stable on the wire, independent of the display language.
+Version 0.6 adds optional fields `extra` and `extraPartial` for formats beyond EPUB, PDF and TXT so earlier readers can still accept the legacy list. The combined limit is 50 full entries. Genre values stay stable on the wire, independent of the display language.
 
-Version 0.13 advertises `largeFiles: true` on the existing catalog action. Until a peer advertises support it receives only entries up to 20 MiB. Capable peers can exchange files up to 250 MiB, with at most 1,000 hashes per manifest and 4 MiB per snapshot. The 50-entry limit applies to the combined browser announcement. The file is still requested in 256 KiB pieces.
+Version 0.13 advertises `largeFiles: true` on the existing catalog action. Until a peer advertises support it receives only entries up to 20 MiB. Capable peers can exchange files up to 250 MiB, with at most 1,000 hashes per manifest and 4 MiB per snapshot. The 50-entry limit applies to the combined browser announcement.
 
 Version 0.14 sends `books: []`, `largeFiles: true`, `wanted` and up to 50 `items` containing name, size, digest and optional classification. A legacy snapshot without `items` triggers a compatible full snapshot. The `manifest` request takes a digest and returns one complete, explicitly shared manifest (96 KiB maximum). A listing is only a source hint. The receiver pins the selected name, size and ID, checks the manifest structure and verifies all pieces and the complete file.
 
@@ -28,7 +34,7 @@ Legacy peers can send a compact have update with `id` and `mask`, coalescing cha
 
 The piece request carries `id` and a zero-based integer `index`. Its response is binary, up to 256 KiB. Starting in 0.12, a peer only serves opted-in complete files after local content checks. It can consume legacy partial announcements but never sends partial manifests, have updates or partial bytes. The manifest remains pinned for a transfer. The scheduler ignores other manifests with conflicting lengths or part hashes.
 
-The client schedules up to four distinct pieces concurrently. The fewest available sources wins, with randomized ties. Prefer less busy peers, then partial sources to spare full seeds. A wrong length or hash excludes a source for the current download. Transport failures and 12-second timeouts have a five-second cooldown. Without a usable source the app keeps verified pieces in memory and waits for catalog updates, piece notifications, a retry deadline, tab resumption or cancellation. There is no guarantee of delivery.
+The client schedules up to four distinct pieces concurrently. The fewest available sources wins, with randomized ties. Prefer less busy peers, then partial sources to spare full seeds. A wrong length or hash excludes a source for the current download. Transport failures and 12-second timeouts have a five-second cooldown. Without a usable source the app keeps verified pieces in memory and waits for catalog updates, piece notifications, a retry deadline, tab resumption or cancellation.
 
 Only checked bytes enter the local progress mask. The final digest and local content checks must pass before saving or seeding a complete copy. A digest from an untrusted peer is not an authenticated statement about the publisher. An attacker can advertise a consistent set of per-piece hashes with a false whole-file digest. Verify trusted digests independently.
 
@@ -38,7 +44,7 @@ An active tab keeps its manifest, opt-in flag, start time and random transfer to
 
 On completion or cancellation the client drops its session record and requests deletion of its partial pieces. A new visit prunes abandoned records whose start time is more than 24 hours old. Closing or force-quitting the browser may prevent cleanup until a future visit. A storage failure leaves an in-memory transfer usable while the tab remains open.
 
-The client applies the same [file checks](SECURITY.md#file-screening) after recovery. Failed checks prevent download and seeding. No wire change or trusted peer flag is needed. Older clients may still transmit unsafe files.
+The client applies the same [file checks](SECURITY.md#file-screening) after recovery. Failed checks prevent download and seeding. Older clients may still transmit unsafe files.
 
 ## Optional web seed protocol v2
 
