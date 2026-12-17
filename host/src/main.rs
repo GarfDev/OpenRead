@@ -2,6 +2,7 @@ mod clamd;
 mod config;
 mod http;
 mod library;
+mod search;
 
 use config::Config;
 use http::Host;
@@ -52,7 +53,7 @@ async fn main() -> io::Result<()> {
     }
     let listener = TcpListener::bind(cfg.addr).await?;
 
-    let host = Host::new(books);
+    let host = Host::new(books).map_err(io::Error::other)?;
     tokio::spawn(rescan(host.clone(), cfg));
     let app = host.router();
     println!("Listening on http://{}/", listener.local_addr()?);

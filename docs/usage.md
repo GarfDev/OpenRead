@@ -52,7 +52,7 @@ OpenRead checks the complete file before saving it or seeding it. Scan downloade
 
 Search by title or SHA-256. Combine genre, edition publication date, format and seed status filters. Use the single-seed filter to find books at risk of losing their last full source. English and Vietnamese are available, with light, dark and system themes.
 
-| Limit           | Prototype 0.13.0                                                          |
+| Limit           | Prototype 0.14.0                                                          |
 | --------------- | ------------------------------------------------------------------------- |
 | File size       | Up to 250 MiB                                                             |
 | Sharing         | Up to 50 seeded books per browser tab. Rust has no fixed book count limit |
@@ -60,7 +60,11 @@ Search by title or SHA-256. Combine genre, edition publication date, format and 
 | Downloads       | One active file per tab                                                   |
 | File extensions | EPUB, PDF, TXT, MD, FB2, MOBI, AZW, AZW3, DJVU, DJV, CBZ, RTF, DOCX, ODT  |
 
-The table shows up to 100 results at a time. **Previous** and **Next** move between loaded results. For large host libraries, choose **Load more** below the table to include another batch in search and filters. Large scans may need more memory than a mobile tab can provide. Both peers need version 0.13 or newer for files above 20 MiB.
+The table shows up to 100 results at a time. **Previous** and **Next** move between loaded results. Search filters loaded books immediately. After 350 ms, searches of 3–192 characters also go to compatible hosts and volunteer peers, up to two hops away. Recipients can see and log your terms. Each host returns up to 50 matches across its index. Volunteers add up to 20 more. Refine the title or paste the full SHA-256. **Load more** adds another page for browsing and filters.
+
+To help with searches this session, open **Hosts**, select **Help other peers search this session** and save. This allows query forwarding and direct introductions for files you already seed. Turn it off to close incoming introductions. The intermediary sees the search and connection ticket. Both endpoints still need a working direct path.
+
+Large scans may need more memory than a mobile tab can provide. Both peers need version 0.13 or newer for files above 20 MiB.
 
 Files retain their original format. Open them in your preferred app. Only distribute works you have permission to share.
 

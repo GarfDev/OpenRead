@@ -34,7 +34,11 @@ Chỉ đặt sách bạn có quyền phân phối vào thư mục này. Vào [tr
 
 Từ v0.13, mỗi tệp tối đa **250 MiB**. Cả hai bên cần cập nhật để truyền tệp trên 20 MiB. Mỗi tab trình duyệt seed tối đa 50 cuốn cùng lúc. Rust không đặt trần số cuốn và chỉ mở tệp khi cần đọc. Thư viện lớn vẫn cần đủ bộ nhớ để giữ thông tin sách và mã kiểm tra.
 
-Bảng hiển thị 100 kết quả mỗi trang. Dùng **Trang trước** và **Trang sau** để duyệt kết quả đã nạp. Bấm **Xem thêm từ…** dưới bảng để tìm kiếm và lọc thêm sách từ host. Tệp lớn có thể vượt quá bộ nhớ của tab trên điện thoại hoặc iPad.
+Bảng hiển thị 100 kết quả mỗi trang. Dùng **Trang trước** và **Trang sau** để duyệt kết quả đã nạp. Bấm **Xem thêm từ…** để duyệt thêm một trang. Khi bạn ngừng gõ 350 ms, ứng dụng tự gửi từ khóa dài 3–192 ký tự đến host hỗ trợ tìm kiếm và peer tự nguyện trong tối đa hai bước. Họ có thể ghi lại từ khóa. Mỗi host trả về tối đa 50 kết quả từ toàn bộ chỉ mục. Các peer tự nguyện bổ sung tối đa 20 kết quả. Bạn có thể dán mã SHA-256 đầy đủ để tìm đúng tệp.
+
+Muốn giúp người khác tìm kiếm, mở **Hosts**, bật **Giúp peer khác tìm kiếm trong phiên này** rồi lưu. Tùy chọn này cho phép chuyển tiếp truy vấn và kết nối trực tiếp với người cần cuốn bạn đang seed. Peer trung gian biết từ khóa và mã kết nối, không truyền nội dung sách. Tắt tùy chọn để đóng các kết nối được giới thiệu đến bạn.
+
+Tệp lớn có thể vượt quá bộ nhớ của tab trên điện thoại hoặc iPad.
 
 ## Kiểm tra tệp
 

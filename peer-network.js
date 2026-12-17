@@ -1,3 +1,4 @@
+import { createDiscovery } from './discovery.js'
 import {
   CHUNK,
   LEGACY_FILE_BYTES,
@@ -5,6 +6,9 @@ import {
   REQUEST_TIMEOUT_MS,
   availability,
   readCatalog,
+  readSummaries,
+  summary,
+  goodHash,
 } from './swarm.js'
 
 const INITIAL_RETRY_MS = 1000
@@ -21,12 +25,14 @@ export function createPeerNetwork({
   onSource,
   onChange,
   onSendError,
+  onVolunteers = () => {},
   snapshot,
   readPiece,
 }) {
   let room, leaving, retryTimer, recoveryTimer
   let delay = INITIAL_RETRY_MS
-  let reconnecting = false
+  let reconnecting = false,
+    volunteer = false
   const direct = new Map()
 
   function pollStatus() {
@@ -48,6 +54,7 @@ export function createPeerNetwork({
     reconnecting = true
     const ids = [...direct.keys()]
     direct.clear()
+    previous?.discovery.close()
     if (previous) leaving = previous.session.leave().catch(() => {})
     for (const id of ids) onSource('peer:' + id, null)
     onChange()
@@ -100,11 +107,20 @@ export function createPeerNetwork({
     // Clients predating large files reject an entire catalog containing one.
     const small = (book) => book.size <= LEGACY_FILE_BYTES
     const legacy = { ...all, books: all.books.filter(small), extra: all.extra.filter(small) }
+    const brief = {
+      books: [],
+      wanted: all.wanted,
+      largeFiles: true,
+      items: [...all.books, ...all.extra].map(summary),
+      ...(volunteer ? { volunteer: true } : {}),
+    }
     for (const [id, peer] of direct) {
       if (target && target !== id) continue
-      current.list.send(peer.largeFiles ? all : legacy, { target: id }).catch(() => {
-        if (room === current) onSendError()
-      })
+      current.list
+        .send(peer.compact !== false ? brief : peer.largeFiles ? all : legacy, { target: id })
+        .catch(() => {
+          if (room === current) onSendError()
+        })
     }
   }
 
@@ -119,6 +135,26 @@ export function createPeerNetwork({
     const list = session.makeAction('catalog')
     const piece = session.makeAction('piece', { kind: 'request' })
     const have = session.makeAction('have')
+    const manifest = session.makeAction('manifest', { kind: 'request' })
+    manifest.onReceive(
+      ({ kind, byteLength }) => byteLength <= (kind === 'request' ? CONTROL_BYTES : 96 * 1024),
+    )
+    manifest.onRequest(async (id) => {
+      if (!active() || !goodHash(id)) throw Error('Invalid manifest request')
+      const { books, extra } = snapshot()
+      const book = [...books, ...extra].find((b) => b.id === id)
+      if (!book) throw Error('Book withdrawn')
+      return book
+    })
+    room.discovery = createDiscovery({
+      session,
+      joinRoom,
+      direct,
+      snapshot,
+      readPiece,
+      onSource,
+      volunteering: () => volunteer && active(),
+    })
     room.list = list
     function update(peerId, data) {
       const source = {
@@ -132,15 +168,24 @@ export function createPeerNetwork({
     list.onReceive(({ byteLength }) => byteLength <= MAX_CATALOG_BYTES)
     list.onMessage((state, { peerId }) => {
       if (!active() || !direct.has(peerId)) return
-      const data = readCatalog(state)
-      if (!data) return
+      const compact = Array.isArray(state?.items)
+      const data = compact
+        ? {
+            books: readSummaries(state.items),
+            wanted: goodHash(state.wanted) ? state.wanted : '',
+            manifest: (id, signal) =>
+              manifest.request(id, { target: peerId, timeoutMs: REQUEST_TIMEOUT_MS, signal }),
+          }
+        : readCatalog(state)
+      if (!data?.books) return
+      const previous = direct.get(peerId)
       const largeFiles = state.largeFiles === true
-      const upgraded = largeFiles && !direct.get(peerId).largeFiles
-      update(peerId, { ...data, largeFiles })
-      if (upgraded) {
-        const { books, extra } = snapshot()
-        if ([...books, ...extra].some((book) => book.size > LEGACY_FILE_BYTES)) announce(peerId)
-      }
+      const accepts = compact && state.volunteer === true
+      update(peerId, { ...data, largeFiles, compact, volunteer: accepts })
+      if (!!previous.volunteer !== accepts) onVolunteers()
+      // v1 ignores items. Reply once with the supported full manifests.
+      if (!compact && (previous.compact === undefined || (largeFiles && !previous.largeFiles)))
+        announce(peerId)
     })
     have.onReceive(({ byteLength }) => byteLength <= CONTROL_BYTES)
     have.onMessage((update, { peerId }) => {
@@ -173,8 +218,10 @@ export function createPeerNetwork({
     })
     session.onPeerLeave(({ peerId }) => {
       if (!active()) return
+      const changed = direct.get(peerId)?.volunteer
       direct.delete(peerId)
       onSource('peer:' + peerId, null)
+      if (changed) onVolunteers()
     })
   }
   return {
@@ -183,6 +230,17 @@ export function createPeerNetwork({
     recover,
     announce,
     pollStatus,
+    setVolunteer(value) {
+      volunteer = value === true
+      if (!volunteer) room?.discovery.clearIncoming()
+      announce()
+    },
+    finishDiscovery() {
+      room?.discovery.finish()
+    },
+    get discovery() {
+      return [...direct.values()].some((s) => s.volunteer) ? room?.discovery : null
+    },
     get connected() {
       return !!room
     },

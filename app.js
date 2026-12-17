@@ -17,6 +17,9 @@ import { createCatalogView } from './catalog-view.js'
 import { createPeerNetwork } from './peer-network.js'
 import { $, text, show, genreLabel, pubDate, fmt, amount } from './ui.js'
 import {
+  CHUNK,
+  resolveManifest,
+  sameListing,
   formats,
   MAX_BOOKS,
   goodFile,
@@ -38,6 +41,11 @@ const rtc = createPeerNetwork({
   online: () => navigator.onLine,
   onSource: updateSource,
   onChange: refresh,
+  onVolunteers: () => {
+    if (job?.book && !library.hasFullSource(job.id))
+      rtc.discovery?.recover(job.id, job.controller.signal)
+    searchNetwork()
+  },
   onSendError: () =>
     warn(t('Could not send the catalog to a peer.', 'Chưa gửi được danh mục cho một peer.')),
   snapshot: () => library.announcement(job?.id),
@@ -45,7 +53,13 @@ const rtc = createPeerNetwork({
 })
 const { announce } = rtc
 const session = () => ({ connected: rtc.connected, activeId: job?.id })
-const render = createCatalogView(library, { session, details, saveFile, ask })
+const render = createCatalogView(library, {
+  session,
+  details,
+  saveFile,
+  ask,
+  onQuery: searchNetwork,
+})
 function refresh() {
   network()
   render()
@@ -116,13 +130,63 @@ async function addLocal(file, sample = false) {
   return b
 }
 const webSeeds = new Map()
-let hostList = []
+let hostList = [],
+  volunteering = false
 let site
 try {
   if (location.protocol === 'https:' || location.protocol === 'http:')
     site = hostOrigin(location.origin)
 } catch {
   /* Remote hosts must use HTTPS. */
+}
+
+let searchTimer, pendingSearch
+function searchNetwork(immediate = false, composing = false) {
+  clearTimeout(searchTimer)
+  pendingSearch?.abort()
+  const sources = [...peers.values()].filter((source) => source.search)
+  if (rtc.discovery) sources.push(rtc.discovery)
+  else if (peers.has('discovery') && !job) updateSource('discovery', null)
+  show('searchScope', !!sources.length)
+  if (!sources.length) return
+  const { signal } = (pendingSearch = new AbortController())
+  const query = $('query').value.trim().toLowerCase()
+  const length = Array.from(query).length
+  const hint = t(
+    'From 3 characters, searches go to connected hosts and volunteer peers up to two hops away.',
+    'Từ 3 ký tự, từ khóa được gửi đến host đã kết nối và peer tự nguyện trong hai bước.',
+  )
+  text('searchScope', hint)
+  if (composing || length < 3 || length > 192) {
+    for (const source of sources) source.search('', signal)
+    return
+  }
+  searchTimer = setTimeout(
+    async () => {
+      text('searchScope', t('Searching connected sources…', 'Đang tìm trên các nguồn…'))
+      const results = await Promise.allSettled(
+        sources.map((source) => source.search(query, signal)),
+      )
+      if (signal.aborted) return
+      const failed = results.some((r) => r.status === 'rejected')
+      const limited = results.some((r) => r.value === 50)
+      text(
+        'searchScope',
+        failed
+          ? t(
+              'Some sources did not respond. Showing available matches.',
+              'Một số nguồn chưa trả lời. Đang hiện kết quả có sẵn.',
+            )
+          : limited
+            ? t(
+                'Up to 50 matches per host. Refine your search for more.',
+                'Tối đa 50 kết quả mỗi host. Hãy tìm cụ thể hơn.',
+              )
+            : hint,
+      )
+    },
+    immediate ? 0 : 350,
+  )
 }
 
 function showHosts() {
@@ -156,6 +220,28 @@ function showHosts() {
   show('moreHosts', !!controls.length)
 }
 
+// A resumed book may be well beyond page one. Probe by pinned digest without
+// changing the visible query or fetching every intermediate catalog page.
+async function recoverProvider(key, source, transfer) {
+  const { book, controller } = transfer
+  if (!source.lookup || !book || source.books.has(book.id)) return
+  try {
+    const match = (await source.lookup(book.id, controller.signal)).get(book.id)
+    const current = peers.get(key)
+    if (
+      job !== transfer ||
+      controller.signal.aborted ||
+      current?.revision !== source.revision ||
+      !sameListing(match, book)
+    )
+      return
+    current.books.set(book.id, match)
+    updateSource(key, current)
+  } catch {
+    // Another source or the next catalog refresh can still recover this download.
+  }
+}
+
 function syncHosts() {
   const desired = new Set(hostList)
   if (site) desired.add(site)
@@ -170,8 +256,13 @@ function syncHosts() {
     webSeeds.set(
       origin,
       observeHost(origin, (source) => {
+        const previous = peers.get(key)
         updateSource(key, source)
         showHosts()
+        if (source?.search !== previous?.search || source?.revision !== previous?.revision) {
+          if (source && job) recoverProvider(key, source, job)
+          searchNetwork()
+        }
       }),
     )
   }
@@ -179,6 +270,7 @@ function syncHosts() {
 }
 
 $('manageHosts').onclick = () => {
+  $('volunteer').checked = volunteering
   $('hostAddresses').value = hostList.join('\n')
   text('hostError', '')
   showHosts()
@@ -202,13 +294,15 @@ $('saveHosts').onclick = () => {
   } catch {
     warn(t('Host settings apply to this tab only.', 'Danh sách host chỉ áp dụng cho tab này.'))
   }
+  volunteering = $('volunteer').checked
+  rtc.setVolunteer(volunteering)
   syncHosts()
   $('hosts').close()
 }
 
 function network() {
   const { direct, relays, reconnecting } = rtc.pollStatus()
-  const hosts = peers.size - direct
+  const hosts = [...peers.values()].filter((s) => s.origin).length
   const status = $('network')
   let state, label
   if (!navigator.onLine) {
@@ -240,6 +334,7 @@ $('file').accept = formats.map((ext) => '.' + ext.toLowerCase()).join(',')
 text('formats', formats.join(' · '))
 function refreshLanguage() {
   showHosts()
+  searchNetwork()
   for (const id of ['genre', 'bookGenre']) {
     for (const option of $(id).options)
       if (genreNames[option.value]) option.textContent = genreLabel(option.value)
@@ -369,7 +464,7 @@ function details(id) {
       ' · ' +
       fmt(b.size) +
       ' · ' +
-      b.parts.length +
+      Math.ceil(b.size / CHUNK) +
       t(' pieces · ', ' phần · ') +
       seed +
       t(' seeds · ', ' seed · ') +
@@ -430,11 +525,46 @@ function ask(id) {
 $('cancel').onclick = () => job?.controller.abort()
 async function download(id, reseed, restored) {
   if (job || local.has(id)) return
-  const b = catalog.get(id)
+  let b = catalog.get(id)
+  if (!b.parts) {
+    const controller = new AbortController()
+    job = { id, controller }
+    text('jobName', b.name)
+    text('jobStatus', t('Getting piece hashes…', 'Đang lấy mã băm từng phần…'))
+    $('progress').value = 0
+    show('job', true)
+    show('cancel', true)
+    render()
+    try {
+      b = await resolveManifest(b, peers, controller.signal)
+      controller.signal.throwIfAborted()
+      if (local.has(id)) throw Error('Already downloaded')
+    } catch (err) {
+      rtc.finishDiscovery()
+      job = null
+      show('cancel', false)
+      text(
+        'jobStatus',
+        err.name === 'AbortError'
+          ? downloadError(err)
+          : t(
+              'Cannot verify file details. Try again.',
+              'Chưa xác minh được thông tin tệp. Hãy thử lại.',
+            ),
+      )
+      render()
+      return
+    }
+    job = null
+  }
   let transfer
   try {
     transfer = restored ?? makeTransfer(b, reseed)
   } catch {
+    rtc.finishDiscovery()
+    show('cancel', false)
+    show('job', false)
+    render()
     return warn(
       t(
         'Not enough memory for this file. Try another device.',
@@ -443,6 +573,7 @@ async function download(id, reseed, restored) {
     )
   }
   job = transfer
+  for (const [key, source] of peers) if (source.lookup) recoverProvider(key, source, transfer)
   text('jobName', b.name)
   text('jobStatus', t('Connecting to sources…', 'Đang kết nối nguồn…'))
   warn('')
@@ -501,6 +632,7 @@ async function download(id, reseed, restored) {
     text('jobStatus', downloadError(err))
     show('cancel', false)
   } finally {
+    rtc.finishDiscovery()
     forgetCheckpoint(transfer)
     job = null
     announce()

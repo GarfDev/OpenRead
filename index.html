@@ -773,6 +773,7 @@
         autocomplete="off"
       /><button class="primary">Search</button>
     </form>
+    <small id="searchScope" role="status" hidden></small>
     <div id="filters" role="group" aria-label="Filter books">
       <label
         >Genre<select id="genre">
@@ -872,7 +873,7 @@
         <button id="shareApp">Share OpenRead</button><button id="manageHosts">Hosts</button
         ><button id="helpApp">Help</button>
       </div>
-      <span id="version">OpenRead · v0.13.0 · MIT</span>
+      <span id="version">OpenRead · v0.14.0 · MIT</span>
     </footer>
   </main>
   <dialog id="disclaimer" aria-labelledby="disclaimerTitle">
@@ -892,7 +893,8 @@
     <h3>Network and invitations</h3>
     <p>
       OpenRead joins a public network automatically. Peers and network services may see your IP
-      address. Peers and hosts can see file requests. An invitation does not create a private room.
+      address. Peers and hosts can see file requests. Searches of three or more characters may reach
+      hosts and volunteer peers. An invitation does not create a private room.
     </p>
     <h3>Storage and removal</h3>
     <p>
@@ -913,7 +915,7 @@
       OpenRead also checks the current site for a catalog. Add up to five trusted hosts. They can
       see your IP address and the pieces you request.
     </p>
-    <p>A host can log your requests. A host serving the app also controls its code.</p>
+    <p>Hosts can log searches and downloads. A host serving the app also controls its code.</p>
     <label for="hostAddresses">One HTTPS address per line</label>
     <textarea
       id="hostAddresses"
@@ -924,6 +926,14 @@
     ></textarea>
     <small
       >Remove an address and save to disconnect. Browser peers keep working independently.</small
+    >
+    <label
+      ><input type="checkbox" id="volunteer" autocomplete="off" /> Help other peers search this
+      session</label
+    >
+    <small
+      >Forward queries to volunteers and accept direct connections for books you seed. Peers can see
+      search terms and IP addresses.</small
     >
     <ul id="hostList"></ul>
     <div role="alert" id="hostError"></div>

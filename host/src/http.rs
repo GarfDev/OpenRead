@@ -1,10 +1,11 @@
 use crate::library::{Book, Books, Manifest};
+use crate::search::SearchIndex;
 use axum::{
     Router,
-    extract::{Path, State},
+    extract::{DefaultBodyLimit, Path, State},
     http::{HeaderMap, StatusCode, header},
     response::{Html, IntoResponse, Response},
-    routing::get,
+    routing::{get, post},
 };
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -22,10 +23,11 @@ struct Catalog {
     books: Arc<Books>,
     ordered: Vec<Arc<Book>>,
     revision: String,
+    index: Option<Arc<SearchIndex>>,
 }
 
 impl Catalog {
-    fn new(books: Books) -> Self {
+    fn new(books: Books, previous: Option<&Self>) -> rusqlite::Result<Self> {
         // IDs commit to all file bytes. Include the name so renames invalidate every page.
         let mut hash = Sha256::new();
         for book in books.values() {
@@ -33,11 +35,19 @@ impl Catalog {
             hash.update(book.manifest.name.as_bytes());
             hash.update([0]);
         }
-        Self {
+        let revision = format!("{:x}", hash.finalize());
+        let index = match previous {
+            Some(old) if old.revision == revision && old.index.is_some() => old.index.clone(),
+            _ => Some(Arc::new(SearchIndex::build(
+                books.values().map(|b| b.manifest.name.as_str()),
+            )?)),
+        };
+        Ok(Self {
+            index,
             ordered: books.values().cloned().collect(),
             books: Arc::new(books),
-            revision: format!("{:x}", hash.finalize()),
-        }
+            revision,
+        })
     }
 }
 
@@ -45,13 +55,15 @@ impl Catalog {
 pub struct Host {
     catalog: Arc<RwLock<Arc<Catalog>>>,
     slots: Arc<Semaphore>,
+    searches: Arc<Semaphore>,
 }
 
 #[derive(Serialize)]
-struct CatalogPage<'a> {
+struct CatalogPage<'a, T> {
     version: u8,
-    books: Vec<&'a Manifest>,
-    wanted: &'static str,
+    books: Vec<T>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    wanted: Option<&'static str>,
     revision: &'a str,
     page: usize,
     pages: usize,
@@ -62,42 +74,154 @@ async fn catalog(
     number: Option<Path<usize>>,
     headers: HeaderMap,
 ) -> Response {
+    catalog_page(&host, number, headers, false).await
+}
+
+async fn catalog_page(
+    host: &Host,
+    number: Option<Path<usize>>,
+    headers: HeaderMap,
+    compact: bool,
+) -> Response {
     let page = number.map_or(0, |Path(n)| n);
     let current = host.catalog.read().await.clone();
     let pages = current.ordered.len().div_ceil(PAGE_SIZE).max(1);
     if page >= pages {
         return StatusCode::NOT_FOUND.into_response();
     }
-    let etag = format!("\"{}-{page}\"", current.revision);
+    let etag = format!("\"{}-{page}-{compact}\"", current.revision);
     if headers
         .get(header::IF_NONE_MATCH)
         .is_some_and(|v| v == etag.as_str())
     {
         return (StatusCode::NOT_MODIFIED, [(header::ETAG, etag)]).into_response();
     }
-    let books = current
+    let books: Vec<_> = current
         .ordered
         .iter()
         .skip(page * PAGE_SIZE)
         .take(PAGE_SIZE)
         .map(|book| &book.manifest)
         .collect();
-    let body = CatalogPage {
-        version: 1,
-        books,
-        wanted: "",
-        revision: &current.revision,
-        page,
-        pages,
+    let response = if compact {
+        json(&CatalogPage {
+            version: 2,
+            books: books.into_iter().map(Summary::from).collect(),
+            wanted: None,
+            revision: &current.revision,
+            page,
+            pages,
+        })
+    } else {
+        json(&CatalogPage {
+            version: 1,
+            books,
+            wanted: Some(""),
+            revision: &current.revision,
+            page,
+            pages,
+        })
     };
+    ([(header::ETAG, etag)], response).into_response()
+}
+
+#[derive(Serialize)]
+struct SearchResults<'a> {
+    version: u8,
+    books: Vec<Summary<'a>>,
+    revision: &'a str,
+}
+
+#[derive(Serialize)]
+struct Summary<'a> {
+    name: &'a str,
+    id: &'a str,
+    size: u64,
+}
+
+impl<'a> From<&'a Manifest> for Summary<'a> {
+    fn from(m: &'a Manifest) -> Self {
+        Self {
+            name: &m.name,
+            id: &m.id,
+            size: m.size,
+        }
+    }
+}
+
+fn json(value: &impl Serialize) -> Response {
     (
-        [
-            (header::CONTENT_TYPE, "application/json"),
-            (header::ETAG, &etag),
-        ],
-        serde_json::to_vec(&body).unwrap(),
+        [(header::CONTENT_TYPE, "application/json")],
+        serde_json::to_vec(value).unwrap(),
     )
         .into_response()
+}
+
+async fn manifest(
+    State(host): State<Host>,
+    Path(id): Path<String>,
+) -> Result<Response, StatusCode> {
+    let book = host
+        .catalog
+        .read()
+        .await
+        .books
+        .get(&id)
+        .cloned()
+        .ok_or(StatusCode::NOT_FOUND)?;
+    Ok(json(&book.manifest))
+}
+
+async fn summaries(
+    State(host): State<Host>,
+    number: Option<Path<usize>>,
+    headers: HeaderMap,
+) -> Response {
+    catalog_page(&host, number, headers, true).await
+}
+
+async fn search(State(host): State<Host>, text: String) -> Result<Response, StatusCode> {
+    let query = text.trim().to_lowercase();
+    if !(3..=192).contains(&query.chars().count()) || query.chars().any(char::is_control) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    let current = host.catalog.read().await.clone();
+    let permit = host
+        .searches
+        .try_acquire_owned()
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    task::spawn_blocking(move || {
+        let _permit = permit;
+        let hits: Vec<_> = if query.len() == 64 && query.bytes().all(|c| c.is_ascii_hexdigit()) {
+            current
+                .books
+                .get(&query)
+                .into_iter()
+                .map(|book| Summary::from(&book.manifest))
+                .collect()
+        } else {
+            current
+                .index
+                .as_ref()
+                .ok_or(StatusCode::SERVICE_UNAVAILABLE)?
+                .find(&query, PAGE_SIZE)
+                .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+                .into_iter()
+                .map(|i| Summary::from(&current.ordered[i].manifest))
+                .collect()
+        };
+        let mut response = json(&SearchResults {
+            version: 2,
+            books: hits,
+            revision: &current.revision,
+        });
+        response
+            .headers_mut()
+            .insert(header::CACHE_CONTROL, "no-store".parse().unwrap());
+        Ok(response)
+    })
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
 }
 
 async fn piece(
@@ -127,11 +251,12 @@ async fn piece(
 }
 
 impl Host {
-    pub fn new(books: Books) -> Self {
-        Self {
-            catalog: Arc::new(RwLock::new(Arc::new(Catalog::new(books)))),
+    pub fn new(books: Books) -> rusqlite::Result<Self> {
+        Ok(Self {
+            catalog: Arc::new(RwLock::new(Arc::new(Catalog::new(books, None)?))),
             slots: Arc::new(Semaphore::new(MAX_PIECE_READS)),
-        }
+            searches: Arc::new(Semaphore::new(4)),
+        })
     }
 
     pub async fn books(&self) -> Arc<Books> {
@@ -139,7 +264,20 @@ impl Host {
     }
 
     pub async fn replace(&self, books: Books) {
-        let updated = Arc::new(Catalog::new(books));
+        let previous = self.catalog.read().await.clone();
+        let updated = task::spawn_blocking(move || Catalog::new(books, Some(&previous))).await;
+        let updated = match updated {
+            Ok(Ok(catalog)) => Arc::new(catalog),
+            _ => {
+                eprintln!("Catalog indexing failed. Withdrawing stale entries.");
+                Arc::new(Catalog {
+                    books: Arc::new(Books::new()),
+                    ordered: Vec::new(),
+                    revision: format!("{:x}", Sha256::digest([])),
+                    index: None,
+                })
+            }
+        };
         let mut current = self.catalog.write().await;
         if updated.revision != current.revision {
             println!("{} book(s) indexed", updated.books.len());
@@ -166,6 +304,13 @@ impl Host {
                 }),
             )
             .route("/healthz", get(|| async { "ok\n" }))
+            .route("/openread/v2/catalog", get(summaries))
+            .route("/openread/v2/catalog/{page}", get(summaries))
+            .route("/openread/v2/manifest/{id}", get(manifest))
+            .route(
+                "/openread/v2/search",
+                post(search).layer(DefaultBodyLimit::max(1024)),
+            )
             .route("/openread/v1/catalog", get(catalog))
             .route("/openread/v1/catalog/{page}", get(catalog))
             .route("/openread/v1/pieces/{id}/{index}", get(piece))
@@ -173,7 +318,9 @@ impl Host {
                 |mut response: Response| async move {
                     let headers = response.headers_mut();
                     headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*".parse().unwrap());
-                    headers.insert(header::CACHE_CONTROL, "no-cache".parse().unwrap());
+                    headers
+                        .entry(header::CACHE_CONTROL)
+                        .or_insert("no-cache".parse().unwrap());
                     headers.insert(header::X_CONTENT_TYPE_OPTIONS, "nosniff".parse().unwrap());
                     headers.insert(header::REFERRER_POLICY, "no-referrer".parse().unwrap());
                     response

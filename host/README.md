@@ -59,7 +59,9 @@ With `--clamd`, every scan rechecks unchanged files too. The last published cata
 | `--check`               | Reports the number of indexed books and exits.                                                                                                  |
 | `--help` or `--version` | Shows usage or the installed version.                                                                                                           |
 
-The host indexes all distinct supported books in the directory, with no fixed book count limit. Each file must be nonempty and at most **250 MiB**. Identical content counts once. The catalog is ordered by SHA-256 and served in pages of 50. The browser fetches a bounded batch automatically. Choose **Load more** below the table to continue.
+The host indexes all distinct supported books in the directory, with no fixed book count limit. Each file must be nonempty and at most **250 MiB**. Identical content counts once. The catalog is ordered by SHA-256 and served in pages of 50. The browser fetches one v2 summary page automatically. Choose **Load more** below the table to continue. Search covers the whole directory. Try `curl -fsS --data-raw 'sample' -H 'Content-Type: text/plain' http://127.0.0.1:7331/openread/v2/search`. Up to 50 results are returned. The read-only POST handler never writes files. Avoid logging query bodies in a reverse proxy.
+
+The executable bundles SQLite FTS5. Its in-memory filename index is local to the host and is rebuilt on a changed catalog revision. During rebuild both snapshots may occupy memory. Each piece digest takes 32 bytes before wire encoding. Large catalogs still require memory proportional to the host’s own filenames and piece count.
 
 The host scans one complete file at a time and retains metadata and piece hashes. It opens a file only to index it or read a requested 256 KiB piece, checks its identity and verifies the piece hash. Up to 32 piece reads can run at once. Available memory, disk speed and scan time still constrain the library. Rescans reuse unchanged entries unless ClamAV is enabled.
 

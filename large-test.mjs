@@ -30,21 +30,49 @@ async function browserCheck(engine, origin, id) {
     page.on('pageerror', (e) => errors.push(e.message))
     page.setDefaultTimeout(120000)
     await page.routeWebSocket('**/*', (socket) => socket.close())
+    const queries = [],
+      manifests = [],
+      pages = []
+    page.on('request', (req) => {
+      const path = new URL(req.url()).pathname
+      if (path.endsWith('/search')) queries.push(req.postData())
+      if (path.includes('/manifest/')) manifests.push(path)
+      if (path.includes('/catalog')) pages.push(path)
+    })
     await page.goto(origin)
     const more = page.locator('#moreHosts button')
     await more.waitFor()
-    assert.equal(await page.locator('#rows tr').count(), 100)
+    assert.deepEqual(pages, ['/openread/v2/catalog'])
+    assert.equal((await page.locator('#rows tr[data-id]').count()) >= 50, true)
+    await more.click()
+    await page.waitForSelector('#nextPage:visible')
     await page.click('#nextPage')
-    assert.equal(await page.textContent('#pageNumber'), '2 / 6')
+    assert.equal(await page.textContent('#pageNumber'), '2 / 2')
     await page.click('#prevPage')
-    await page.fill('#query', 'Synthetic scan')
-    await more.click()
-    await more.click()
-    await page.waitForSelector('#moreHosts', { state: 'hidden' })
+    await page.fill('#query', 'bo')
+    await page.fill('#query', 'book-')
+    await Promise.all([
+      page.waitForResponse((r) => r.url().endsWith('/search')),
+      page.fill('#query', 'Synthetic scan'),
+    ])
+    assert.deepEqual(queries, ['synthetic scan'])
+    assert.equal(pages.length, 2)
     const row = page.locator('tr[data-id="' + id + '"]')
+    await row.waitFor()
+    await page.fill('#query', '')
+    await page.fill('#query', 'Synthetic scan')
+    await row.waitFor()
     await row.locator('.primary').click()
-    const [download] = await Promise.all([page.waitForEvent('download'), page.click('#download')])
+    assert.deepEqual(queries, ['synthetic scan'])
+    assert.deepEqual(manifests, [])
+    // Stop before piece zero and reload without the search. Resume by digest.
+    await page.route('**/openread/v1/pieces/**', (route) => route.abort())
+    await Promise.all([page.waitForRequest('**/openread/v1/pieces/**'), page.click('#download')])
+    await page.unroute('**/openread/v1/pieces/**')
+    const [download] = await Promise.all([page.waitForEvent('download'), page.reload()])
+    assert(queries.includes(id))
     assert.equal(await digest(await download.path()), id)
+    assert.deepEqual(manifests, ['/openread/v2/manifest/' + id])
     await page.locator('#jobStatus').filter({ hasText: 'SHA-256 verified' }).waitFor()
     assert.deepEqual(errors, [])
     console.log(engine.name(), 'PASS 250 MiB, correct SHA-256, no browser errors')
@@ -105,6 +133,11 @@ try {
     }
     count += data.books.length
   }
+  const compact = origin + '/openread/v2'
+  assert(!(await (await fetch(compact + '/catalog')).json()).books.some((b) => b.id === id))
+  const hits = await (await fetch(compact + '/search', { method: 'POST', body: 'book-' })).json()
+  assert.equal(hits.books.length, 50)
+  assert(hits.books.every((b) => !b.parts))
   assert.equal(count, 1001)
   assert.equal(ids.size, count)
   assert(ids.has(id))

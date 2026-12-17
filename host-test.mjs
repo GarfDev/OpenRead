@@ -49,9 +49,25 @@ try {
   await symlink(join(temp, '.hidden.txt'), join(temp, 'link.md'))
   const [a, b] = await Promise.all([host(), host()])
   const api = a.origin + '/openread/v1'
+  const v2 = a.origin + '/openread/v2'
+  const search = (body) => fetch(v2 + '/search', { method: 'POST', body })
+  const summary = { id, name: filename, size: bytes.length }
+  const firstPage = await (await fetch(v2 + '/catalog')).json()
+  assert.deepEqual(firstPage.books, [summary])
+  for (const query of ['BẢN THỬ', id.toUpperCase()]) {
+    const response = await search(query)
+    assert.equal(response.headers.get('cache-control'), 'no-store')
+    const result = await response.json()
+    assert.equal(result.revision, firstPage.revision)
+    assert.deepEqual(result.books, [summary])
+  }
+  assert.equal((await search('ab')).status, 400)
+  assert.equal((await search('a'.repeat(1025))).status, 413)
+  assert.equal((await fetch(v2 + '/manifest/' + 'a'.repeat(64))).status, 404)
   const res = await fetch(api + '/catalog')
   const payload = await res.json()
   assert.equal(payload.version, 1)
+  assert.deepEqual(await (await fetch(v2 + '/manifest/' + id)).json(), payload.books[0])
   const catalog = readCatalog(payload)
   assert.equal(catalog.books.size, 1)
   assert.equal(catalog.books.get(id).name, filename)
@@ -126,6 +142,7 @@ try {
     page.on('download', () => {
       saved = true
     })
+    await page.route('**/openread/v2/catalog', (route) => route.fulfill({ status: 404 }))
     await page.route('**/openread/v1/catalog', (route) =>
       route.fulfill({ json: { version: 1, books: [record] } }),
     )
@@ -168,6 +185,8 @@ try {
   assert.equal((await fetch(api + '/pieces/' + id + '/0')).status, 404)
   await writeFile(join(temp, 'new.txt'), 'new')
   await sleep(2600)
+  assert.deepEqual((await (await search('bản thử')).json()).books, [])
+  assert.equal((await (await search('new')).json()).books[0].name, 'new.txt')
   assert.deepEqual(
     (await (await fetch(api + '/catalog')).json()).books.map((b) => b.name),
     ['new.txt'],

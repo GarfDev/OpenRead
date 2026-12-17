@@ -8,11 +8,19 @@ A manifest contains `name`, `size`, `id`, and `parts`. The identifier is the low
 
 Optional fields `genre` (a label from library.js) and `published` (a valid YYYY-MM-DD calendar date for the edition) accompany both complete and partial manifests. They are unverified contributor descriptions. Unknown or invalid values become empty, and older clients can omit them. They do not affect file identity or piece selection. The local copy takes precedence, otherwise the first nonempty value is retained for a matching manifest.
 
-The catalog action sends a complete snapshot on connection, seed changes and download transitions. Each snapshot has at most 50 full manifests in `books`, an empty string or the active file ID in `wanted`, and optional `partial` with a manifest in `book` and a string `have` of one 0 or 1 per piece. A partial source is not counted as a full seed. The active file ID is visible to connected peers even if the downloader opts out of seeding.
+The catalog action sends a snapshot on connection, seed changes and download transitions. Each legacy snapshot has at most 50 full manifests in `books`, an empty string or the active file ID in `wanted`, and optional `partial` with a manifest in `book` and a string `have` of one 0 or 1 per piece. A partial source is not counted as a full seed. The active file ID is visible to connected peers even if the downloader opts out of seeding.
 
 Version 0.6 adds optional fields `extra` and `extraPartial` for formats beyond EPUB, PDF and TXT so earlier readers can still accept the legacy list. The combined limit is 50 full entries. The transport and hashing rules are unchanged. Genre values stay stable on the wire, independent of the display language.
 
 Version 0.13 advertises `largeFiles: true` on the existing catalog action. Until a peer advertises support it receives only entries up to 20 MiB. Capable peers can exchange files up to 250 MiB, with at most 1,000 hashes per manifest and 4 MiB per snapshot. The 50-entry limit applies to the combined browser announcement. The file is still requested in 256 KiB pieces.
+
+Version 0.14 sends `books: []`, `largeFiles: true`, `wanted` and up to 50 `items` containing name, size, digest and optional classification. A legacy snapshot without `items` triggers a compatible full snapshot. The `manifest` request takes a digest and returns one complete, explicitly shared manifest (96 KiB maximum). A listing is only a source hint. The receiver pins the selected name, size and ID, checks the manifest structure and verifies all pieces and the complete file.
+
+### Volunteer discovery
+
+Only a tab that opts in advertises `volunteer: true`. A `find` request carries `{query, leaf}`. The first hop asks at most three volunteers other than the sender with `leaf: true`. Leaf responders search only their own shared files. Each response has at most 20 summaries and 32 KiB. The requester contacts up to three volunteers, merges by ID and keeps at most 20 extra results. Requests have 4 s and 1.8 s deadlines respectively. The client limits each requesting peer to one request per action per 300 ms. Remote software can ignore these conventions or record queries.
+
+An `intro` request carries `{id, leaf}` and follows the same two-level rule, targeting one volunteer advertising that file. The seeder returns a random UUID ticket. Both endpoints use the ticket for a two-seat password-protected Trystero room, with only manifest and piece actions for that ID. The intermediary knows the ticket. Treat all endpoints as untrusted. The seeder permits two temporary rooms and closes idle rooms after 60 s. Opting out closes incoming rooms. No files or pieces pass through the intermediary.
 
 Legacy peers can send a compact have update with `id` and `mask`, coalescing changes over 120 ms. It only updates a known partial manifest for the same peer and file. Leaving drops that peer's availability. Catalog rows may remain visible without a live source until reload.
 
@@ -31,6 +39,12 @@ An active tab keeps its manifest, opt-in flag, start time and random transfer to
 On completion or cancellation the client drops its session record and requests deletion of its partial pieces. A new visit prunes abandoned records whose start time is more than 24 hours old. Closing or force-quitting the browser may prevent cleanup until a future visit. A storage failure leaves an in-memory transfer usable while the tab remains open.
 
 The client applies the same [file checks](SECURITY.md#file-screening) after recovery. Failed checks prevent download and seeding. No wire change or trusted peer flag is needed. Older clients may still transmit unsafe files.
+
+## Optional web seed protocol v2
+
+- `GET /openread/v2/catalog` and `GET /openread/v2/catalog/{page}` use v1 page numbering, revision and ETag semantics. Version 2 omits `wanted` and returns only `name`, `id` and `size` for up to 50 entries. The browser loads page zero automatically and one more page per explicit request. A 404 or 405 on the initial v2 probe enables v1 fallback.
+- `POST /openread/v2/search` takes a UTF-8 plain text body, limited to 1,024 bytes and 3–192 characters after trimming and lowercasing. It matches a literal filename substring or an exact 64-character hex digest, returning `{version:2,revision,books}` with up to 50 summaries. No user-supplied FTS syntax runs. At most four searches can be in flight. A busy host returns 503. The browser ignores stale results and clears its 12-query cache on a revision change or disconnect.
+- `GET /openread/v2/manifest/{id}` returns the full manifest for one selected file. The browser limits each v2 response to 96 KiB. Requests for pieces still use v1. A resumed download can locate its provider by submitting its pinned digest even when the file is outside the loaded pages.
 
 ## Optional web seed protocol v1
 

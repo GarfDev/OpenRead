@@ -21,7 +21,10 @@ function button(label, action, style = '') {
   return el
 }
 
-export function createCatalogView(library, { session, details, saveFile, ask }) {
+export function createCatalogView(
+  library,
+  { session, details, saveFile, ask, onQuery = () => {} },
+) {
   let sort = 'published'
   let direction = -1
   const pageSize = 100
@@ -150,9 +153,14 @@ export function createCatalogView(library, { session, details, saveFile, ask }) 
   }
   $('search').onsubmit = (e) => {
     e.preventDefault()
+    onQuery(true)
     render()
   }
-  $('query').oninput = $('type').onchange = render
+  $('query').oninput = (e) => {
+    onQuery(false, e.isComposing)
+    render()
+  }
+  $('type').onchange = render
   $('genre').onchange = $('status').onchange = $('from').onchange = $('until').onchange = render
   $('release').onchange = () => {
     sort = 'published'
@@ -161,6 +169,7 @@ export function createCatalogView(library, { session, details, saveFile, ask }) 
   }
   $('reset').onclick = () => {
     for (const id of ['genre', 'type', 'query', 'from', 'until']) $(id).value = ''
+    onQuery()
     $('release').value = 'new'
     $('status').value = 'all'
     sort = 'published'

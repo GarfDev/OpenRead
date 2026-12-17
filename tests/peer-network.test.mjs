@@ -68,7 +68,10 @@ test('a WebRTC source satisfies the scheduler directly with target, deadline and
   const [room] = rooms
   room.join(peer)
   const { catalog: list, piece } = room.actions
-  assert.deepEqual(list.sent, { data: catalog.announcement(), options: { target: peer.peerId } })
+  assert.deepEqual(list.sent, {
+    data: { books: [], items: [], wanted: '', largeFiles: true },
+    options: { target: peer.peerId },
+  })
   assert(!list.allow({ byteLength: MAX_CATALOG_BYTES + 1 }))
   list.message({ books: [book] }, peer)
   const job = makeTransfer(book, false)
@@ -137,10 +140,62 @@ test('send large manifests only to capable peers and keep small books visible to
   const [room] = rooms
   room.join(peer)
   const list = room.actions.catalog
-  assert.deepEqual(list.sent.data.books, [book])
+  assert.deepEqual(
+    list.sent.data.items.map((b) => b.id),
+    [book.id, large.id],
+  )
+  assert(!JSON.stringify(list.sent).includes('parts'))
+  assert.deepEqual(await room.actions.manifest.respond(large.id), large)
   list.message({ books: [], largeFiles: true }, peer)
   assert.deepEqual(list.sent.data.books, [book, large])
   room.join({ peerId: 'legacy' })
+  list.message({ books: [] }, { peerId: 'legacy' })
+  catalog.setSharing(large.id, false)
+  await assert.rejects(room.actions.manifest.respond(large.id), /withdrawn/)
   assert.deepEqual(list.sent.data.books, [book])
+  rtc.disconnect()
+})
+
+test('discovery is opt-in, bounded and never forwards a leaf or a private book', async () => {
+  const { rtc, catalog, rooms } = setup()
+  catalog.addVerified(book, file)
+  await rtc.connect()
+  const [room] = rooms
+  room.join(peer)
+  const { find, intro, catalog: list } = room.actions
+  assert(!find.allow({ kind: 'request', byteLength: 1537 }))
+  assert(!find.allow({ kind: 'response', byteLength: 32769 }))
+  assert(!intro.allow({ kind: 'request', byteLength: 257 }))
+  const request = { query: 'test', leaf: true }
+  assert.deepEqual(await find.respond(request, peer), [])
+  await assert.rejects(intro.respond({ id: book.id, leaf: true }, peer))
+  rtc.setVolunteer(true)
+  assert(list.sent.data.volunteer)
+  assert.deepEqual(await find.respond(request, peer), [])
+  await assert.rejects(intro.respond({ id: book.id, leaf: true }, peer))
+  catalog.setSharing(book.id, true)
+  const calls = []
+  find.request = async (data, { target }) => {
+    calls.push({ data, target })
+    return []
+  }
+  for (const peerId of ['b', 'c', 'd', 'e', 'f']) {
+    room.join({ peerId })
+    list.message({ items: [], volunteer: peerId !== 'c' }, { peerId })
+  }
+  const hits = await find.respond(request, { peerId: 'b' })
+  assert.equal(hits.length, 1)
+  assert.equal(hits[0].parts, undefined)
+  assert.equal(calls.length, 0)
+  await find.respond({ ...request, leaf: false }, { peerId: 'd' })
+  assert.deepEqual(
+    calls.map((c) => c.target),
+    ['b', 'e', 'f'],
+  )
+  assert(calls.every((c) => c.data.leaf))
+  await find.respond({ ...request, leaf: false }, { peerId: 'd' })
+  assert.equal(calls.length, 3)
+  rtc.setVolunteer(false)
+  assert.deepEqual(await find.respond(request, { peerId: 'f' }), [])
   rtc.disconnect()
 })

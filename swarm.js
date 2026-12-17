@@ -66,8 +66,52 @@ export function sameContent(a, b) {
     !!b &&
     a.id === b.id &&
     a.size === b.size &&
+    Array.isArray(a.parts) &&
+    Array.isArray(b.parts) &&
+    a.parts.length === b.parts.length &&
     a.parts.every((hash, i) => hash === b.parts[i])
   )
+}
+// A listing advertises a source, never the hashes used to verify a transfer.
+export function sameListing(a, b) {
+  return (
+    !!a && !!b && a.id === b.id && a.size === b.size && (!a.parts || !b.parts || sameContent(a, b))
+  )
+}
+export function summary({ name, id, size, genre, published }) {
+  return { name, id, size, ...classification({ genre, published }) }
+}
+export function readSummaries(items) {
+  if (!Array.isArray(items) || items.length > MAX_BOOKS) return null
+  const books = new Map()
+  for (const b of items) {
+    if (!goodFile(b) || !goodHash(b.id) || books.has(b.id)) return null
+    books.set(b.id, summary(b))
+  }
+  return books
+}
+export async function resolveManifest(book, sources, signal) {
+  if (valid(book)) return book
+  for (const [key, source] of sources) {
+    const item = source.books.get(book.id)
+    if (!sameListing(book, item)) continue
+    signal.throwIfAborted()
+    let full = item
+    try {
+      if (!item.parts) full = await source.manifest(book.id, signal)
+    } catch {
+      signal.throwIfAborted()
+      continue
+    }
+    signal.throwIfAborted()
+    if (
+      valid(full) &&
+      sameListing(book, full) &&
+      sameListing(full, sources.get(key)?.books.get(book.id))
+    )
+      return { ...book, parts: full.parts }
+  }
+  throw Error('Manifest unavailable')
 }
 export function availability(mask, n) {
   return typeof mask === 'string' && mask.length === n && /^[01]+$/.test(mask)
@@ -127,7 +171,8 @@ export function providers(peers, book) {
   const result = new Map()
   for (const [id, p] of peers) {
     const full = p.books.get(book.id)
-    if (full && sameContent(book, full)) result.set(id, '1'.repeat(book.parts.length))
+    if (sameListing(book, full) && (full.parts || p.manifest))
+      result.set(id, '1'.repeat(book.parts.length))
     else if (p.partial && sameContent(book, p.partial.book)) result.set(id, p.partial.have)
   }
   return result

@@ -8,6 +8,7 @@ Keep changes focused. Describe the user-visible problem, test results, limitatio
 - Give each transport a `request(id, index, signal)` method that resolves to bytes. Keep socket events, URLs and deadlines inside the adapter. Exercise reconnects with [a fake room](tests/peer-network.test.mjs) before testing on public relays.
 - Route incoming and restored bytes through `acceptPiece()`. Only call `addVerified()` after the complete file passes screening. A matching hash alone cannot establish that a document is safe.
 - Return typed failures from the transfer engine. Translate them at the UI boundary. Avoid branching on error text or rendering raw peer errors.
+- Keep searches bounded in [discovery.js](discovery.js). Check volunteer consent at request time and restrict each introduction to the selected digest. Never forward a peer query to a configured HTTP host.
 - In Rust, build the next catalog before taking the write lock. Release read locks before file I/O. Keep CLI parsing testable without a listening socket.
 
 ## Local verification

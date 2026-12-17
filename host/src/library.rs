@@ -15,9 +15,19 @@ const MAX_BYTES: u64 = openread_screen::MAX_FILE_BYTES as u64;
 #[derive(Serialize, Debug)]
 pub struct Manifest {
     pub name: String,
-    size: u64,
+    pub size: u64,
     pub id: String,
-    parts: Vec<String>,
+    parts: Vec<PieceHash>,
+}
+
+// Keep hashes packed in one allocation. Only the wire format needs hex.
+#[derive(Debug)]
+struct PieceHash(sha2::digest::Output<Sha256>);
+
+impl Serialize for PieceHash {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_str(&format_args!("{:x}", self.0))
+    }
 }
 
 #[derive(PartialEq, Eq)]
@@ -79,7 +89,7 @@ impl Book {
         }
         let parts = bytes
             .chunks(CHUNK)
-            .map(|chunk| format!("{:x}", Sha256::digest(chunk)))
+            .map(|chunk| PieceHash(Sha256::digest(chunk)))
             .collect();
         if stamp(&file.metadata()?).as_ref() != Some(&original) {
             return Err(io::Error::other("file changed during indexing"));
@@ -102,7 +112,7 @@ impl Book {
         let offset = index * CHUNK;
         let mut bytes = vec![0; CHUNK.min(self.manifest.size as usize - offset)];
         file.read_exact_at(&mut bytes, offset as u64).ok()?;
-        (format!("{:x}", Sha256::digest(&bytes)) == *hash).then_some(bytes)
+        (Sha256::digest(&bytes) == hash.0).then_some(bytes)
     }
 }
 

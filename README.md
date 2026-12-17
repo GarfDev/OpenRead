@@ -37,7 +37,7 @@ The browser owns the catalog and decides which pieces to request. This keeps a b
 | Transfer engine         | [swarm.js](swarm.js), Web Crypto, typed arrays                                   | Validates manifests, picks scarce pieces, retries requests and verifies SHA-256.                                             |
 | Recovery                | [storage.js](storage.js), IndexedDB, sessionStorage                              | Stores complete files and partial bytes separately. The current tab retains the manifest, transfer token and sharing choice. |
 | HTTP sources            | [webseeds.js](webseeds.js), Fetch, AbortController                               | Polls trusted origins and exposes their books and piece requests to the same scheduler as WebRTC.                            |
-| Native host             | [Rust 2024](host/Cargo.toml), Tokio, Axum, Serde, sha2                           | Indexes a directory and serves manifests, pieces and the embedded web app on Linux and macOS.                                |
+| Native host             | [Rust 2024](host/Cargo.toml), Tokio, Axum, SQLite FTS5, Serde, sha2              | Indexes a directory and serves manifests, pieces and the embedded web app on Linux and macOS.                                |
 
 [build.mjs](build.mjs) bundles `app.js` with esbuild and inlines it into `index.html`. The resulting **[OpenRead.html](OpenRead.html) is a tracked build artifact**. Edit the sources and rebuild it before committing. The Rust binary embeds that exact file with `include_str!`, so rebuild the HTML before compiling the host when changing both.
 
@@ -50,6 +50,16 @@ The browser owns the catalog and decides which pieces to request. This keeps a b
 This is one successful connection. Candidate gathering can overlap signaling. ICE tests candidate pairs, then DTLS secures the selected path. The browsers carry SCTP data over that path. OpenRead configures no TURN fallback, so two peers can reach the same relays and still fail to connect.
 
 Once a peer joins, [listen()](peer-network.js) uses Trystero actions for catalog snapshots and piece requests. It also accepts legacy `have` messages. The [wire protocol](PROTOCOL.md) documents message sizes, content IDs and compatibility.
+
+### Searching beyond the loaded page
+
+[Catalog.rows()](catalog.js) filters one sorted snapshot until the source inventory, sort order or transfer state changes. Typing updates this local view immediately. After a 350 ms pause, the [browser](app.js) sends 3–192 character queries to compatible configured hosts and up to three volunteer peers. Each volunteer can ask three more volunteers once. The browser cancels superseded searches and merges results by digest. This bounded search can miss books in other parts of the network.
+
+[discovery.js](discovery.js) separates search from file transport. In a path A → B → C, B returns a listing from C. After confirmation, B passes a one-time room ticket from C to A. A opens a separate WebRTC connection to C for the selected digest. B sees the query and introduction but handles no pieces. Browsers only accept incoming search requests and introductions after opting in under **Hosts** for this session. A NAT or firewall can still prevent the direct connection.
+
+[The Rust index](host/src/search.rs) stores lowercase filename trigrams in a contentless SQLite FTS5 table. Each row ID points into the same immutable catalog revision. Full SHA-256 queries use the existing ordered map. The host reuses an unchanged index and builds replacements outside the catalog write lock. [The HTTP adapter](webseeds.js) loads one page of summaries, caches 12 queries per revision in memory and fetches piece hashes on demand.
+
+Run `node search-benchmark.mjs` for Chrome input-to-layout timings and `cargo test --release --locked --manifest-path host/Cargo.toml million_titles -- --ignored --nocapture` for the isolated index. Both use synthetic data. `node discovery-test.mjs` uses three Chrome instances and public signaling to check volunteer consent, two-hop discovery and a byte-exact direct transfer.
 
 ## 2. WebRTC and HTTP in one scheduler
 
@@ -122,7 +132,7 @@ The UI suite uses desktop Chrome. The optional network suites contact public inf
 
 The file limit is **250 MiB** (1,000 pieces). A browser tab can download one book at a time, seed up to 50 complete books and join a room of up to 10 participants. The browser still buffers a full download. For files above 20 MiB it transfers the buffer to a worker for screening. WebAssembly and hashing also need memory, so large scans can exceed a mobile device's budget.
 
-The Rust host has **no fixed book count limit**. It indexes metadata and piece hashes, opens a checked file handle for each read and releases it immediately. [Catalog pages](PROTOCOL.md#optional-web-seed-protocol-v1) contain up to 50 manifests. The browser limits automatic fetching and offers a **Load more** button for further batches. Run [the large library test](large-test.mjs) with `npm run test:large` to exercise 1,001 books under a 64-descriptor limit and compare a 250 MiB download against its original SHA-256.
+The Rust host has **no fixed book count limit**. It indexes metadata and piece hashes, opens a checked file handle for each read and releases it immediately. [Catalog pages](PROTOCOL.md#optional-web-seed-protocol-v2) contain up to 50 summaries. Search covers the host’s indexed directory. **Load more** extends local browsing and filters. Run [the large library test](large-test.mjs) with `npm run test:large` to exercise 1,001 books under a 64-descriptor limit and compare a 250 MiB download against its original SHA-256.
 
 Before opening a PR, run `npm run check` and review the generated HTML diff. Include a regression test for behavior changes. Document wire changes in [PROTOCOL.md](PROTOCOL.md) and change the room namespace for incompatible peer messages. See [CONTRIBUTING.md](CONTRIBUTING.md) for the full checklist.
 

@@ -1,5 +1,5 @@
 import { byDate, inCategory } from './library.js'
-import { CHUNK, MAX_BOOKS, goodHash, sameContent, snapshot, type } from './swarm.js'
+import { CHUNK, MAX_BOOKS, goodHash, sameListing, sameContent, snapshot, type } from './swarm.js'
 
 const MAX_PEER_BOOKS = 500
 
@@ -13,6 +13,7 @@ export class Catalog {
   sources = new Map()
   // Bound unsolicited peer entries separately. A large HTTP library cannot crowd out WebRTC.
   #peerBooks = new Set()
+  #ordered
 
   // Call only after the complete file has passed screening. A download can
   // finish after another action took the last seed slot.
@@ -25,6 +26,7 @@ export class Catalog {
   }
 
   setSharing(id, share) {
+    this.#ordered = null
     if (!share) {
       this.seeds.delete(id)
       return true
@@ -35,6 +37,7 @@ export class Catalog {
   }
 
   removeLocal(id) {
+    this.#ordered = null
     this.seeds.delete(id)
     this.local.delete(id)
     this.samples.delete(id)
@@ -67,10 +70,20 @@ export class Catalog {
 
   // A new source cannot replace the manifest of a local or active transfer.
   updateSource(key, source, activeId) {
+    this.#ordered = null
     const previous = this.sources.get(key)
+    // Keep the active result available when a later search replaces its page.
+    if (
+      source?.origin &&
+      source.revision &&
+      source.revision === previous?.revision &&
+      previous.books.has(activeId) &&
+      !source.books.has(activeId)
+    )
+      source.books.set(activeId, previous.books.get(activeId))
     if (source) this.sources.set(key, source)
     else this.sources.delete(key)
-    if (previous?.origin) {
+    if (previous?.origin || previous?.ephemeral) {
       for (const id of previous.books.keys()) {
         if (
           !source?.books.has(id) &&
@@ -84,7 +97,8 @@ export class Catalog {
       }
     }
     if (!source) return
-    for (const book of source.books.values()) this.remember(book, activeId, !!source.origin)
+    for (const book of source.books.values())
+      this.remember(book, activeId, !!source.origin || !!source.ephemeral)
     if (source.partial && !this.books.has(source.partial.book.id))
       this.remember(source.partial.book, activeId)
   }
@@ -92,16 +106,17 @@ export class Catalog {
   hasFullSource(id) {
     const book = this.books.get(id)
     for (const source of this.sources.values()) {
-      if (sameContent(book, source.books.get(id))) return true
+      if (sameListing(book, source.books.get(id))) return true
     }
     return false
   }
 
   remember(book, activeId, fromHost = false) {
+    this.#ordered = null
     const { id } = book
     if (this.local.has(id) || activeId === id) return
     const known = this.books.get(id)
-    if (sameContent(known, book)) {
+    if (sameListing(known, book)) {
       known.genre ||= book.genre
       known.published ||= book.published
       return
@@ -128,7 +143,7 @@ export class Catalog {
     const partial = []
     for (const source of this.sources.values()) {
       if (source.wanted === id) leech++
-      if (sameContent(book, source.books.get(id))) seed++
+      if (sameListing(book, source.books.get(id))) seed++
       else if (sameContent(book, source.partial?.book) && source.partial.have.includes('1'))
         partial.push(source.partial.have)
     }
@@ -148,15 +163,36 @@ export class Catalog {
     }
   }
 
+  // Keep one sorted view per tab. Typing only filters it and never repeats
+  // source counts, date comparisons or locale sorting for unchanged records.
   rows(filters, session) {
     const { query, format, view, sort, direction, language } = filters
+    const key = JSON.stringify([
+      session.connected,
+      session.activeId,
+      sort,
+      direction,
+      language,
+      this.books.size,
+    ])
+    if (this.#ordered?.key !== key) {
+      const rows = this.sortedRows(session, sort, direction, language)
+      this.#ordered = { key, rows }
+    }
+    return this.#ordered.rows.filter((row) => {
+      if (query && !row.searchText.includes(query)) return false
+      return (
+        (!format || type(row.name) === format) && inCategory(row, filters) && matchesView(row, view)
+      )
+    })
+  }
+
+  sortedRows(session, sort, direction, language) {
     const rows = []
     for (const book of this.books.values()) {
-      if (!inCategory(book, filters)) continue
-      if (query && !(book.name + ' ' + book.id).toLowerCase().includes(query)) continue
-      if (format && type(book.name) !== format) continue
       const row = this.describe(book, session)
-      if (matchesView(row, view)) rows.push(row)
+      row.searchText = book.name.toLowerCase() + ' ' + book.id
+      rows.push(row)
     }
     const byName = new Intl.Collator(language).compare
     return rows.sort((a, b) => {

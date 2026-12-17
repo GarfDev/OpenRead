@@ -11,9 +11,12 @@ export const vietnamese = {
   'Sharing and hosting': 'Chia sẻ và vận hành host',
   'Only share files you may redistribute. Never distribute malware or disclose private material without permission. Peers can copy the file and its metadata. Selected seeds can resume automatically. A host can keep serving files after you close the tab.':
     'Chỉ chia sẻ tệp bạn có quyền phân phối. Không phát tán mã độc hay tiết lộ dữ liệu riêng tư khi chưa được phép. Peer có thể sao chép tệp và thông tin sách. Sách đã chọn có thể tự seed lại. Host có thể tiếp tục chia sẻ khi bạn đóng tab.',
+  'Help other peers search this session': 'Giúp peer khác tìm kiếm trong phiên này',
+  'Forward queries to volunteers and accept direct connections for books you seed. Peers can see search terms and IP addresses.':
+    'Chuyển từ khóa đến peer tự nguyện và nhận kết nối trực tiếp cho sách bạn seed. Peer có thể thấy từ khóa và địa chỉ IP.',
   'Network and invitations': 'Kết nối và lời mời',
-  'OpenRead joins a public network automatically. Peers and network services may see your IP address. Peers and hosts can see file requests. An invitation does not create a private room.':
-    'OpenRead tự kết nối với mạng công khai. Peer và dịch vụ mạng có thể thấy IP của bạn. Peer và host có thể thấy yêu cầu tải tệp. Lời mời không tạo phòng riêng.',
+  'OpenRead joins a public network automatically. Peers and network services may see your IP address. Peers and hosts can see file requests. Searches of three or more characters may reach hosts and volunteer peers. An invitation does not create a private room.':
+    'OpenRead tự kết nối với mạng công khai. Peer và dịch vụ mạng có thể thấy IP của bạn. Peer và host có thể thấy yêu cầu tải tệp. Host và peer tự nguyện có thể nhận từ khóa từ ba ký tự. Lời mời không tạo phòng riêng.',
   'Storage and removal': 'Lưu và xóa tệp',
   'The browser may retain files and resume interrupted transfers. Stopping a seed or removing a browser copy cannot recall copies others received or delete files in Downloads.':
     'Trình duyệt có thể lưu tệp và tiếp tục lượt tải bị gián đoạn. Dừng seed hoặc xóa bản lưu trong trình duyệt không thu hồi được tệp đã gửi hay xóa tệp trong thư mục tải xuống.',
@@ -22,8 +25,8 @@ export const vietnamese = {
     'OpenRead được cung cấp nguyên trạng theo giấy phép MIT. Trong phạm vi pháp luật cho phép, tác giả và chủ sở hữu bản quyền từ chối bảo hành và trách nhiệm đối với khiếu nại hoặc thiệt hại phát sinh từ việc sử dụng phần mềm. Giấy phép không cấp quyền đối với sách của bên thứ ba.',
   'Check your rights before seeding. Removing a local copy cannot recall shared files or delete downloads.':
     'Kiểm tra quyền phân phối trước khi seed. Xóa bản lưu không thu hồi được bản đã chia sẻ hay xóa tệp trong thư mục tải xuống.',
-  'A host can log your requests. A host serving the app also controls its code.':
-    'Host có thể ghi lại các yêu cầu của bạn. Host cung cấp ứng dụng cũng kiểm soát mã chạy trên trang đó.',
+  'Hosts can log searches and downloads. A host serving the app also controls its code.':
+    'Host có thể ghi lại từ khóa tìm kiếm và yêu cầu tải tệp. Host cung cấp ứng dụng cũng kiểm soát mã chạy trên trang đó.',
   'Tell the recipient that this invitation does not create a private room.':
     'Hãy cho người nhận biết rằng lời mời này không tạo phòng riêng.',
   'Check the contents before sharing. Once copied, the file cannot be recalled.':
