@@ -1,3 +1,4 @@
+import { ROUTING_BYTES, assignments, buildIndex, validMask, fullMask } from './peer-index.js'
 import { createDiscovery } from './discovery.js'
 import {
   CHUNK,
@@ -16,6 +17,24 @@ const MAX_RETRY_MS = 30000
 const RECOVERY_MS = 18000
 const CONTROL_BYTES = 256
 
+// Ignore download activity when the public summaries have not changed.
+function postingsChanged(previous, books, shards) {
+  if ((!previous.shards && !shards) || (!previous.books.size && !books.size)) return false
+  if (previous.shards !== shards || previous.books.size !== books.size) return true
+  for (const [id, book] of books) {
+    const old = previous.books.get(id)
+    if (
+      !old ||
+      old.name !== book.name ||
+      old.size !== book.size ||
+      old.genre !== book.genre ||
+      old.published !== book.published
+    )
+      return true
+  }
+  return false
+}
+
 // A room owns its actions and direct peers. Late events from a previous
 // connection must never remove or update a peer in the replacement room.
 export function createPeerNetwork({
@@ -32,7 +51,7 @@ export function createPeerNetwork({
   let room, leaving, retryTimer, recoveryTimer
   let delay = INITIAL_RETRY_MS
   let reconnecting = false,
-    volunteer = false
+    volunteer = true
   const direct = new Map()
 
   function pollStatus() {
@@ -107,17 +126,19 @@ export function createPeerNetwork({
     // Clients predating large files reject an entire catalog containing one.
     const small = (book) => book.size <= LEGACY_FILE_BYTES
     const legacy = { ...all, books: all.books.filter(small), extra: all.extra.filter(small) }
+    const masks = assignments([...direct].filter(([, p]) => p.indexed).map(([id]) => id))
     const brief = {
       books: [],
       wanted: all.wanted,
       largeFiles: true,
       items: [...all.books, ...all.extra].map(summary),
-      ...(volunteer ? { volunteer: true } : {}),
+      ...(volunteer ? { volunteer: true, indexVersion: 1 } : {}),
     }
     for (const [id, peer] of direct) {
       if (target && target !== id) continue
+      const message = volunteer && masks.has(id) ? { ...brief, shards: masks.get(id) } : brief
       current.list
-        .send(peer.compact !== false ? brief : peer.largeFiles ? all : legacy, { target: id })
+        .send(peer.compact !== false ? message : peer.largeFiles ? all : legacy, { target: id })
         .catch(() => {
           if (room === current) onSendError()
         })
@@ -146,7 +167,26 @@ export function createPeerNetwork({
       if (!book) throw Error('Book withdrawn')
       return book
     })
+    const routing = session.makeAction('routing')
+    routing.onReceive(({ byteLength }) => byteLength === ROUTING_BYTES)
+    routing.onMessage((mask, { peerId }) => {
+      const peer = direct.get(peerId)
+      if (!active() || !peer || !(mask instanceof Uint8Array) || mask.length !== ROUTING_BYTES)
+        return
+      peer.coverage = mask
+      if (peer.volunteer) onVolunteers()
+    })
+    let index = buildIndex([])
+    function publishRoutes(target) {
+      if (!active() || !volunteer || !direct.size) return
+      routing.send(index.coverage, target ? { target } : {}).catch(() => {})
+    }
+    room.reindex = () => {
+      index = buildIndex(volunteer ? direct : [])
+      publishRoutes()
+    }
     room.discovery = createDiscovery({
+      lookup: (query, exclude, limit) => index.find(query, exclude, limit),
       session,
       joinRoom,
       direct,
@@ -181,7 +221,21 @@ export function createPeerNetwork({
       const previous = direct.get(peerId)
       const largeFiles = state.largeFiles === true
       const accepts = compact && state.volunteer === true
-      update(peerId, { ...data, largeFiles, compact, volunteer: accepts })
+      const indexed = accepts && state.indexVersion === 1
+      let shards = null
+      if (accepts && !indexed) shards = fullMask
+      if (indexed && validMask(state.shards)) shards = state.shards
+      update(peerId, {
+        ...data,
+        largeFiles,
+        compact,
+        volunteer: accepts,
+        indexed,
+        shards,
+        coverage: previous.coverage,
+      })
+      if (volunteer && postingsChanged(previous, data.books, shards)) room.reindex()
+      if (!!previous.indexed !== indexed) announce()
       if (!!previous.volunteer !== accepts) onVolunteers()
       // v1 ignores items. Reply once with the supported full manifests.
       if (!compact && (previous.compact === undefined || (largeFiles && !previous.largeFiles)))
@@ -215,13 +269,16 @@ export function createPeerNetwork({
       clearTimeout(recoveryTimer)
       update(peerId, { books: new Map() })
       announce(peerId)
+      publishRoutes(peerId)
     })
     session.onPeerLeave(({ peerId }) => {
       if (!active()) return
-      const changed = direct.get(peerId)?.volunteer
+      const departed = direct.get(peerId)
       direct.delete(peerId)
       onSource('peer:' + peerId, null)
-      if (changed) onVolunteers()
+      if (volunteer && departed?.shards && departed.books.size) room.reindex()
+      if (departed?.indexed) announce()
+      if (departed?.volunteer) onVolunteers()
     })
   }
   return {
@@ -230,9 +287,14 @@ export function createPeerNetwork({
     recover,
     announce,
     pollStatus,
+    get volunteering() {
+      return volunteer
+    },
     setVolunteer(value) {
+      if (volunteer === value) return
       volunteer = value === true
       if (!volunteer) room?.discovery.clearIncoming()
+      room?.reindex()
       announce()
     },
     finishDiscovery() {

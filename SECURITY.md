@@ -6,7 +6,7 @@ OpenRead has not undergone an independent security audit. Treat peer listings an
 
 - Opening OpenRead contacts Nostr relays and STUN services. They can see network addresses and timing. Direct peers can see your IP, shared filenames, available pieces and requested IDs, even over encrypted WebRTC.
 - After 350 ms of inactivity, OpenRead sends queries of 3–192 characters to compatible hosts and volunteers up to two hops away. Recipients can record or forward them. Clearing the input cannot recall a query. The tab caches up to 12 queries per host until eviction, disconnect or a catalog revision change.
-- Volunteering is off by default. Enabling it for the current session can expose your IP to more peers. An intermediary sees the temporary room ticket. Only books you seed qualify for introductions.
+- Volunteering defaults on. Your tab holds selected postings for neighbors’ shared titles in memory and can introduce downloaders to books you already seed. This exposes your IP to more peers. Intermediaries see the ticket. Disable **Hosts → Help peers search** on active tabs. The setting persists where local storage is available.
 
 ## Browser storage
 
@@ -33,5 +33,7 @@ Use current endpoint protection and a patched reader. Check a trusted publisher 
 ## Dedicated hosts
 
 The host is a public, read-only distributor with no authentication. Its default listener is loopback. CORS permits any website that the browser allows to reach the host to read its catalog and pieces, even on loopback. Never select a personal documents folder. Use a dedicated directory, a non-privileged account and read-only permissions. Do not place secrets, keys or server configuration inside it. Anyone with access may keep copies after you withdraw a file.
+
+Configuring `--index-peer` exposes the neighbor’s origin and matching titles to anyone who can search your host. Only list public catalogs. Neighbor requests omit credentials and refuse redirects. A suggested host receives no browser requests until you save it. Review its origin first.
 
 The browser contacts the current origin and hosts you add. Peer catalogs cannot supply URLs. A host can log your IP, searches, book IDs and piece indices. A host serving the web app also controls its JavaScript. To separate the two, use the standalone release and add a trusted HTTPS host manually.

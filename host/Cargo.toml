@@ -1,6 +1,6 @@
 [package]
 name = "openread-host"
-version = "0.14.1"
+version = "0.14.2"
 edition = "2024"
 license = "MIT"
 description = "A read-only web seed for OpenRead on Linux and macOS"
@@ -8,6 +8,7 @@ repository = "https://github.com/GarfDev/OpenRead"
 publish = false
 
 [dependencies]
+ureq = { version = "3.6", default-features = false, features = ["rustls"] }
 openread-screen = { path = "screen" }
 axum = { version = "0.8", default-features = false, features = ["http1","tokio"] }
 libc = "0.2"

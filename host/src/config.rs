@@ -1,12 +1,13 @@
 use std::{net::SocketAddr, path::PathBuf, time::Duration};
 
 const HELP: &str =
-    "openread-host [--listen 127.0.0.1:7331] [--scan-seconds 30] [--clamd SOCKET] [--check] --share DIRECTORY
+    "openread-host [--listen 127.0.0.1:7331] [--scan-seconds 30] [--clamd SOCKET] [--index-peer ORIGIN] [--check] --share DIRECTORY
 
 Share supported books directly inside DIRECTORY. All clients that can reach
 this endpoint can download them. You are responsible for the files you serve,
 redistribution rights and network access. File checks cannot rule out malware.
 --clamd requires a clean scan via a local ClamAV Unix socket at each index pass.
+--index-peer ORIGIN replicates public listings and exposes that origin in search results (up to 5).
 --check indexes the directory and exits without opening a network socket.
 For public access use a reverse proxy with HTTPS. Ctrl-C stops the host.";
 
@@ -14,12 +15,14 @@ pub struct Config {
     pub dir: PathBuf,
     pub addr: SocketAddr,
     pub period: Duration,
+    pub peers: Vec<String>,
     pub check: bool,
     pub clamd: Option<PathBuf>,
 }
 
 pub fn parse(mut args: impl Iterator<Item = String>) -> Result<Option<Config>, String> {
     let mut dir = None;
+    let mut peers = Vec::new();
     let mut addr = "127.0.0.1:7331".parse().unwrap();
     let mut seconds = 30u64;
     let mut check = false;
@@ -54,6 +57,13 @@ pub fn parse(mut args: impl Iterator<Item = String>) -> Result<Option<Config>, S
             "--clamd" if clamd.is_none() => {
                 clamd = Some(PathBuf::from(args.next().ok_or("Missing ClamAV socket")?))
             }
+            "--index-peer" => {
+                let base = crate::replicas::origin(&args.next().ok_or("Missing index peer")?)?;
+                if peers.contains(&base) || peers.len() >= 5 {
+                    return Err("Choose up to five distinct index peers".into());
+                }
+                peers.push(base);
+            }
             "--check" => check = true,
             _ => return Err(format!("Unknown or duplicate argument: {arg}")),
         }
@@ -64,6 +74,7 @@ pub fn parse(mut args: impl Iterator<Item = String>) -> Result<Option<Config>, S
     let dir = dir.ok_or("Choose a dedicated directory with --share DIRECTORY")?;
     Ok(Some(Config {
         dir,
+        peers,
         addr,
         period: Duration::from_secs(seconds),
         check,

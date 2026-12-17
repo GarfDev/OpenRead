@@ -20,7 +20,9 @@ Nhập tên sách hoặc dán mã SHA-256 đầy đủ. Bộ lọc chỉ áp d�
 
 Khi bạn ngừng gõ 350 ms, OpenRead gửi từ khóa dài 3–192 ký tự đến các host hỗ trợ tìm kiếm và peer tự nguyện trong phạm vi hai bước. Họ có thể ghi lại từ khóa. Mỗi host trả về tối đa 50 kết quả. Các peer tự nguyện bổ sung tổng cộng tối đa 20 kết quả. Nếu chưa tìm thấy sách, nguồn có thể đang ngoại tuyến hoặc nằm ngoài phạm vi tìm kiếm.
 
-Để giúp người khác tìm sách, mở **Host**, bật **Hỗ trợ peer tìm sách trong phiên này** rồi lưu. Tab của bạn có thể chuyển tiếp từ khóa và nhận kết nối trực tiếp cho sách bạn seed. Peer trung gian biết từ khóa và mã kết nối. Hai máy truyền tệp trực tiếp cho nhau. Tắt tùy chọn để đóng các kết nối được giới thiệu đến bạn.
+**Host → Hỗ trợ peer tìm sách** được bật mặc định. Tab lập chỉ mục tựa sách trong bộ nhớ và nhận kết nối cho sách bạn đang seed. Tắt tùy chọn rồi lưu để xóa chỉ mục và đóng các kết nối được giới thiệu đến bạn. Việc seed từng cuốn có cài đặt riêng.
+
+**Xem host** hiển thị tựa sách khớp trên một host khác. Kiểm tra địa chỉ trước khi lưu. Sau khi lưu, host đó có thể thấy IP và từ khóa của bạn.
 
 ## Khi tải bị gián đoạn
 

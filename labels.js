@@ -81,9 +81,9 @@ export const vietnamese = {
     'Trang cung cấp OpenRead có thể thay đổi mã chạy trên máy bạn.',
   'Up to 5 trusted HTTPS addresses, one per line':
     'Tối đa 5 địa chỉ HTTPS tin cậy, mỗi dòng một địa chỉ',
-  'Help peers search during this session': 'Hỗ trợ peer tìm sách trong phiên này',
-  'Forward searches and accept direct connections for books you seed. Other peers may see your IP and search terms.':
-    'Chuyển tiếp từ khóa và nhận kết nối trực tiếp cho sách bạn seed. Peer khác có thể thấy IP và từ khóa.',
+  'Help peers search': 'Hỗ trợ peer tìm sách',
+  'On by default. This tab indexes shared titles in memory and accepts introductions for books you seed. Peers may see your IP.':
+    'Mặc định bật. Tab lập chỉ mục tựa sách trong bộ nhớ và nhận kết nối cho sách bạn seed. Peer khác có thể thấy IP của bạn.',
   Save: 'Lưu',
   'Finding and sharing books': 'Tìm và chia sẻ sách',
   'The three sample stories and saved books are available offline.':

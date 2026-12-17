@@ -55,6 +55,20 @@ A detection, timeout, unavailable daemon or unexpected reply excludes the file f
 | `--check`               | Reports the number of indexed books and exits.                                                                                                  |
 | `--help` or `--version` | Shows usage or the installed version.                                                                                                           |
 
+### Neighbor indexes
+
+To index a second public library, supply its origin at startup.
+
+```sh
+./openread-host --share "$HOME/OpenRead-books" --index-peer https://books.example.org
+```
+
+Repeat `--index-peer` for up to five public origins. HTTPS is required outside loopback. Each origin and a matching filename become visible to anyone who can search this host. Only list libraries intended for public discovery.
+
+The host refreshes each neighbor independently at the scan interval, capped at 30 seconds between attempts. It copies up to the first 2,000 summaries in digest order into an in-memory SQLite FTS5 index. An unchanged revision needs one page. A failed refresh removes that neighbor’s results. The local library has no such count limit.
+
+Search runs locally. The browser offers **Review host** before connecting to another origin. Downloads go to the original host. A replica holds no file data and cannot serve a book if the source goes offline.
+
 ### Catalog and memory
 
 The host scans one file at a time, accepts 1 byte to 250 MiB and groups identical content by SHA-256. There is no fixed book count limit. Budget 32 bytes per 256 KiB piece for hashes, plus file metadata and the in-memory SQLite FTS5 index. Old and new indexes can coexist during a rebuild.

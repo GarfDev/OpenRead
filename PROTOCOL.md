@@ -24,7 +24,11 @@ Version 0.14 sends `books: []`, `largeFiles: true`, `wanted` and up to 50 `items
 
 ### Volunteer discovery
 
-Only a tab that opts in advertises `volunteer: true`. A `find` request carries `{query, leaf}`. The first hop asks at most three volunteers other than the sender with `leaf: true`. Leaf responders search only their own shared files. Each response has at most 20 summaries and 32 KiB. The requester contacts up to three volunteers, merges by ID and keeps at most 20 extra results. Requests have 4 s and 1.8 s deadlines respectively. The client limits each requesting peer to one request per action per 300 ms. Remote software can ignore these conventions or record queries.
+Version 0.14.2 advertises `volunteer: true` and `indexVersion: 1` by default. Disabling participation withdraws both and clears the in-memory index. Seed selection is independent. Each seeder sends its own `shards` bitmap to each capable volunteer. Each of 64 positions goes to the two highest rendezvous scores among its connected volunteers, or one when only one is available. A membership change recomputes the assignments. Older volunteers without an index version receive ordinary summaries and their listings can be indexed locally.
+
+[peer-index.js](peer-index.js) hashes lowercase three-code-point substrings and exact file digests to slots. A holder keeps literal key → (source, listing) entries for its assigned slots. A replacement catalog, withdrawal or disconnect replaces those entries. A `routing` message carries a 1,024-byte bitset. For each retained key, set bit `hash(key) % 8192`, least significant bit first in each byte. Collisions may send a query to a peer with no match. A missing peer, the fanout limit or a stale mask can hide a result.
+
+A requester sends `find {query, leaf: false}` to at most three volunteers, preferring holders of the first trigram or digest. An indexed peer checks the literal query against candidates, excludes the requester and answers without forwarding. Older peers may forward once. Legacy `leaf: true` requests search only local seeds. The requester waits up to four seconds, deduplicates by ID and keeps 20 extra results. Responses have at most 20 summaries and 32 KiB. Each requesting peer gets one request per action per 300 ms.
 
 An `intro` request carries `{id, leaf}` and follows the same two-level rule, targeting one volunteer advertising that file. The seeder returns a random UUID ticket. Both endpoints use the ticket for a two-seat password-protected Trystero room, with only manifest and piece actions for that ID. The intermediary knows the ticket. Treat all endpoints as untrusted. The seeder permits two temporary rooms and closes idle rooms after 60 s. Opting out closes incoming rooms. No files or pieces pass through the intermediary.
 
@@ -52,9 +56,15 @@ The client applies the same [file checks](SECURITY.md#file-screening) after reco
 - `POST /openread/v2/search` takes a UTF-8 plain text body, limited to 1,024 bytes and 3–192 characters after trimming and lowercasing. It matches a literal filename substring or an exact 64-character hex digest, returning `{version:2,revision,books}` with up to 50 summaries. No user-supplied FTS syntax runs. At most four searches can be in flight. A busy host returns 503. The browser ignores stale results and clears its 12-query cache on a revision change or disconnect.
 - `GET /openread/v2/manifest/{id}` returns the full manifest for one selected file. The browser limits each v2 response to 96 KiB. Requests for pieces still use v1. A resumed download can locate its provider by submitting its pinned digest even when the file is outside the loaded pages.
 
+### Rust index replicas
+
+Each `--index-peer` supplies a separate document shard. The host pulls only its v2 catalog, up to 40 pages of 50 summaries each. It checks the revision, ID order, filenames and sizes before replacing a snapshot. Failed refreshes drop the replica. Unchanged revisions need only page zero. Catalog `indexRevision` tracks replica changes separately from local file revisions and invalidates browser query caches.
+
+Search responses can include `neighbors`, at most five `{origin,book}` hints with one example per matching shard. A hint cannot act as a file source. The browser validates the summary and origin, displays the candidate and waits for the user to save the address. Replica data never enters the host’s local catalog, manifests or piece routes.
+
 ## Optional web seed protocol v1
 
-A web seed is an independent read-only source. Browsers check their own HTTPS origin and up to five manually configured origins. HTTP is supported for loopback testing. No host URLs are learned from peers. There is no registry or mandatory host.
+A web seed is an independent read-only source. Browsers check their own HTTPS origin and up to five manually configured origins. HTTP is supported for loopback testing. WebRTC messages cannot configure HTTP destinations. There is no registry or mandatory host.
 
 - `GET /openread/v1/catalog` returns the first page. `GET /openread/v1/catalog/{page}` accepts a zero-based page number. An out-of-range page returns 404. Pages contain at most 50 full manifests in ascending content ID order. The host has no fixed total count limit.
 - A response has the form `{"version":1,"books":[...],"wanted":"","page":0,"pages":2,"revision":"<sha256>"}`. Each page has its own ETag. All pages share a revision computed from the ordered IDs and filenames. Empty catalogs have one empty page. A v1 host without pagination fields is treated as a single page.

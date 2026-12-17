@@ -22,10 +22,14 @@ const row = 'tr[data-id="' + id + '"]'
 const binary = process.env.OPENREAD_HOST || './host/target/debug/openread-host'
 const html = await readFile('OpenRead.html', 'utf8')
 let browser
-async function host() {
-  const child = spawn(binary, ['--share', temp, '--listen', '127.0.0.1:0', '--scan-seconds', '2'], {
-    stdio: ['ignore', 'pipe', 'inherit'],
-  })
+async function host(dir = temp, ...args) {
+  const child = spawn(
+    binary,
+    ['--share', dir, '--listen', '127.0.0.1:0', '--scan-seconds', '2', ...args],
+    {
+      stdio: ['ignore', 'pipe', 'inherit'],
+    },
+  )
   children.push(child)
   for await (const line of createInterface({ input: child.stdout })) {
     if (line.startsWith('Listening on ')) return { child, origin: new URL(line.slice(13)).origin }
@@ -86,6 +90,28 @@ try {
   assert.equal((await fetch(api + '/catalog', { method: 'POST' })).status, 405)
   assert.equal((await fetch(a.origin + '/other.md')).status, 404)
   console.log('PASS Rust catalog, read-only routes, ETag and standalone file')
+  const replicaDir = join(temp, 'index')
+  await mkdir(replicaDir)
+  const replica = await host(replicaDir, '--index-peer', a.origin)
+  const replicaApi = replica.origin + '/openread/v2'
+  const waitForHints = async (query, expected) => {
+    for (let i = 0; i < 40; i++) {
+      const results = await (
+        await fetch(replicaApi + '/search', { method: 'POST', body: query })
+      ).json()
+      assert.deepEqual(results.books, [])
+      if (results.neighbors.length === expected) return results.neighbors
+      await sleep(200)
+    }
+    assert.fail('Replica did not converge')
+  }
+  assert.deepEqual(await waitForHints('BẢN THỬ', 1), [{ origin: a.origin, book: summary }])
+  assert.deepEqual(await waitForHints(id, 1), [{ origin: a.origin, book: summary }])
+  const indexPage = async () => await (await fetch(replicaApi + '/catalog')).json()
+  const initial = await indexPage()
+  assert.deepEqual(initial.books, [])
+  assert.equal((await fetch(replicaApi + '/manifest/' + id)).status, 404)
+  console.log('PASS Rust neighbor index, Unicode and digest lookup without proxying files')
   if (!process.env.OPENREAD_API_ONLY) {
     browser = await chromium.launch({ channel: 'chrome' })
     const page = await browser.newPage()
@@ -93,6 +119,19 @@ try {
     page.setDefaultTimeout(10000)
     page.on('pageerror', (e) => errors.push(e.message))
     await page.routeWebSocket('**/*', (socket) => socket.close())
+    let contacted = false
+    page.on('request', (request) => {
+      if (new URL(request.url()).origin === a.origin) contacted = true
+    })
+    await page.goto(replica.origin)
+    await page.fill('#query', 'bản thử')
+    await page.locator('#moreHosts button').filter({ hasText: a.origin }).click()
+    assert.equal(await page.inputValue('#hostAddresses'), a.origin)
+    assert.equal(contacted, false)
+    await page.click('#saveHosts')
+    await page.waitForSelector(row)
+    assert(contacted)
+    console.log('PASS a suggested origin receives no browser traffic until saved')
     await page.goto(a.origin)
     await page
       .locator(row + ' .seed')
@@ -191,7 +230,11 @@ try {
     (await (await fetch(api + '/catalog')).json()).books.map((b) => b.name),
     ['new.txt'],
   )
-  console.log('PASS withdrawal and live rescan')
+  await waitForHints(id, 0)
+  const updated = await indexPage()
+  assert.equal(updated.revision, initial.revision)
+  assert.notEqual(updated.indexRevision, initial.indexRevision)
+  console.log('PASS withdrawal and live rescan on both Rust peers')
   for (let i = 0; i < 55; i++) await writeFile(join(temp, 'file-' + i + '.txt'), 'New title ' + i)
   let first
   for (let i = 0; i < 25; i++) {
@@ -205,7 +248,10 @@ try {
   assert.equal(last.revision, first.revision)
   assert.equal(new Set([...first.books, ...last.books].map((b) => b.id)).size, 56)
   assert.equal((await fetch(api + '/catalog/2')).status, 404)
-  console.log('PASS 56 distinct files across two matching pages')
+  await waitForHints(last.books.at(-1).id, 1)
+  await stop(a.child)
+  await waitForHints(last.books.at(-1).id, 0)
+  console.log('PASS 56 distinct files across two matching pages and replica eviction on disconnect')
 } finally {
   await browser?.close()
   await Promise.all(children.map(stop))

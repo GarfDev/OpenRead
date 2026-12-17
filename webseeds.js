@@ -150,7 +150,9 @@ async function nextCatalog(base, signal, last, more) {
     (pages > 1 && !books.size)
   )
     throw Error('Invalid catalog page')
-  if (!more && last?.compact && last.revision === revision) return last
+  const indexRevision = goodHash(data.indexRevision) ? data.indexRevision : null
+  if (!more && last?.compact && last.revision === revision)
+    return last.indexRevision === indexRevision ? last : { ...last, indexRevision }
   if (more) {
     if (last.revision !== revision || last.pages !== pages) throw Error('Catalog changed')
     for (const [id, book] of books) {
@@ -160,7 +162,24 @@ async function nextCatalog(base, signal, last, more) {
     last.next++
     return last
   }
-  return { compact: true, books, revision, pages, next: 1 }
+  return { compact: true, books, revision, indexRevision, pages, next: 1 }
+}
+
+// Suggestions are display data. Only saving Hosts creates a network destination.
+export function hostHints(raw, query) {
+  const hints = new Map()
+  if (!Array.isArray(raw) || raw.length > 5) return hints
+  for (const item of raw) {
+    if (typeof item?.origin !== 'string' || item.origin.length > 300) continue
+    const book = readSummaries([item.book])?.values().next().value
+    if (!book || !(book.id === query || book.name.toLowerCase().includes(query))) continue
+    try {
+      hints.set(hostOrigin(item.origin), book.name)
+    } catch {
+      // Discard malformed origins without losing the host's own results.
+    }
+  }
+  return hints
 }
 
 export function observeHost(origin, update) {
@@ -174,7 +193,7 @@ export function observeHost(origin, update) {
     last,
     hits
   const combined = (abort) => AbortSignal.any([signal, abort])
-  async function lookup(query, abort) {
+  async function requestSearch(query, abort) {
     const snapshot = last
     const response = decode(
       await fetchBytes(base + '/v2/search', SUMMARY_BYTES, combined(abort), query),
@@ -183,12 +202,12 @@ export function observeHost(origin, update) {
     signal.throwIfAborted()
     if (!last || last !== snapshot || response.revision !== last.revision)
       throw Error('Catalog changed')
-    return listings(response)
+    return { books: listings(response), hints: hostHints(response.neighbors, query) }
   }
   async function search(query, abort) {
     let matches = cache.get(query)
     if (query && !matches) {
-      matches = await lookup(query, abort)
+      matches = await requestSearch(query, abort)
       if (abort.aborted || signal.aborted) return
       if (cache.size >= 12) cache.delete(cache.keys().next().value)
       cache.set(query, matches)
@@ -197,18 +216,22 @@ export function observeHost(origin, update) {
       hits = matches
       publish()
     }
-    return matches?.size
+    return matches?.books.size
   }
   function publish() {
     const books = new Map(last.books)
-    for (const [id, book] of hits ?? []) if (!books.has(id)) books.set(id, book)
+    for (const [id, book] of hits?.books ?? []) if (!books.has(id)) books.set(id, book)
     update({
       books,
       origin,
       revision: last.revision,
+      hints: hits?.hints,
+      indexRevision: last.indexRevision,
       loadMore: last.next < last.pages ? () => refresh(true) : null,
       search: last.compact ? search : null,
-      lookup: last.compact ? lookup : null,
+      lookup: last.compact
+        ? async (query, abort) => (await requestSearch(query, abort)).books
+        : null,
       manifest: last.compact
         ? async (id, abort) =>
             decode(await fetchBytes(base + '/v2/manifest/' + id, SUMMARY_BYTES, combined(abort)))

@@ -130,8 +130,7 @@ async function addLocal(file, sample = false) {
   return b
 }
 const webSeeds = new Map()
-let hostList = [],
-  volunteering = false
+let hostList = []
 let site
 try {
   if (location.protocol === 'https:' || location.protocol === 'http:')
@@ -189,6 +188,7 @@ function searchNetwork(immediate = false, composing = false) {
 function showHosts() {
   const rows = []
   const controls = []
+  const suggested = new Set()
   for (const origin of webSeeds.keys()) {
     const source = peers.get('host:' + origin)
     if (origin === site && !source && !hostList.includes(origin)) continue
@@ -198,6 +198,24 @@ function showHosts() {
       ' · ' +
       (source ? amount(source.books.size, 'book', 'tựa sách') : t('Unavailable', 'Chưa kết nối'))
     rows.push(item)
+    for (const [candidate, title] of source?.hints ?? []) {
+      if (webSeeds.has(candidate) || suggested.has(candidate)) continue
+      suggested.add(candidate)
+      const button = document.createElement('button')
+      button.textContent = t('Review host ', 'Xem host ') + candidate + ' · ' + title
+      button.onclick = () => {
+        $('manageHosts').click()
+        $('hostAddresses').value = [...hostList, candidate].join('\n')
+        text(
+          'hostError',
+          t(
+            'Save to send this host your IP and searches.',
+            'Lưu để gửi IP và từ khóa của bạn đến host này.',
+          ),
+        )
+      }
+      controls.push(button)
+    }
     if (source?.loadMore) {
       const button = document.createElement('button')
       button.textContent = t('Load more from ', 'Xem thêm từ ') + new URL(origin).host
@@ -256,7 +274,11 @@ function syncHosts() {
         const previous = peers.get(key)
         updateSource(key, source)
         showHosts()
-        if (source?.search !== previous?.search || source?.revision !== previous?.revision) {
+        if (
+          source?.search !== previous?.search ||
+          source?.revision !== previous?.revision ||
+          source?.indexRevision !== previous?.indexRevision
+        ) {
           if (source && job) recoverProvider(key, source, job)
           searchNetwork()
         }
@@ -267,7 +289,7 @@ function syncHosts() {
 }
 
 $('manageHosts').onclick = () => {
-  $('volunteer').checked = volunteering
+  $('volunteer').checked = rtc.volunteering
   $('hostAddresses').value = hostList.join('\n')
   text('hostError', '')
   showHosts()
@@ -286,13 +308,13 @@ $('saveHosts').onclick = () => {
     )
     return
   }
+  rtc.setVolunteer($('volunteer').checked)
   try {
+    localStorage.setItem('openread.volunteer', String(rtc.volunteering))
     localStorage.setItem('openread.hosts', hostList.join('\n'))
   } catch {
     warn(t('Host settings apply to this tab only.', 'Danh sách host chỉ áp dụng cho tab này.'))
   }
-  volunteering = $('volunteer').checked
-  rtc.setVolunteer(volunteering)
   syncHosts()
   $('hosts').close()
 }
@@ -688,6 +710,7 @@ async function start() {
   }
   render()
   try {
+    rtc.setVolunteer(localStorage.getItem('openread.volunteer') !== 'false')
     hostList = parseHosts(localStorage.getItem('openread.hosts') || '')
   } catch {
     /* Browser storage is optional. */

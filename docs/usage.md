@@ -20,7 +20,9 @@ Search by title or paste a full SHA-256 digest. Filters apply to books already i
 
 After a 350 ms pause, OpenRead sends queries of 3–192 characters to compatible hosts and volunteer peers up to two hops away. They can record your terms. Each host can return 50 matches across its library. Volunteers can add 20 more in total. A missing result may mean the source is offline or outside search range.
 
-To volunteer, open **Hosts**, check **Help peers search during this session** and save. Your tab can forward queries and accept direct connections for books you seed. The intermediary sees the query and connection ticket. The two endpoints transfer the file directly. Turn the option off to close incoming introductions.
+**Hosts → Help peers search** is on by default. Your tab indexes shared titles in memory and accepts introductions for books you seed. Turn it off and save to clear the index and close incoming introductions. File sharing has separate controls.
+
+**Review host** shows a matching title on a neighboring host. Check the address before saving. Saving sends that host your IP and eligible searches.
 
 ## Interrupted downloads
 

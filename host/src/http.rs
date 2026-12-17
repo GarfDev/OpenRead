@@ -53,6 +53,7 @@ impl Catalog {
 
 #[derive(Clone)]
 pub struct Host {
+    pub replicas: crate::replicas::Replicas,
     catalog: Arc<RwLock<Arc<Catalog>>>,
     slots: Arc<Semaphore>,
     searches: Arc<Semaphore>,
@@ -65,6 +66,8 @@ struct CatalogPage<'a, T> {
     #[serde(skip_serializing_if = "Option::is_none")]
     wanted: Option<&'static str>,
     revision: &'a str,
+    #[serde(rename = "indexRevision", skip_serializing_if = "Option::is_none")]
+    index_revision: Option<String>,
     page: usize,
     pages: usize,
 }
@@ -89,7 +92,12 @@ async fn catalog_page(
     if page >= pages {
         return StatusCode::NOT_FOUND.into_response();
     }
-    let etag = format!("\"{}-{page}-{compact}\"", current.revision);
+    let index_revision = compact.then(|| host.replicas.revision());
+    let etag = format!(
+        "\"{}-{page}-{compact}-{}\"",
+        current.revision,
+        index_revision.as_deref().unwrap_or_default()
+    );
     if headers
         .get(header::IF_NONE_MATCH)
         .is_some_and(|v| v == etag.as_str())
@@ -108,6 +116,7 @@ async fn catalog_page(
             version: 2,
             books: books.into_iter().map(Summary::from).collect(),
             wanted: None,
+            index_revision,
             revision: &current.revision,
             page,
             pages,
@@ -117,6 +126,7 @@ async fn catalog_page(
             version: 1,
             books,
             wanted: Some(""),
+            index_revision: None,
             revision: &current.revision,
             page,
             pages,
@@ -127,6 +137,7 @@ async fn catalog_page(
 
 #[derive(Serialize)]
 struct SearchResults<'a> {
+    neighbors: serde_json::Value,
     version: u8,
     books: Vec<Summary<'a>>,
     revision: &'a str,
@@ -213,6 +224,7 @@ async fn search(State(host): State<Host>, text: String) -> Result<Response, Stat
         let mut response = json(&SearchResults {
             version: 2,
             books: hits,
+            neighbors: host.replicas.hints(&query),
             revision: &current.revision,
         });
         response
@@ -253,6 +265,7 @@ async fn piece(
 impl Host {
     pub fn new(books: Books) -> rusqlite::Result<Self> {
         Ok(Self {
+            replicas: Default::default(),
             catalog: Arc::new(RwLock::new(Arc::new(Catalog::new(books, None)?))),
             slots: Arc::new(Semaphore::new(MAX_PIECE_READS)),
             searches: Arc::new(Semaphore::new(4)),

@@ -1,10 +1,16 @@
+import { covers } from './peer-index.js'
 import { CHUNK, REQUEST_TIMEOUT_MS, goodHash, readSummaries, summary } from './swarm.js'
 
 const FANOUT = 3
 const LIMIT = 20
 const isMatch = (book, q) => book.id === q || book.name.toLowerCase().includes(q)
-const targets = (direct, exclude) =>
-  [...direct].filter(([key, s]) => s.volunteer && key !== exclude).slice(0, FANOUT)
+const targets = (direct, query) =>
+  [...direct]
+    .filter(([, s]) => s.volunteer && (!s.indexed || !s.coverage || covers(s.coverage, query)))
+    .sort(
+      ([, a], [, b]) => Number(!!covers(b.coverage, query)) - Number(!!covers(a.coverage, query)),
+    )
+    .slice(0, FANOUT)
 const request = (session, name, input, output) => {
   const action = session.makeAction(name, { kind: 'request' })
   action.onReceive(({ kind, byteLength }) => byteLength <= (kind === 'request' ? input : output))
@@ -53,6 +59,7 @@ export function createDiscovery({
   readPiece,
   onSource,
   volunteering,
+  lookup,
 }) {
   const find = request(session, 'find', 1536, 32 * 1024)
   const intro = request(session, 'intro', 256, 128)
@@ -80,14 +87,11 @@ export function createDiscovery({
     recent.set(key, now)
     return true
   }
-  async function ask(query, leaf, exclude, signal) {
+  async function ask(query, signal) {
     const routes = new Map()
     const results = await Promise.allSettled(
-      targets(direct, exclude).map(async ([target]) => {
-        const raw = await find.request(
-          { query, leaf },
-          { target, signal, timeoutMs: leaf ? 1800 : 4000 },
-        )
+      targets(direct, query).map(async ([target]) => {
+        const raw = await find.request({ query, leaf: false }, { target, signal, timeoutMs: 4000 })
         if (!Array.isArray(raw) || raw.length > LIMIT) throw Error('Invalid search result')
         return { target, books: readSummaries(raw) }
       }),
@@ -97,14 +101,13 @@ export function createDiscovery({
         continue
       for (const [id, b] of r.value.books) {
         if (!isMatch(b, query) || routes.has(id)) continue
-        if (leaf && !direct.get(r.value.target).books.has(id)) continue
         routes.set(id, { target: r.value.target, book: b })
         if (routes.size === LIMIT) return routes
       }
     }
     return routes
   }
-  find.onRequest(async ({ query, leaf } = {}, { peerId, signal }) => {
+  find.onRequest(async ({ query, leaf } = {}, { peerId }) => {
     if (
       typeof query !== 'string' ||
       query.length > 384 ||
@@ -119,8 +122,7 @@ export function createDiscovery({
         .filter((b) => isMatch(b, query))
         .slice(0, LIMIT)
         .map(summary)
-    const routes = await ask(query, true, peerId, signal)
-    return enabled() ? [...routes.values()].map(({ book }) => book) : []
+    return lookup(query, peerId, LIMIT)
   })
   intro.onRequest(async ({ id, leaf } = {}, { peerId, signal }) => {
     if (!goodHash(id) || typeof leaf !== 'boolean' || !budget(peerId, 'intro'))
@@ -153,7 +155,7 @@ export function createDiscovery({
 
   async function connect(id, target, signal) {
     if (!direct.get(target)?.volunteer) {
-      target = (await ask(id, false, null, signal)).get(id)?.target
+      target = (await ask(id, signal)).get(id)?.target
       if (!target) throw Error('No provider')
     }
     const ticket = await intro.request({ id, leaf: false }, { target, signal, timeoutMs: 7000 })
@@ -171,7 +173,7 @@ export function createDiscovery({
     })
     channel = room
     room.id = id
-    const timeout = AbortSignal.any([signal, AbortSignal.timeout(20000)])
+    const timeout = AbortSignal.any([signal, AbortSignal.timeout(40000)])
     try {
       room.target = await new Promise((resolve, reject) => {
         room.session.onPeerJoin(({ peerId }) => resolve(peerId))
@@ -224,7 +226,7 @@ export function createDiscovery({
     onSource('discovery', books.size ? source : null)
   }
   async function search(query, signal) {
-    const results = query ? await ask(query, false, null, signal) : new Map()
+    const results = query ? await ask(query, signal) : new Map()
     if (closed || signal.aborted) return
     for (const id of results.keys())
       if ([...direct.values()].some((s) => s.books.has(id))) results.delete(id)
@@ -236,7 +238,7 @@ export function createDiscovery({
     search,
     clearIncoming,
     async recover(id, signal) {
-      const result = await ask(id, false, null, signal)
+      const result = await ask(id, signal)
       if (closed || signal.aborted || snapshot().wanted !== id || !result.has(id)) return
       activeRoute = result.get(id)
       publish()

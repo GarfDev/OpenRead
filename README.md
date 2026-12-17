@@ -25,8 +25,8 @@ npm run check
 | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
 | Interface and translations           | [index.html](index.html), [app.js](app.js), [catalog-view.js](catalog-view.js), [labels.js](labels.js), [preferences.js](preferences.js) | `npm run test:ui` in Chrome                                 |
 | Catalog, filters and sharing consent | [catalog.js](catalog.js), [library.js](library.js)                                                                                       | `node --test tests/catalog.test.mjs`                        |
-| WebRTC and volunteer search          | [peer-network.js](peer-network.js), [discovery.js](discovery.js)                                                                         | `node --test tests/peer-network.test.mjs`                   |
-| HTTP sources and search results      | [webseeds.js](webseeds.js), [search.rs](host/src/search.rs)                                                                              | `node --test tests/webseeds.test.mjs tests/search.test.mjs` |
+| WebRTC and volunteer search          | [peer-network.js](peer-network.js), [peer-index.js](peer-index.js), [discovery.js](discovery.js)                                         | `node --test tests/peer*.test.mjs`                          |
+| HTTP sources and search results      | [webseeds.js](webseeds.js), [search.rs](host/src/search.rs), [replicas.rs](host/src/replicas.rs)                                         | `node --test tests/webseeds.test.mjs tests/search.test.mjs` |
 | Scheduling and integrity             | [swarm.js](swarm.js)                                                                                                                     | `node --test tests/swarm.test.mjs`                          |
 | Checkpoints and tab suspension       | [storage.js](storage.js)                                                                                                                 | [Browser tests](CONTRIBUTING.md#optional-real-network-test) |
 | File screening                       | [screen.js](screen.js), [Rust checks](host/screen/src/lib.rs)                                                                            | `node --test tests/security.test.mjs`                       |
@@ -41,11 +41,15 @@ OpenRead has no TURN fallback. Two browsers can reach the same relays and still 
 
 ## Search and peer discovery
 
-`Catalog.rows()` filters a sorted snapshot on each keystroke. After 350 ms of inactivity the browser sends queries of 3–192 characters to compatible hosts and up to three volunteer peers. Each volunteer can ask three more peers once. The browser cancels stale requests and merges results by digest. Search covers only those sources.
+The browser filters local rows immediately. After 350 ms it sends a 3–192 character query to configured hosts and up to three volunteers. Volunteers participate by default. **Hosts → Help peers search** saves the preference separately from file sharing.
 
-For a match along A → B → C, B passes a temporary room ticket from C to A after A confirms the download. A requests the manifest and pieces directly from C. B sees the query and ticket. Both B and C must opt in under **Hosts** for the session.
+A browser seeding `Orchard.txt` assigns the trigrams `orc`, `rch`, `cha` and the remaining trigrams to 64 slots. Rendezvous hashing picks up to two directly connected volunteers per slot. Each volunteer builds an inverted index from the shared summaries it already receives. A search for `orchard` looks up `orc` and checks the entire substring against those candidates. A digest gets its own posting.
+
+If A finds C’s book through B, B answers from RAM. C receives a request for the selected digest when A asks to download. B passes C’s room ticket to A. The file travels directly from C to A. A departing neighbor triggers reassignment. Coverage depends on the current connections and replica count.
 
 The Rust host indexes lowercase filename trigrams in a contentless SQLite FTS5 table. Each row ID points into one immutable catalog revision. Exact SHA-256 queries use the ordered book map. The host builds a replacement index outside the write lock only when the revision changes. The browser loads 50 summaries per page and caches up to 12 queries per host revision.
+
+Rust partitions by source library. Each [configured neighbor](host/README.md#neighbor-indexes) supplies up to 2,000 summaries for a separate FTS5 index. Hits suggest a host to review. A search never triggers a relay of that query to the neighbor. WebRTC and HTTP use separate peer sets. Neither path promises global coverage.
 
 ## WebRTC and HTTP in one scheduler
 

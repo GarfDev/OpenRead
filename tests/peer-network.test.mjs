@@ -69,7 +69,7 @@ test('a WebRTC source satisfies the scheduler directly with target, deadline and
   room.join(peer)
   const { catalog: list, piece } = room.actions
   assert.deepEqual(list.sent, {
-    data: { books: [], items: [], wanted: '', largeFiles: true },
+    data: { books: [], items: [], wanted: '', largeFiles: true, volunteer: true, indexVersion: 1 },
     options: { target: peer.peerId },
   })
   assert(!list.allow({ byteLength: MAX_CATALOG_BYTES + 1 }))
@@ -156,7 +156,7 @@ test('send large manifests only to capable peers and keep small books visible to
   rtc.disconnect()
 })
 
-test('discovery is opt-in, bounded and never forwards a leaf or a private book', async () => {
+test('discovery defaults on, respects opt-out and never forwards a query or a private book', async () => {
   const { rtc, catalog, rooms } = setup()
   catalog.addVerified(book, file)
   await rtc.connect()
@@ -166,6 +166,8 @@ test('discovery is opt-in, bounded and never forwards a leaf or a private book',
   assert(!find.allow({ kind: 'request', byteLength: 1537 }))
   assert(!find.allow({ kind: 'response', byteLength: 32769 }))
   assert(!intro.allow({ kind: 'request', byteLength: 257 }))
+  assert.equal(rtc.volunteering, true)
+  rtc.setVolunteer(false)
   const request = { query: 'test', leaf: true }
   assert.deepEqual(await find.respond(request, peer), [])
   await assert.rejects(intro.respond({ id: book.id, leaf: true }, peer))
@@ -187,15 +189,43 @@ test('discovery is opt-in, bounded and never forwards a leaf or a private book',
   assert.equal(hits.length, 1)
   assert.equal(hits[0].parts, undefined)
   assert.equal(calls.length, 0)
-  await find.respond({ ...request, leaf: false }, { peerId: 'd' })
-  assert.deepEqual(
-    calls.map((c) => c.target),
-    ['b', 'e', 'f'],
-  )
-  assert(calls.every((c) => c.data.leaf))
-  await find.respond({ ...request, leaf: false }, { peerId: 'd' })
-  assert.equal(calls.length, 3)
+  const indexed = { items: [book], volunteer: true, indexVersion: 1, shards: '1'.repeat(64) }
+  list.message(indexed, { peerId: 'b' })
+  const search = (peerId) => find.respond({ ...request, leaf: false }, { peerId })
+  assert.equal((await search('d'))[0].id, book.id)
+  assert.equal(calls.length, 0)
+  assert.deepEqual(await search('d'), [])
+  list.message({ ...indexed, items: [] }, { peerId: 'b' })
+  assert.deepEqual(await search('e'), [])
+  list.message(indexed, { peerId: 'b' })
+  room.drop({ peerId: 'b' })
+  assert.deepEqual(await search('f'), [])
   rtc.setVolunteer(false)
-  assert.deepEqual(await find.respond(request, { peerId: 'f' }), [])
+  assert.deepEqual(await find.respond(request, { peerId: 'c' }), [])
+  rtc.disconnect()
+})
+
+test('routing skips empty slots and uses a later replica when a holder disconnects', async () => {
+  const { rtc, rooms } = setup()
+  await rtc.connect()
+  const [room] = rooms
+  const { find, routing, catalog: list } = room.actions
+  const asked = []
+  find.request = async (_, { target }) => {
+    asked.push(target)
+    return [book]
+  }
+  for (const peerId of ['a', 'b', 'c', 'd', 'e']) {
+    room.join({ peerId })
+    list.message({ items: [], volunteer: true, indexVersion: 1 }, { peerId })
+    routing.message(new Uint8Array(1024).fill(peerId >= 'd' ? 255 : 0), { peerId })
+  }
+  const query = () => rtc.discovery.search('test', new AbortController().signal)
+  assert.equal(await query(), 1)
+  assert.deepEqual(asked, ['d', 'e'])
+  room.drop({ peerId: 'd' })
+  asked.length = 0
+  assert.equal(await query(), 1)
+  assert.deepEqual(asked, ['e'])
   rtc.disconnect()
 })

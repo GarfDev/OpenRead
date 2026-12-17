@@ -8,7 +8,7 @@ Describe the problem, tests, limitations and any storage or wire changes in your
 - Give each transport a `request(id, index, signal)` method that resolves to bytes. Keep socket events, URLs and deadlines inside the adapter. Exercise reconnects with [a fake room](tests/peer-network.test.mjs) before testing on public relays.
 - Route incoming and restored bytes through `acceptPiece()`. Only call `addVerified()` after the complete file passes screening. A matching hash alone cannot establish that a document is safe.
 - Return typed failures from the transfer engine. Translate them at the UI boundary. Avoid branching on error text or rendering raw peer errors.
-- Keep searches bounded in [discovery.js](discovery.js). Check volunteer consent at request time and restrict each introduction to the selected digest. Never forward a peer query to a configured HTTP host.
+- Keep searches bounded in [discovery.js](discovery.js). Respect the saved volunteer setting at request time and restrict each introduction to the selected digest. Never forward a peer query to a configured HTTP host.
 - In Rust, build the next catalog before taking the write lock. Release read locks before file I/O. Keep CLI parsing testable without a listening socket.
 
 ## Local verification
@@ -30,7 +30,7 @@ These tests use synthetic data in randomly named rooms. They contact public Nost
 | Command                   | What it checks                                                                                                                                   |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `npm run test:network`    | Three Chrome processes on one machine, reconnects, filtering, two-source downloads, reseeding, withdrawal and refusal to seed incomplete files   |
-| `node discovery-test.mjs` | Two-hop search, volunteer consent, direct transfer and opt-out                                                                                   |
+| `node discovery-test.mjs` | Two-hop search, default participation, direct transfer and opt-out                                                                               |
 | `npm run test:browsers`   | Chrome to Firefox and WebKit with a 35-second source outage after four of five pieces                                                            |
 | `npm run test:background` | Chrome freezes a hidden tab for 35 seconds, resumes the transfer and checks for repeated piece requests                                          |
 | `npm run test:ipad`       | Desktop WebKit emulates iPad Pro and mini touch layouts and reloads a damaged checkpoint. Only missing and corrupt pieces should transfer again. |

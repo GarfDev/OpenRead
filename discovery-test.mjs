@@ -1,5 +1,5 @@
 // Three real Chrome instances with a synthetic book and isolated signaling.
-// A only accepts B in its community list. B and C must opt in independently.
+// A only accepts B in its community list. B indexes C by default.
 import { build } from 'esbuild'
 import { readFile, writeFile, mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -70,18 +70,18 @@ try {
   await b.locator('#rows').filter({ hasText: fixture }).waitFor()
   const match = a.locator('#rows tr').filter({ hasText: fixture })
   assert.equal(await match.count(), 0)
-  await volunteer(b, true)
   await a.waitForSelector('#searchScope:visible')
   await a.fill('#query', 'orchard')
-  await a.waitForTimeout(850)
-  assert.equal(await match.count(), 0)
+  await match.waitFor()
+  await volunteer(c, false)
+  await match.waitFor({ state: 'hidden' })
   await volunteer(c, true)
   await b.waitForSelector('#searchScope:visible')
   await a.fill('#query', 'through the orchard')
   await match.waitFor()
   console.log('PASS two-hop search with both volunteers, no direct catalog entry')
   await match.locator('.primary').click()
-  const download = a.waitForEvent('download')
+  const download = a.waitForEvent('download', { timeout: 65000 })
   await a.click('#download')
   try {
     const file = await download
