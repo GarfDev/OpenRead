@@ -1,5 +1,6 @@
 mod clamd;
 mod config;
+mod discovery;
 mod http;
 mod library;
 mod replicas;
@@ -54,13 +55,18 @@ async fn main() -> io::Result<()> {
     }
     let listener = TcpListener::bind(cfg.addr).await?;
 
-    let host = Host::new(books).map_err(io::Error::other)?;
-    for peer in &cfg.peers {
-        host.replicas.follow(
-            peer.clone(),
-            cfg.period.min(std::time::Duration::from_secs(30)),
+    let publisher = cfg.public_origin.clone().map(discovery::Publisher::new);
+    let host = Host::new(books, publisher.as_ref().map(|p| p.identity.clone()))
+        .map_err(io::Error::other)?;
+    if cfg.discovery {
+        eprintln!(
+            "Nostr discovery enabled. Relays and discovered hosts may see your IP. Use --no-discovery to disable."
         );
     }
+    if let Some(p) = &publisher {
+        eprintln!("Announcing {} on Nostr", p.identity.origin);
+    }
+    discovery::start(host.replicas.clone(), &cfg, publisher);
     tokio::spawn(rescan(host.clone(), cfg));
     let app = host.router();
     println!("Listening on http://{}/", listener.local_addr()?);

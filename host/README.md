@@ -1,6 +1,6 @@
 # OpenRead Host
 
-The Rust host serves the web app, catalog and book pieces over HTTP on Linux and macOS. It runs independently of browser tabs and never joins WebRTC or advertises itself to a registry.
+The Rust host serves the web app, catalog and book pieces over HTTP on Linux and macOS. It discovers public libraries through Nostr by default. The host works without a browser or a central registry.
 
 > Anyone who can reach the API can download files. It allows cross-origin reads, even on loopback. Run the host as an unprivileged user with read-only access to a dedicated folder. Share only books you may redistribute. [Operator responsibilities](https://github.com/GarfDev/OpenRead/blob/master/DISCLAIMER.md)
 
@@ -57,17 +57,20 @@ A detection, timeout, unavailable daemon or unexpected reply excludes the file f
 
 ### Neighbor indexes
 
-To index a second public library, supply its origin at startup.
+Running with just `--share` subscribes to Nostr and indexes reachable public libraries. Relays and those libraries see the host’s IP. No address is announced by default.
 
-```sh
-./openread-host --share "$HOME/OpenRead-books" --index-peer https://books.example.org
-```
+| Option                                      | Effect                                                                                                                                    |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `--public-origin https://books.example.org` | Announce your HTTPS domain once a minute. Set up [HTTPS](#share-over-the-internet) first. This does not open a port or configure a proxy. |
+| `--index-peer ORIGIN`                       | Keep a specific catalog in the refresh schedule. Repeat for any number of origins. HTTPS is required outside loopback.                    |
+| `--relay wss://relay.example.org`           | Replace the default relays. Repeat to use multiple relays. Plain WS works only on loopback for testing.                                   |
+| `--no-discovery`                            | Skip Nostr and sync only explicit index peers. Omit all `--index-peer` options to serve just your library.                                |
 
-Repeat `--index-peer` for up to five public origins. HTTPS is required outside loopback. Each origin and a matching filename become visible to anyone who can search this host. Only list libraries intended for public discovery.
+No peer or book count truncates a replica. The host imports 50 summaries per page into a temporary SQLite index. Up to eight pages can be in flight across all sources. A source can take longer than 15 seconds to load. Each request has an eight-second timeout. Unchanged catalogs require one page per refresh. Refreshes follow the scan interval up to 30 seconds between attempts.
 
-The host refreshes each neighbor independently at the scan interval, capped at 30 seconds between attempts. It copies up to the first 2,000 summaries in digest order into an in-memory SQLite FTS5 index. An unchanged revision needs one page. A failed refresh removes that neighbor’s results. The local library has no such count limit.
+Allow temporary disk space for current and incoming revisions. Imports stop if less than 256 MiB is available. A failed refresh withdraws that source. Discovered peers expire roughly three minutes after their announcements stop. An interrupted process may leave temporary files behind.
 
-Search runs locally. The browser offers **Review host** before connecting to another origin. Downloads go to the original host. A replica holds no file data and cannot serve a book if the source goes offline.
+Search shows one example title per matching host, five hosts per page. **More matching hosts** retrieves another page. **Review host** lets you inspect the destination before connecting. Only the original source serves the files.
 
 ### Catalog and memory
 

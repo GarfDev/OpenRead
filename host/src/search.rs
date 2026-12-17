@@ -5,6 +5,10 @@ use std::sync::Mutex;
 
 pub struct SearchIndex(Mutex<Connection>);
 
+pub fn phrase(query: &str) -> String {
+    format!("\"{}\"", query.replace('"', "\"\""))
+}
+
 impl SearchIndex {
     pub fn build<'a>(names: impl Iterator<Item = &'a str>) -> Result<Self> {
         let mut db = Connection::open_in_memory()?;
@@ -22,7 +26,7 @@ impl SearchIndex {
 
     pub fn find(&self, query: &str, limit: usize) -> Result<Vec<usize>> {
         // Bind a single literal phrase. FTS operators in a filename are just text.
-        let phrase = format!("\"{}\"", query.replace('"', "\"\""));
+        let phrase = phrase(query);
         let db = self.0.lock().unwrap_or_else(|e| e.into_inner());
         let mut stmt = db.prepare("SELECT rowid FROM titles WHERE titles MATCH ?1 LIMIT ?2")?;
         stmt.query_map((phrase, limit as i64), |row| {

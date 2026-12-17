@@ -15,7 +15,7 @@
 | Stop seeding                    | Stop sharing in every active tab and host. Anyone who already received a copy can keep it or share it independently.                                                                                                                                                  |
 | Connect to a host               | Choose trusted origins. Hosts can log requests. A host that serves the web app controls the code that runs from that origin.                                                                                                                                          |
 | Share the app or invite someone | An invitation is not a private room. The recipient joins the public network when they open the app. Confirm the source of any HTML file before running it.                                                                                                            |
-| Operate a host                  | You choose the shared directory, public neighbor listings, network exposure and access controls. The API has no authentication. Anyone who can reach it may copy the files. The host can continue serving after browsers close.                                       |
+| Operate a host                  | Anyone who can reach your host can copy shared files and search indexed titles. Nostr discovery starts automatically. Relays and discovered hosts see your IP. Setting `--public-origin` publishes your address.                                                      |
 
 ## Software and third-party content
 

@@ -51,4 +51,4 @@ mkdir -p "$HOME/OpenRead-books"
 ./openread-host --share "$HOME/OpenRead-books"
 ```
 
-Chỉ đặt sách bạn có quyền phân phối vào thư mục này. Xem [danh mục trên máy](http://127.0.0.1:7331/). Mặc định, host quét thư mục mỗi 30 giây, không giới hạn số cuốn và không tự quảng bá cho peer. Để chia sẻ qua Internet, hãy [cấu hình HTTPS](../host/README.md#share-over-the-internet) rồi gửi địa chỉ cho người nhận.
+Chỉ đặt sách bạn có quyền phân phối vào thư mục này. Xem [danh mục trên máy](http://127.0.0.1:7331/). Mặc định, host quét thư mục mỗi 30 giây, không giới hạn số cuốn hay số nguồn được lập chỉ mục. Host tự tìm thư viện qua Nostr. Relay và các nguồn được kết nối có thể thấy IP của bạn. Chỉ khi đặt `--public-origin` thì host mới công bố địa chỉ. Dùng `--no-discovery` để tắt Nostr. Để chia sẻ qua Internet, hãy [cấu hình HTTPS](../host/README.md#share-over-the-internet) rồi gửi địa chỉ cho người nhận.

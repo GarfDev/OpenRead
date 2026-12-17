@@ -1,6 +1,6 @@
 [package]
 name = "openread-host"
-version = "0.14.2"
+version = "0.14.3"
 edition = "2024"
 license = "MIT"
 description = "A read-only web seed for OpenRead on Linux and macOS"
@@ -8,6 +8,11 @@ repository = "https://github.com/GarfDev/OpenRead"
 publish = false
 
 [dependencies]
+tempfile = "3"
+rustix = { version = "1", features = ["fs"] }
+nostr = { version = "0.45", features = ["os-rng"] }
+tokio-tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 ureq = { version = "3.6", default-features = false, features = ["rustls"] }
 openread-screen = { path = "screen" }
 axum = { version = "0.8", default-features = false, features = ["http1","tokio"] }

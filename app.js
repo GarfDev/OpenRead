@@ -216,6 +216,22 @@ function showHosts() {
       }
       controls.push(button)
     }
+    if (source?.moreHints) {
+      const button = document.createElement('button')
+      button.textContent =
+        t('More matching hosts from ', 'Thêm host khớp từ ') + new URL(origin).host
+      button.onclick = async () => {
+        button.disabled = true
+        try {
+          await source.moreHints()
+        } catch {
+          warn(t('Host unavailable.', 'Host chưa phản hồi.'))
+        } finally {
+          button.disabled = false
+        }
+      }
+      controls.push(button)
+    }
     if (source?.loadMore) {
       const button = document.createElement('button')
       button.textContent = t('Load more from ', 'Xem thêm từ ') + new URL(origin).host

@@ -193,16 +193,26 @@ export function observeHost(origin, update) {
     last,
     hits
   const combined = (abort) => AbortSignal.any([signal, abort])
-  async function requestSearch(query, abort) {
+  async function requestSearch(query, abort, page = 0) {
     const snapshot = last
     const response = decode(
-      await fetchBytes(base + '/v2/search', SUMMARY_BYTES, combined(abort), query),
+      await fetchBytes(
+        base + '/v2/search' + (page ? '/' + page : ''),
+        SUMMARY_BYTES,
+        combined(abort),
+        query,
+      ),
     )
     abort.throwIfAborted()
     signal.throwIfAborted()
     if (!last || last !== snapshot || response.revision !== last.revision)
       throw Error('Catalog changed')
-    return { books: listings(response), hints: hostHints(response.neighbors, query) }
+    return {
+      books: listings(response),
+      hints: hostHints(response.neighbors, query),
+      query,
+      next: response.moreNeighbors === true ? page + 1 : null,
+    }
   }
   async function search(query, abort) {
     let matches = cache.get(query)
@@ -218,6 +228,15 @@ export function observeHost(origin, update) {
     }
     return matches?.books.size
   }
+  async function nextHints() {
+    const current = hits
+    if (!current?.next) return
+    const page = await requestSearch(current.query, signal, current.next)
+    if (current !== hits) return
+    for (const [address, title] of page.hints) current.hints.set(address, title)
+    current.next = page.next
+    publish()
+  }
   function publish() {
     const books = new Map(last.books)
     for (const [id, book] of hits?.books ?? []) if (!books.has(id)) books.set(id, book)
@@ -226,6 +245,7 @@ export function observeHost(origin, update) {
       origin,
       revision: last.revision,
       hints: hits?.hints,
+      moreHints: hits?.next ? nextHints : null,
       indexRevision: last.indexRevision,
       loadMore: last.next < last.pages ? () => refresh(true) : null,
       search: last.compact ? search : null,

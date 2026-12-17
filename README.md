@@ -49,7 +49,9 @@ If A finds C’s book through B, B answers from RAM. C receives a request for th
 
 The Rust host indexes lowercase filename trigrams in a contentless SQLite FTS5 table. Each row ID points into one immutable catalog revision. Exact SHA-256 queries use the ordered book map. The host builds a replacement index outside the write lock only when the revision changes. The browser loads 50 summaries per page and caches up to 12 queries per host revision.
 
-Rust partitions by source library. Each [configured neighbor](host/README.md#neighbor-indexes) supplies up to 2,000 summaries for a separate FTS5 index. Hits suggest a host to review. A search never triggers a relay of that query to the neighbor. WebRTC and HTTP use separate peer sets. Neither path promises global coverage.
+[Rust discovery](host/src/discovery.rs) subscribes to signed Nostr announcements by default. A host advertises only when its operator sets `--public-origin`. The HTTPS catalog must confirm the key in the announcement. The browser still asks before contacting a suggested origin.
+
+[Replicas](host/src/replicas.rs) stream each neighbor’s summaries into a temporary SQLite FTS5 database. The host checks the complete catalog revision before publishing it. There is no fixed peer or title count. Search reads local indexes and returns matching hosts in pages. Disk usage and work per query grow with the libraries indexed. Browser WebRTC and Rust HTTPS discovery still reach different peer sets. [Host configuration](host/README.md#neighbor-indexes)
 
 ## WebRTC and HTTP in one scheduler
 

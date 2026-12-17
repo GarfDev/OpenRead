@@ -103,6 +103,7 @@ try {
       'ulimit -n 64 && exec "$@"',
       'host',
       binary,
+      '--no-discovery',
       '--share',
       dir,
       '--listen',

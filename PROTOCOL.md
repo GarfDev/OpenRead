@@ -58,9 +58,13 @@ The client applies the same [file checks](SECURITY.md#file-screening) after reco
 
 ### Rust index replicas
 
-Each `--index-peer` supplies a separate document shard. The host pulls only its v2 catalog, up to 40 pages of 50 summaries each. It checks the revision, ID order, filenames and sizes before replacing a snapshot. Failed refreshes drop the replica. Unchanged revisions need only page zero. Catalog `indexRevision` tracks replica changes separately from local file revisions and invalidates browser query caches.
+By default the Rust host subscribes to [Nostr](https://github.com/nostr-protocol/nips/blob/master/01.md) ephemeral kind `20743` with tag `["t","openread-host-v1"]`. Default relays are `relay.damus.io`, `nos.lol` and `relay.primal.net` over WSS. Only a host with `--public-origin` sends events. It generates a fresh signing key per process and sends its bare HTTPS origin as content once per minute. The receiver checks the signature, kind, tag and timestamp. It rejects events older than 90 seconds or more than 30 seconds in the future. The lease expires after 180 seconds without a renewal, checked every ten seconds.
 
-Search responses can include `neighbors`, at most five `{origin,book}` hints with one example per matching shard. A hint cannot act as a file source. The browser validates the summary and origin, displays the candidate and waits for the user to save the address. Replica data never enters the host’s local catalog, manifests or piece routes.
+A discovered origin must use a DNS name on HTTPS port 443. Each v2 catalog page must include `identity: {origin,pubkey}` matching the signed announcement. Explicit `--index-peer` sources use their configured origins without Nostr. Neither path follows redirects or imports another replica’s suggestions.
+
+A replica reads the complete sequence of v2 pages in digest order. A page holds at most 50 summaries and 96 KiB. Each page gets a separate timeout. Only a complete snapshot with a matching SHA-256 revision becomes searchable. A failed refresh removes the shard. Catalog `indexRevision` invalidates browser query caches independently of local file revisions.
+
+Search responses include `neighbors`, up to five `{origin,book}` hints per page. When `moreNeighbors` is true, repeat the same POST body at `/openread/v2/search/1`, then increment the page number. Results can shift if sources change. The browser checks each hint and waits for the user to save the address. Replica listings never enter local manifest or piece routes.
 
 ## Optional web seed protocol v1
 

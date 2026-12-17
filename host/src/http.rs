@@ -68,6 +68,8 @@ struct CatalogPage<'a, T> {
     revision: &'a str,
     #[serde(rename = "indexRevision", skip_serializing_if = "Option::is_none")]
     index_revision: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    identity: Option<&'a crate::discovery::Identity>,
     page: usize,
     pages: usize,
 }
@@ -117,6 +119,7 @@ async fn catalog_page(
             books: books.into_iter().map(Summary::from).collect(),
             wanted: None,
             index_revision,
+            identity: host.replicas.identity.as_ref(),
             revision: &current.revision,
             page,
             pages,
@@ -127,6 +130,7 @@ async fn catalog_page(
             books,
             wanted: Some(""),
             index_revision: None,
+            identity: None,
             revision: &current.revision,
             page,
             pages,
@@ -137,7 +141,9 @@ async fn catalog_page(
 
 #[derive(Serialize)]
 struct SearchResults<'a> {
-    neighbors: serde_json::Value,
+    neighbors: Vec<serde_json::Value>,
+    #[serde(rename = "moreNeighbors")]
+    more_neighbors: bool,
     version: u8,
     books: Vec<Summary<'a>>,
     revision: &'a str,
@@ -191,7 +197,11 @@ async fn summaries(
     catalog_page(&host, number, headers, true).await
 }
 
-async fn search(State(host): State<Host>, text: String) -> Result<Response, StatusCode> {
+async fn search(
+    State(host): State<Host>,
+    number: Option<Path<usize>>,
+    text: String,
+) -> Result<Response, StatusCode> {
     let query = text.trim().to_lowercase();
     if !(3..=192).contains(&query.chars().count()) || query.chars().any(char::is_control) {
         return Err(StatusCode::BAD_REQUEST);
@@ -221,10 +231,13 @@ async fn search(State(host): State<Host>, text: String) -> Result<Response, Stat
                 .map(|i| Summary::from(&current.ordered[i].manifest))
                 .collect()
         };
+        let (neighbors, more_neighbors) =
+            host.replicas.hints(&query, number.map_or(0, |Path(n)| n));
         let mut response = json(&SearchResults {
             version: 2,
             books: hits,
-            neighbors: host.replicas.hints(&query),
+            neighbors,
+            more_neighbors,
             revision: &current.revision,
         });
         response
@@ -263,9 +276,12 @@ async fn piece(
 }
 
 impl Host {
-    pub fn new(books: Books) -> rusqlite::Result<Self> {
+    pub fn new(
+        books: Books,
+        identity: Option<crate::discovery::Identity>,
+    ) -> rusqlite::Result<Self> {
         Ok(Self {
-            replicas: Default::default(),
+            replicas: crate::replicas::Replicas::new(identity),
             catalog: Arc::new(RwLock::new(Arc::new(Catalog::new(books, None)?))),
             slots: Arc::new(Semaphore::new(MAX_PIECE_READS)),
             searches: Arc::new(Semaphore::new(4)),
@@ -322,6 +338,10 @@ impl Host {
             .route("/openread/v2/manifest/{id}", get(manifest))
             .route(
                 "/openread/v2/search",
+                post(search).layer(DefaultBodyLimit::max(1024)),
+            )
+            .route(
+                "/openread/v2/search/{page}",
                 post(search).layer(DefaultBodyLimit::max(1024)),
             )
             .route("/openread/v1/catalog", get(catalog))

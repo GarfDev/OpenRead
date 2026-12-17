@@ -1,3 +1,4 @@
+import { createServer } from 'node:http'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { randomBytes, createHash } from 'node:crypto'
@@ -25,7 +26,7 @@ let browser
 async function host(dir = temp, ...args) {
   const child = spawn(
     binary,
-    ['--share', dir, '--listen', '127.0.0.1:0', '--scan-seconds', '2', ...args],
+    ['--no-discovery', '--share', dir, '--listen', '127.0.0.1:0', '--scan-seconds', '2', ...args],
     {
       stdio: ['ignore', 'pipe', 'inherit'],
     },
@@ -36,6 +37,73 @@ async function host(dir = temp, ...args) {
   }
   throw Error('Host failed to start')
 }
+async function testLargeReplicas(dir) {
+  const servers = []
+  const origins = []
+  try {
+    for (let source = 0; source < 6; source++) {
+      const books = Array.from({ length: source === 5 ? 2051 : 1 }, (_, i) => ({
+        name: 'Neighbor ' + source + ' book ' + i + '.txt',
+        id: (i + 1).toString(16).padStart(64, '0'),
+        size: 1,
+      }))
+      const hash = createHash('sha256')
+      for (const book of books) hash.update(book.id).update(book.name).update('\0')
+      const revision = hash.digest('hex')
+      const server = createServer((req, res) => {
+        assert.equal(req.method, 'GET')
+        const page = Number(req.url.split('/').at(-1)) || 0
+        res.end(
+          JSON.stringify({
+            version: 2,
+            revision,
+            page,
+            pages: Math.ceil(books.length / 50),
+            books: books.slice(page * 50, page * 50 + 50),
+          }),
+        )
+      })
+      server.listen(0, '127.0.0.1')
+      await once(server, 'listening')
+      servers.push(server)
+      origins.push('http://127.0.0.1:' + server.address().port)
+    }
+    const index = await host(dir, ...origins.flatMap((origin) => ['--index-peer', origin]))
+    const search = async (body, suffix = '') =>
+      (await fetch(index.origin + '/openread/v2/search' + suffix, { method: 'POST', body })).json()
+    let results
+    for (let i = 0; i < 100; i++) {
+      results = await search('neighbor')
+      if (results.moreNeighbors) break
+      await sleep(150)
+    }
+    assert.equal(results.moreNeighbors, true)
+    const last = await search('neighbor', '/1')
+    assert.equal(last.moreNeighbors, false)
+    assert.deepEqual(
+      [...results.neighbors, ...last.neighbors].map((h) => h.origin),
+      origins.toSorted(),
+    )
+    assert.equal((await search('book 2050.txt')).neighbors[0].origin, origins[5])
+    if (browser) {
+      const page = await browser.newPage()
+      await page.routeWebSocket('**/*', (socket) => socket.close())
+      await page.goto(index.origin)
+      await page.fill('#query', 'neighbor')
+      await page.getByRole('button', { name: /More matching hosts/ }).click()
+      await page
+        .getByRole('button', { name: 'Review host ' + last.neighbors[0].origin, exact: false })
+        .waitFor()
+      assert.equal(await page.getByRole('button', { name: /Review host/ }).count(), 6)
+      await page.close()
+    }
+    await stop(index.child)
+    console.log('PASS six origins, paged suggestions and title 2,051 in the sixth catalog')
+  } finally {
+    for (const server of servers) server.close()
+  }
+}
+
 async function stop(child) {
   if (child.exitCode === null && child.signalCode === null) {
     const exit = once(child, 'exit')
@@ -252,6 +320,7 @@ try {
   await stop(a.child)
   await waitForHints(last.books.at(-1).id, 0)
   console.log('PASS 56 distinct files across two matching pages and replica eviction on disconnect')
+  await testLargeReplicas(replicaDir)
 } finally {
   await browser?.close()
   await Promise.all(children.map(stop))

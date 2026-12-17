@@ -55,4 +55,4 @@ mkdir -p "$HOME/OpenRead-books"
 ./openread-host --share "$HOME/OpenRead-books"
 ```
 
-Put only books you may redistribute in that folder. Open [the local catalog](http://127.0.0.1:7331/). The host scans every 30 seconds by default and has no fixed book count limit. It never announces itself to peers. For Internet access, follow the [HTTPS setup](../host/README.md#share-over-the-internet) and share the address.
+Put only books you may redistribute in that folder. Open [the local catalog](http://127.0.0.1:7331/). The host scans every 30 seconds by default and has no fixed book count limit. It discovers and indexes public catalogs by default. Relays and those hosts see your IP. Only `--public-origin` advertises your address. Use `--no-discovery` to disable Nostr. For Internet access, follow the [HTTPS setup](../host/README.md#share-over-the-internet) and share the address.

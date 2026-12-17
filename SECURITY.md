@@ -34,6 +34,10 @@ Use current endpoint protection and a patched reader. Check a trusted publisher 
 
 The host is a public, read-only distributor with no authentication. Its default listener is loopback. CORS permits any website that the browser allows to reach the host to read its catalog and pieces, even on loopback. Never select a personal documents folder. Use a dedicated directory, a non-privileged account and read-only permissions. Do not place secrets, keys or server configuration inside it. Anyone with access may keep copies after you withdraw a file.
 
-Configuring `--index-peer` exposes the neighbor’s origin and matching titles to anyone who can search your host. Only list public catalogs. Neighbor requests omit credentials and refuse redirects. A suggested host receives no browser requests until you save it. Review its origin first.
+Rust subscribes to Nostr by default, even when listening on loopback. Relays and discovered HTTPS hosts see the operator’s IP. Use `--no-discovery` to disable this. Only `--public-origin` announces an address. Relays can retain it. Discovery events contain no filenames, file bytes or search terms.
+
+Discovered hosts must confirm the event key over HTTPS. The resolver rejects private and special-purpose addresses. Requests omit credentials and refuse redirects. A valid signature establishes control of the announcement key and cannot certify the books. Any reachable client can search replicated filenames and origins. Explicit `--index-peer` addresses can reference local systems. Only configure libraries intended for public discovery.
+
+Catalog size and peer count have no fixed cutoff. Malicious sources can consume bandwidth and temporary storage. Run with a dedicated temporary volume or quota. A failed import removes the affected replica. Verify the suggested host before saving it in your browser.
 
 The browser contacts the current origin and hosts you add. Peer catalogs cannot supply URLs. A host can log your IP, searches, book IDs and piece indices. A host serving the web app also controls its JavaScript. To separate the two, use the standalone release and add a trusted HTTPS host manually.
