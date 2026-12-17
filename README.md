@@ -1,95 +1,95 @@
 # OpenRead
 
-**Find a book, download the original file, and help the next person get it.** OpenRead is a peer-to-peer library that runs in a browser tab. Each participant chooses which books to share. Books come from connected browsers and optional, independently operated Rust hosts.
+OpenRead is a peer-to-peer file transfer system for books. A browser can fetch different pieces of the same file from **WebRTC peers and read-only Rust hosts** in one download. Both paths use the same scheduler, integrity checks and recovery logic. The browser saves the original file without parsing or rendering it.
 
-[Download OpenRead.html](https://github.com/GarfDev/OpenRead/releases/latest/download/OpenRead.html) · [Linux and macOS hosts](https://github.com/GarfDev/OpenRead/releases/latest) · [Tiếng Việt](docs/vi.md) · [Protocol](PROTOCOL.md) · [Privacy](SECURITY.md) · [MIT license](LICENSE)
+[Contributing](CONTRIBUTING.md) · [Wire protocol](PROTOCOL.md) · [Security](SECURITY.md) · [Host operations](host/README.md) · [User guide](docs/usage.md) · [Tiếng Việt](docs/vi.md) · [Releases](https://github.com/GarfDev/OpenRead/releases/latest)
 
-![Two peers send pieces of an EPUB to a browser over WebRTC. The browser checks the file hash, saves it and can optionally seed it to a third peer.](docs/flow.svg)
+## Start developing
 
-## Try it with a friend
-
-1. **Open the app.** Download [OpenRead.html](https://github.com/GarfDev/OpenRead/releases/latest/download/OpenRead.html) from GitHub Releases and open the saved file in desktop Chrome. It contains the app and three sample stories. No account, installation or build step is required.
-2. **Bring a second peer online.** Use **Invite a friend** to send a clean copy of the app. Open it on the second device. Both tabs join the same public network automatically. The top-left indicator shows the number of connected peers and relays.
-3. **Share a sample.** On the first device, choose **Share a book → Use the sample collection**. Confirm the sharing rights and start seeding. Keep that tab open.
-4. **Download it.** On the second device, search for **Three Short Stories** and select **Download**. Leave the sharing box unchecked for a download only. The browser receives the original file after verification.
-
-> Opening the app contacts public Nostr relays and STUN servers. They and other participants may see your IP address. A copy sent to a friend joins the public network, so anyone connected to you can request books you seed. See [Security and privacy](SECURITY.md).
-
-## Keep books available with OpenRead Host
-
-[**Get the native host**](https://github.com/GarfDev/OpenRead/releases/latest) for Linux or macOS on Intel/AMD x86-64 or ARM64. Extract the archive for your machine and run the binary from its folder. The Rust executable includes the web app and runs without a browser, Node.js or a Rust toolchain.
+Use **Node.js 24 and npm** from the repository root. The browser client builds and runs its unit tests independently of Rust.
 
 ```sh
-mkdir -p "$HOME/OpenRead-books"
-./openread-host --share "$HOME/OpenRead-books"
-```
-
-Put only redistributable books in that dedicated folder. Open [the local library](http://127.0.0.1:7331/) to see your host. It scans every 30 seconds and serves verified pieces even after you close the tab. For public use, set up HTTPS and share the host's URL. Users of the standalone HTML can add trusted addresses under **Hosts**. Browser-only swarms keep working without any host.
-
-The host is a read-only HTTP source. It does not join Nostr or WebRTC and has no public registry. A browser can combine its pieces with peer downloads and seed verified data onward with consent. See the [operator guide](host/README.md) for checksums, HTTPS, systemd and launchd.
-
-## How a download works
-
-| Stage            | What happens                                                                                                                                                                           |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Discovery        | Nostr relays exchange connection signals. STUN helps browsers find a direct route. Connected peers exchange their catalogs.                                                            |
-| Transfer         | WebRTC data channels carry the file directly between peers. The downloader requests up to four 256 KiB pieces at once, prioritizing those with the fewest sources.                     |
-| Verification     | OpenRead checks the SHA-256 of each piece and the complete file. A matching digest establishes byte integrity. It cannot establish who published the book or whether the file is safe. |
-| Optional seeding | If you opt in, other peers can request verified pieces while you download. Select the title and choose **Stop seeding** to withdraw your copy.                                         |
-
-A book can finish downloading with zero complete seeds if connected peers collectively have every piece. If even one piece is unavailable, the download waits. A relay cannot supply it.
-
-## Losing a connection or switching apps
-
-**Keep the tab open while sharing.** A hidden tab may continue transferring. A browser or operating system can suspend it, which pauses downloads and uploads. Closing the tab stops seeding.
-
-- **Connection lost.** Verified pieces stay in memory. OpenRead reconnects automatically and waits for a suitable source. You can cancel at any time.
-- **Tab reloaded.** If browser storage survives, the same tab can recover a transfer started within the last 24 hours. OpenRead checks saved pieces again and requests only missing or damaged data. A new tab or a cleared session may start from scratch.
-- **Download completed.** OpenRead hands the file to the browser and tries to keep a local copy. If the browser blocks the save, select **Download** again. Saved copies resume seeding only when you chose to share them.
-
-There is no required central server, global catalog or TURN fallback. Restrictive networks may prevent peers from connecting. The swarm uses its own [protocol](PROTOCOL.md) and does not accept magnet links or torrent files.
-
-## Library and limits
-
-Search by title or SHA-256. Combine genre, edition publication date, format and seed status filters. Use the single-seed filter to find books at risk of losing their last full source. English and Vietnamese are available, with light, dark and system themes.
-
-| Limit           | Prototype 0.11.0                                                                   |
-| --------------- | ---------------------------------------------------------------------------------- |
-| File size       | Up to 20 MiB                                                                       |
-| Sharing         | Up to 50 complete books per tab or Rust host                                       |
-| Group           | Up to 10 participants                                                              |
-| Downloads       | One active file per tab                                                            |
-| File extensions | EPUB, PDF, TXT, MD, FB2, MOBI, AZW, AZW3, KFX, DJVU, DJV, CBZ, CBR, RTF, DOCX, ODT |
-
-Files retain their original format. Open them in your preferred app. Only distribute works you have permission to share.
-
-## Browser checks
-
-The automated tests use synthetic files in isolated rooms on a single Mac. Independent networks and mobile operating systems can behave differently.
-
-| Environment                                   | Coverage                                                                                             |
-| --------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Desktop Chrome                                | Multi-source download, partial seeding, interruption, a hidden seeder and a 35-second browser freeze |
-| Playwright Firefox and WebKit                 | Transfer from Chrome, source loss, reconnection and reopening saved files                            |
-| WebKit with iPad touch and viewport emulation | Portrait and landscape, touch controls, same-tab reload and recovery of a damaged piece              |
-| Physical iPad running Safari                  | **Unverified.** Use a trusted HTTPS copy for the [device check](CONTRIBUTING.md#physical-ipad).      |
-
-## Release files
-
-The [latest release](https://github.com/GarfDev/OpenRead/releases/latest) includes the standalone HTML, four native archives and `SHA256SUMS`. Each archive includes the host binary, service examples and license notices. The assets are unsigned. Check the hashes after downloading.
-
-## Build and verify
-
-Use Node.js 24 and npm. The checked-in HTML is built from the sources in this repository. These commands install the locked dependencies, check formatting, run ESLint and unit tests, and rebuild the standalone file.
-
-```sh
+git clone https://github.com/GarfDev/OpenRead.git
+cd OpenRead
 npm ci --ignore-scripts
 npm run check
-git diff --exit-code -- OpenRead.html
 ```
 
-Run `npm run test:ui` with desktop Chrome for offline browser tests. The [contributing guide](CONTRIBUTING.md) describes the separate, opt-in P2P tests, which contact public infrastructure. To serve the app from a static HTTPS origin, use the built HTML as `index.html`. Only the app needs to be served.
+`check` runs Prettier, ESLint, Node's test runner and the HTML build. For a fast edit loop, run `node --test tests/swarm.test.mjs` while working on the scheduler, or `npm run build` and reload `OpenRead.html` after UI changes.
+
+> Opening the app joins a public room and contacts Nostr relays and STUN servers. Peers may see your IP address and requested file IDs. Use synthetic fixtures for development. The unit tests run without joining a room.
+
+## Architecture and tech stack
+
+The browser owns the catalog and decides which pieces to request. This keeps a browser-only swarm usable without an OpenRead backend. A Rust host adds an always-on source for operators who want to keep files available after closing a tab. It speaks a small HTTP API so it can run without a WebRTC stack or a browser process.
+
+| Component               | Implementation                                              | Responsibility                                                                                                               |
+| ----------------------- | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Browser client          | [JavaScript ES modules](app.js), [HTML and CSS](index.html) | Owns the DOM, peer sessions, local catalog and sharing consent.                                                              |
+| Signaling and transport | [Trystero](package.json), Nostr, WebRTC DataChannels        | Nostr relays carry connection signals. Connected browsers exchange catalogs, availability and file bytes over WebRTC.        |
+| Transfer engine         | [swarm.js](swarm.js), Web Crypto, typed arrays              | Validates manifests, picks scarce pieces, retries requests and verifies SHA-256.                                             |
+| Recovery                | [storage.js](storage.js), IndexedDB, sessionStorage         | Stores complete files and partial bytes separately. The current tab retains the manifest, transfer token and sharing choice. |
+| HTTP sources            | [webseeds.js](webseeds.js), Fetch, AbortController          | Polls trusted origins and exposes their books and piece requests to the same scheduler as WebRTC.                            |
+| Native host             | [Rust 2024](host/Cargo.toml), Tokio, Axum, Serde, sha2      | Indexes a directory and serves manifests, pieces and the embedded web app on Linux and macOS.                                |
+
+[build.mjs](build.mjs) bundles `app.js` with esbuild and inlines it into `index.html`. The resulting **[OpenRead.html](OpenRead.html) is a tracked build artifact**. Edit the sources and rebuild it before committing. The Rust binary embeds that exact file with `include_str!`, so rebuild the HTML before compiling the host when changing both.
+
+## Trace a download
+
+![Two WebRTC peers supply different pieces of a book. The browser verifies the download and can share verified pieces with another peer after opt-in.](docs/flow.svg)
+
+1. **Discover sources.** In [app.js](app.js), `connect()` joins the Trystero room and `listen()` handles `catalog`, `have` and `piece` messages. In parallel, `syncHosts()` adds HTTP sources for the page origin and manually configured hosts. Both paths update the same `peers` map. There is no global catalog.
+2. **Pin the manifest.** [swarm.js](swarm.js) identifies a file by the SHA-256 of its raw bytes. `providers()` requires the same file size and ordered piece hashes. Two filenames can refer to one file. Two conflicting manifests cannot supply the same transfer.
+3. **Schedule requests.** `receive()` calls `pickPiece()` to keep up to four distinct 256 KiB pieces in flight, rarest first. The request callback in `download()` dispatches each request to a WebRTC peer or an HTTP host. A transport failure puts the source on cooldown. Invalid bytes exclude it for the rest of the transfer.
+4. **Verify and resume.** Only pieces that pass length and hash checks enter the availability mask. With sharing enabled, peers can request those pieces before the file completes. On a same-tab reload, `restoreCheckpoint()` rechecks saved bytes. The final file digest must match before the browser saves the download.
+
+In an availability mask, each bit represents a piece in file order and `1` means the peer can send it. A peer with mask `101` and another with `011` can finish a three-piece book after the original seed disconnects. Pieces 0 and 1 each have one source, so the scheduler prioritizes them over piece 2. If both peers only have `101`, the transfer waits for piece 1. See the [partial-copy and source-loss tests](tests/swarm.test.mjs).
+
+### Network boundaries
+
+- **Browser peers** use [OpenRead protocol v3](PROTOCOL.md). STUN helps discover routes. There is no TURN fallback, so some NAT or firewall combinations prevent a direct connection. Suspended tabs can stop sending data.
+- **Rust hosts** implement the [web seed API v1](PROTOCOL.md#optional-web-seed-protocol-v1). A host runs without a browser and never joins the public room. Clients accept HTTPS origins or loopback HTTP and ignore peer-supplied URLs. The API is read-only and unauthenticated.
+- **Integrity** means the bytes match a pinned manifest. It does not authenticate the publisher. Treat filenames, metadata and documents as untrusted. See the [security model](SECURITY.md).
+
+## Work on the Rust host
+
+Use stable Rust with edition 2024 support on Linux or macOS. After the browser build, run these commands from the repository root.
+
+```sh
+cargo test --locked --manifest-path host/Cargo.toml
+npm run test:host
+```
+
+The integration test starts two loopback hosts with temporary files. It checks the HTTP contract, disconnects one source during a Chrome download and compares the saved bytes. For the API checks alone, use `OPENREAD_API_ONLY=1 npm run test:host` without Chrome.
+
+To inspect the protocol manually, start a host with a temporary fixture. Stop it with Ctrl-C.
+
+```sh
+books=$(mktemp -d)
+printf 'OpenRead development fixture\n' > "$books/example.txt"
+cargo run --locked --manifest-path host/Cargo.toml -- --share "$books"
+```
+
+In another terminal, run `curl -fsS http://127.0.0.1:7331/openread/v1/catalog`. The single piece in this fixture has the same SHA-256 as the whole file. Use its `id` in `GET /openread/v1/pieces/{id}/0` to retrieve the original bytes.
+
+[host/src/library.rs](host/src/library.rs) handles scanning, file identity and piece reads. [host/src/main.rs](host/src/main.rs) defines the routes, conditional catalog responses and concurrency limits. Changes to either side of the HTTP contract should also exercise [host-test.mjs](host-test.mjs).
+
+## Where to contribute
+
+| Change                                   | Start here                                                                                           | Verify with                                                        |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Scheduling, integrity or partial seeding | [swarm.js](swarm.js)                                                                                 | `node --test tests/swarm.test.mjs`                                 |
+| Formats, genres or publication dates     | [library.js](library.js), [swarm.js](swarm.js), [host file filters](host/src/library.rs)             | `npm test` and `npm run test:ui`                                   |
+| UI, language or theme                    | [index.html](index.html), [labels.js](labels.js), [preferences.js](preferences.js), [app.js](app.js) | `npm run build` then `npm run test:ui`                             |
+| Host discovery or failover               | [webseeds.js](webseeds.js), [app.js](app.js)                                                         | `npm test` and `npm run test:host`                                 |
+| Reload recovery or tab suspension        | [storage.js](storage.js), [app.js](app.js)                                                           | [Opt-in browser tests](CONTRIBUTING.md#optional-real-network-test) |
+
+The UI suite uses desktop Chrome. The optional network suites contact public infrastructure and cover WebRTC, browser suspension and WebKit emulation. Physical iPad Safari remains [a separate device check](CONTRIBUTING.md#physical-ipad).
+
+Current limits are one active download per tab, 20 MiB per file, 50 complete books per tab or host, and 10 participants per WebRTC room. The browser allocates a buffer for the whole file. Consider memory use and protocol compatibility before raising these limits.
+
+Before opening a PR, run `npm run check` and review the generated HTML diff. Include a regression test for behavior changes. Document wire changes in [PROTOCOL.md](PROTOCOL.md) and change the room namespace for incompatible peer messages. See [CONTRIBUTING.md](CONTRIBUTING.md) for the full checklist.
 
 ## License
 
-[MIT](LICENSE) covers the OpenRead code, documentation and included sample stories. Bundled dependencies retain their license notices. Rights to third-party books remain with their respective owners.
+[MIT](LICENSE) covers the code, documentation and included sample stories. Bundled dependencies retain their license notices. Rights to third-party books remain with their respective owners.

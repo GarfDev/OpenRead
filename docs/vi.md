@@ -33,4 +33,4 @@ Chỉ đặt sách bạn có quyền phân phối vào thư mục này. Vào [tr
 - Khi hệ điều hành đóng băng tab, việc tải và seed tạm dừng. Chưa kiểm chứng trên iPad thật.
 - Để ngừng chia sẻ, bấm tên sách rồi chọn **Dừng seed**. Bản người khác đã nhận vẫn còn trên máy họ.
 
-Ứng dụng tự liên hệ relay Nostr và máy chủ STUN để tìm peer. Các dịch vụ này và peer có thể thấy IP của bạn. Chỉ chia sẻ sách bạn có quyền phân phối. Xem [giới hạn và cách kiểm thử](../README.md#library-and-limits).
+Ứng dụng tự liên hệ relay Nostr và máy chủ STUN để tìm peer. Các dịch vụ này và peer có thể thấy IP của bạn. Chỉ chia sẻ sách bạn có quyền phân phối. Xem [giới hạn](usage.md#library-and-limits) và [cách kiểm thử](../CONTRIBUTING.md).
