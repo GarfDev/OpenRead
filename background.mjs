@@ -11,8 +11,8 @@ const path = join(dir, 'isolated.html')
 const html = await readFile('OpenRead.html', 'utf8')
 assert(html.includes('openread-p2p-v3'))
 await writeFile(path, html.replaceAll('openread-p2p-v3', randomUUID()))
-const data = randomBytes(2097159)
-await writeFile(join(dir, 'fixture.pdf'), data)
+const data = Buffer.from(randomBytes(2097159).toString('hex').slice(0, 2097159))
+await writeFile(join(dir, 'fixture.md'), data)
 const instances = []
 const open = async () => {
   const browser = await puppeteer.launch({
@@ -61,10 +61,10 @@ try {
     }
   })
   await a.click('#add')
-  await (await a.$('#file')).uploadFile(join(dir, 'fixture.pdf'))
+  await (await a.$('#file')).uploadFile(join(dir, 'fixture.md'))
   await a.click('#rights')
   await a.click('#publish')
-  await wait(b, '#rows', 'fixture.pdf')
+  await wait(b, '#rows', 'fixture.md')
   await b.evaluate(() => {
     window.events = []
     for (const e of ['freeze', 'resume', 'visibilitychange'])
@@ -72,7 +72,7 @@ try {
   })
   await b.evaluate(() =>
     Array.from(document.querySelectorAll('#rows tr'))
-      .find((row) => row.textContent.includes('fixture.pdf'))
+      .find((row) => row.textContent.includes('fixture.md'))
       .querySelector('.primary')
       .click(),
   )
@@ -110,7 +110,7 @@ try {
   assert(!req.slice(4).some((offset) => req.slice(0, 4).includes(offset)))
   await new Promise((resolve) => setTimeout(resolve, 900))
   const downloaded = (await readdir(dir)).find(
-    (file) => !['isolated.html', 'fixture.pdf'].includes(file),
+    (file) => !['isolated.html', 'fixture.md'].includes(file),
   )
   assert.deepEqual(await readFile(join(dir, downloaded)), data)
   assert.equal(await a.evaluate(() => document.visibilityState), 'hidden')

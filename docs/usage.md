@@ -40,17 +40,21 @@ A download can finish without a complete seed if the available sources collectiv
 
 The browser uses public signaling and STUN servers. There is no global catalog or TURN fallback. Restrictive networks may prevent peers from connecting. The swarm uses its own [protocol](../PROTOCOL.md) and does not accept magnet links or torrent files.
 
+## Before opening a book
+
+OpenRead checks the complete file before saving it or seeding it. Scan downloaded files with an up-to-date antivirus. The built-in checks can miss harmful content and reject legitimate books. CBR, KFX, some encrypted files and books with active content are blocked. See [file screening](../SECURITY.md#file-screening).
+
 ## Library and limits
 
 Search by title or SHA-256. Combine genre, edition publication date, format and seed status filters. Use the single-seed filter to find books at risk of losing their last full source. English and Vietnamese are available, with light, dark and system themes.
 
-| Limit           | Prototype 0.11.0                                                                   |
-| --------------- | ---------------------------------------------------------------------------------- |
-| File size       | Up to 20 MiB                                                                       |
-| Sharing         | Up to 50 complete books per tab or Rust host                                       |
-| Group           | Up to 10 participants                                                              |
-| Downloads       | One active file per tab                                                            |
-| File extensions | EPUB, PDF, TXT, MD, FB2, MOBI, AZW, AZW3, KFX, DJVU, DJV, CBZ, CBR, RTF, DOCX, ODT |
+| Limit           | Prototype 0.12.0                                                         |
+| --------------- | ------------------------------------------------------------------------ |
+| File size       | Up to 20 MiB                                                             |
+| Sharing         | Up to 50 complete books per tab or Rust host                             |
+| Group           | Up to 10 participants                                                    |
+| Downloads       | One active file per tab                                                  |
+| File extensions | EPUB, PDF, TXT, MD, FB2, MOBI, AZW, AZW3, DJVU, DJV, CBZ, RTF, DOCX, ODT |
 
 Files retain their original format. Open them in your preferred app. Only distribute works you have permission to share.
 

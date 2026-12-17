@@ -1,3 +1,4 @@
+import { screen } from './screen.js'
 import { classification } from './library.js'
 export const CHUNK = 256 * 1024
 export const MAX_BOOKS = 50
@@ -17,11 +18,9 @@ export const formats = [
   'MOBI',
   'AZW',
   'AZW3',
-  'KFX',
   'DJVU',
   'DJV',
   'CBZ',
-  'CBR',
   'RTF',
   'DOCX',
   'ODT',
@@ -30,6 +29,9 @@ export const type = (name) => name.split('.').pop().toUpperCase()
 export const goodFile = (f) =>
   typeof f?.name === 'string' &&
   /^[^/\\\x00-\x1f\u202a-\u202e\u2066-\u2069]{1,180}\.[a-z0-9]{2,5}$/i.test(f.name) &&
+  !/^[.\s]|[:\u007f-\u009f\u061c\u200b-\u200f\ufeff]|\.\s*(?:exe|dll|com|scr|bat|cmd|ps1|js|vbs|msi|lnk|url|app|dmg|pkg|sh|jar|apk|hta|iso|docm|xlsm)\s*\./i.test(
+    f.name,
+  ) &&
   formats.includes(type(f.name)) &&
   Number.isSafeInteger(f.size) &&
   f.size > 0 &&
@@ -47,6 +49,7 @@ export async function bookMeta(file) {
   if (!goodFile(file)) throw Error('Unsupported file')
   const bytes = new Uint8Array(await file.arrayBuffer()),
     parts = []
+  await screen(file.name, bytes)
   for (let i = 0; i < bytes.length; i += CHUNK) parts.push(await sha(bytes.subarray(i, i + CHUNK)))
   return { name: file.name, id: await sha(bytes), size: file.size, parts }
 }
@@ -63,11 +66,9 @@ function publicBook(b) {
   return { name, id, size, parts, ...classification(b) }
 }
 // Older clients reject a full snapshot if any entry has an unknown extension.
-export function snapshot(items, wanted, partial) {
+export function snapshot(items, wanted) {
   const legacy = (b) => ['EPUB', 'PDF', 'TXT'].includes(type(b.name))
-  const state = { books: items.filter(legacy), extra: items.filter((b) => !legacy(b)), wanted }
-  if (partial) state[legacy(partial.book) ? 'partial' : 'extraPartial'] = partial
-  return state
+  return { books: items.filter(legacy), extra: items.filter((b) => !legacy(b)), wanted }
 }
 export function readCatalog(state) {
   if (
@@ -81,6 +82,10 @@ export function readCatalog(state) {
     wanted: state.wanted,
     partial: state.partial ?? state.extraPartial,
   }
+  // Ignore retired formats without hiding supported books from an older peer.
+  const retired = (b) => typeof b?.name === 'string' && /\.(cbr|kfx)$/i.test(b.name)
+  state.books = state.books.filter((b) => !retired(b))
+  if (retired(state.partial?.book)) state.partial = null
   if (!state.books.every(valid)) return null
   const books = new Map(state.books.map((b) => [b.id, publicBook(b)]))
   if (books.size !== state.books.length) return null
@@ -141,7 +146,6 @@ export function makeTransfer(book, share) {
     book,
     id: book.id,
     share,
-    uploaded: 0,
     controller: new AbortController(),
     bytes: new Uint8Array(book.size),
     done: new Uint8Array(book.parts.length),
@@ -164,17 +168,6 @@ export async function restorePiece(job, index, data) {
   return true
 }
 
-export function readVerified(job, id, index) {
-  if (
-    !job?.share ||
-    job.controller.signal.aborted ||
-    id !== job.id ||
-    !Number.isInteger(index) ||
-    !job.done[index]
-  )
-    return null
-  return job.bytes.slice(index * CHUNK, (index + 1) * CHUNK)
-}
 // A suspended tab can miss any wall-clock deadline. Wait for new availability,
 // cancellation, or a temporary request failure's retry time.
 function waitForSource(job, ms) {
@@ -255,6 +248,7 @@ export async function receive(job, { peers, request, progress, waiting, retryMs 
       }
     }
     if ((await sha(bytes)) !== book.id) throw Error('SHA-256 không khớp. Đã hủy bản tải.')
+    await screen(book.name, bytes)
     signal.throwIfAborted()
     complete = true
     return { count, sources: used.size }

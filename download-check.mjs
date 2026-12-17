@@ -1,3 +1,4 @@
+import { fixture } from './tests/fixtures.mjs'
 import { chromium } from 'playwright-core'
 import { readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
@@ -16,9 +17,20 @@ try {
   await p.waitForSelector('html[data-ready=true]')
   assert.deepEqual(await p.locator('#type option').allTextContents(), ['All', ...formats])
   assert.equal(await p.locator('#reader, #readHint, #pdf, iframe, embed, object').count(), 0)
+  await p.click('#add')
+  await p.setInputFiles('#file', {
+    name: 'Disguised.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from('MZ inert placeholder'),
+  })
+  await p.check('#rights')
+  await p.click('#publish')
+  await p.getByText('File blocked.', { exact: false }).waitFor()
+  assert.equal(await p.locator('#rows').getByText('Disguised.pdf').count(), 0)
+  await p.click('#upload [data-close]')
   for (const ext of formats) {
     const name = 'Bản mẫu.' + ext.toLowerCase()
-    const bytes = Buffer.concat([Buffer.from('file-' + ext), Buffer.from([0, 255, 128])])
+    const bytes = fixture(ext)
     await p.click('#add')
     await p.setInputFiles('#file', {
       name,

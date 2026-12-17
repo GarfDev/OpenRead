@@ -13,7 +13,7 @@ assert(html.includes('openread-p2p-v3'))
 await writeFile(path, html.replaceAll('openread-p2p-v3', randomUUID()))
 const browsers = [],
   errors = []
-const bytes = randomBytes(2097159)
+const bytes = Buffer.from(randomBytes(2097159).toString('hex').slice(0, 2097159))
 const id = createHash('sha256').update(bytes).digest('hex')
 const row = 'tr[data-id="' + id + '"]'
 const wait = (p, sel, value, timeout = 30000) =>
@@ -42,7 +42,7 @@ async function open(n) {
 async function seed(p) {
   await p.click('#add')
   await p.setInputFiles('#file', {
-    name: 'P2P network test.mobi',
+    name: 'P2P network test.md',
     mimeType: 'application/octet-stream',
     buffer: bytes,
   })
@@ -59,7 +59,7 @@ async function get(p, reseed) {
   if (reseed) await p.check('#reseed')
   const [download] = await Promise.all([p.waitForEvent('download'), p.click('#download')])
   await wait(p, '#jobStatus', 'SHA-256 verified')
-  assert.equal(download.suggestedFilename(), 'P2P network test.mobi')
+  assert.equal(download.suggestedFilename(), 'P2P network test.md')
   assert.deepEqual(await readFile(await download.path()), bytes)
   console.log(await p.textContent('#jobStatus'))
 }
@@ -98,7 +98,7 @@ try {
   assert.equal(await c.locator('tbody tr').count(), 1)
   await c.selectOption('#type', 'TXT')
   assert.equal(await c.locator('tbody tr').count(), 0)
-  await c.selectOption('#type', 'MOBI')
+  await c.selectOption('#type', 'MD')
   await get(c, true)
   assert.match(await c.textContent('#jobStatus'), /9 pieces from 2 sources/)
   await wait(a, row + ' .seed', '3')
@@ -133,7 +133,7 @@ try {
   assert.equal(await c.locator(row + ' .primary').count(), 0)
   console.log('PASS persistence, opt-in reseeding and no sources')
   // Give B a head start, then delay just its second batch at A.
-  // C must receive verified pieces from B while B is still downloading.
+  // C must see only A until B passes the full-file checks.
   await b.click(row + ' .title')
   await b.click('#remove')
   await a.click(row + ' .title')
@@ -160,16 +160,16 @@ try {
   await b.click(row + ' .primary')
   await b.check('#reseed')
   await b.click('#download')
-  await wait(c, row + ' small', 'partial sources', 8000)
-  await get(c, false)
-  await wait(b, '#contribution', 'pieces supplied', 3000)
-  assert.match(await c.textContent('#jobStatus'), /9 pieces from 2 sources/)
+  await wait(b, '#jobStatus', '4/9', 8000)
+  await new Promise((resolve) => setTimeout(resolve, 500))
+  assert.equal(await c.textContent(row + ' .seed'), '1')
+  assert.doesNotMatch(await c.textContent(row + ' small'), /partial sources/i)
   assert.equal(await b.isVisible('#cancel'), true)
-  console.log('PASS partial redistribution', await b.textContent('#contribution'))
+  console.log('PASS no redistribution before full-file checks')
   await a.evaluate(() => window.release())
   await wait(b, '#jobStatus', 'SHA-256 verified')
   await wait(c, row + ' .seed', '2')
-  assert.equal(await c.textContent('#contribution'), '')
+  await get(c, false)
   await b.click(row + ' .title')
   await b.click('#toggle')
   await b.waitForSelector('#details', { state: 'hidden' })

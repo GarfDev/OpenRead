@@ -1,0 +1,14 @@
+[package]
+name = "openread-screen"
+version = "0.12.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+memchr = "2"
+miniz_oxide = "0.8"
+rawzip = "0.5.3"

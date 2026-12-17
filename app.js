@@ -1,3 +1,4 @@
+import { BlockedFile } from './screen.js'
 import { hostOrigin, parseHosts, observeHost } from './webseeds.js'
 import {
   storage,
@@ -21,7 +22,6 @@ import {
   readCatalog,
   providers,
   makeTransfer,
-  readVerified,
   receive,
 } from './swarm.js'
 import { joinRoom, getRelaySockets } from 'trystero'
@@ -127,6 +127,7 @@ async function addLocal(file, sample = false) {
   const meta = sample
     ? { genre: 'Truyện ngắn', published: '2026-12-18' }
     : classification({ genre: $('bookGenre').value, published: $('published').value })
+  file = new File([await file.arrayBuffer()], file.name)
   const b = { ...(await bookMeta(file)), ...meta }
   catalog.set(b.id, b)
   local.set(b.id, file)
@@ -223,14 +224,11 @@ $('saveHosts').onclick = () => {
 
 function announce(target) {
   if (!list || !directCount()) return
-  const partial =
-    job?.share && !seeds.has(job.id) ? { book: job.book, have: job.done.join('') } : null
   list
     .send(
       snapshot(
         [...seeds].map((id) => catalog.get(id)),
         job?.id || '',
-        partial,
       ),
       { target },
     )
@@ -377,16 +375,6 @@ function listen(session) {
     const { id, index } = request ?? {}
     if (!goodHash(id) || !Number.isInteger(index) || index < 0)
       throw Error(t('Invalid request', 'Yêu cầu không hợp lệ'))
-    const partial = readVerified(job, id, index)
-    if (partial) {
-      job.uploaded++
-      text(
-        'contribution',
-        job.uploaded +
-          t(' pieces supplied while downloading', ' phần đã cấp cho peer khác khi đang tải'),
-      )
-      return partial
-    }
     const b = catalog.get(id)
     if (!seeds.has(id) || !b || index >= b.parts.length)
       throw Error(t('Piece unavailable', 'Không có phần này'))
@@ -638,6 +626,11 @@ $('add').onclick = () => {
   text('problem', '')
   $('upload').showModal()
 }
+const blockedMessage = () =>
+  t(
+    'File blocked. Its content is suspicious, unsupported or could not be checked.',
+    'Đã chặn tệp. Nội dung đáng ngờ, không được hỗ trợ hoặc không thể kiểm tra.',
+  )
 $('publish').onclick = async () => {
   const file = example || $('file').files[0]
   if (!goodFile(file))
@@ -667,7 +660,8 @@ $('publish').onclick = async () => {
     $('upload').close()
     announce()
     render()
-  } catch {
+  } catch (err) {
+    if (err instanceof BlockedFile) return text('problem', blockedMessage())
     text(
       'problem',
       t('Could not read this file. Choose another file.', 'Không đọc được tệp. Chọn lại tệp.'),
@@ -753,7 +747,8 @@ function details(id) {
   $('details').showModal()
 }
 function ask(id) {
-  text('ask', t('Download ', 'Tải ') + catalog.get(id).name + '?')
+  const selected = catalog.get(id)
+  text('ask', t('Download ', 'Tải ') + selected.name + '?')
   $('reseed').checked = false
   $('download').onclick = () => {
     if ($('reseed').checked && seeds.size >= MAX_BOOKS) {
@@ -762,6 +757,8 @@ function ask(id) {
       return
     }
     $('confirm').close()
+    if (catalog.get(id) !== selected)
+      return warn(t('Source changed. Select the book again.', 'Nguồn đã đổi. Hãy chọn lại sách.'))
     download(id, $('reseed').checked)
   }
   $('confirm').showModal()
@@ -772,7 +769,6 @@ async function download(id, reseed, restored) {
   const b = catalog.get(id)
   const transfer = restored ?? makeTransfer(b, reseed)
   job = transfer
-  text('contribution', '')
   text('jobName', b.name)
   text('jobStatus', t('Connecting to sources…', 'Đang kết nối nguồn…'))
   warn('')
@@ -789,7 +785,6 @@ async function download(id, reseed, restored) {
   show('cancel', true)
   announce()
   render()
-  let updateTimer
   try {
     const result = await receive(transfer, {
       peers,
@@ -816,24 +811,8 @@ async function download(id, reseed, restored) {
             b.parts.length +
             t(' pieces · ', ' phần · ') +
             numSources +
-            t(' sources', ' nguồn đã gửi') +
-            (reseed ? t(' · Sharing verified pieces', ' · Chia sẻ phần đã kiểm tra') : ''),
+            t(' sources', ' nguồn đã gửi'),
         )
-        if (reseed && !updateTimer)
-          updateTimer = setTimeout(() => {
-            updateTimer = null
-            if (job === transfer && have)
-              have
-                .send({ id, mask: transfer.done.join('') })
-                .catch(() =>
-                  warn(
-                    t(
-                      'Could not announce downloaded pieces.',
-                      'Chưa cập nhật được các phần đã tải.',
-                    ),
-                  ),
-                )
-          }, 120)
       },
     })
     show('cancel', false)
@@ -853,18 +832,19 @@ async function download(id, reseed, restored) {
   } catch (err) {
     text(
       'jobStatus',
-      err.name === 'AbortError'
-        ? t('Download cancelled.', 'Đã hủy tải.')
-        : t(
-            err.message.includes('SHA-256')
-              ? 'SHA-256 mismatch. Download discarded.'
-              : 'Missing valid pieces. Try again when more sources connect.',
-            err.message,
-          ),
+      err instanceof BlockedFile
+        ? blockedMessage()
+        : err.name === 'AbortError'
+          ? t('Download cancelled.', 'Đã hủy tải.')
+          : t(
+              err.message.includes('SHA-256')
+                ? 'SHA-256 mismatch. Download discarded.'
+                : 'Missing valid pieces. Try again when more sources connect.',
+              err.message,
+            ),
     )
     show('cancel', false)
   } finally {
-    clearTimeout(updateTimer)
     forgetCheckpoint(transfer)
     job = null
     announce()
@@ -908,7 +888,24 @@ async function start() {
     const saved = await storage((store) => store.getAll())
     for (const { file: data, sharing, ...b } of saved) {
       const file = data instanceof ArrayBuffer ? new Blob([data]) : data
-      if (!valid(b) || !(file instanceof Blob) || file.size !== b.size) continue
+      // Recheck old installations and stored bytes before restoring any seed.
+      try {
+        if (
+          !valid(b) ||
+          !(file instanceof Blob) ||
+          file.size !== b.size ||
+          !sameContent(b, await bookMeta(new File([file], b.name)))
+        )
+          throw new BlockedFile()
+      } catch {
+        warn(
+          t(
+            'Skipped a saved file that failed verification.',
+            'Đã bỏ qua một tệp đã lưu không đạt kiểm tra.',
+          ),
+        )
+        continue
+      }
       local.set(b.id, file)
       catalog.set(b.id, { ...b, ...classification(b) })
       if (sharing === true && seeds.size < MAX_BOOKS) seeds.add(b.id)
@@ -968,4 +965,11 @@ async function start() {
   connect()
   document.documentElement.dataset.ready = 'true'
 }
-start()
+start().catch(() =>
+  warn(
+    t(
+      'Cannot start file checks. Sharing is disabled.',
+      'Không chạy được bộ kiểm tra tệp. Đã tắt chia sẻ.',
+    ),
+  ),
+)

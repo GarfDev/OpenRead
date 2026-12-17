@@ -6,7 +6,7 @@ OpenRead is a peer-to-peer file transfer system for books. A browser can fetch d
 
 ## Start developing
 
-Use **Node.js 24 and npm** from the repository root. The browser client builds and runs its unit tests independently of Rust.
+Use **Node.js 24 and npm** from the repository root. The browser build uses a checked-in WebAssembly module. Only changes to the shared screening code or native host require Rust.
 
 ```sh
 git clone https://github.com/GarfDev/OpenRead.git
@@ -34,6 +34,12 @@ The browser owns the catalog and decides which pieces to request. This keeps a b
 
 [build.mjs](build.mjs) bundles `app.js` with esbuild and inlines it into `index.html`. The resulting **[OpenRead.html](OpenRead.html) is a tracked build artifact**. Edit the sources and rebuild it before committing. The Rust binary embeds that exact file with `include_str!`, so rebuild the HTML before compiling the host when changing both.
 
+### One file policy for two runtimes
+
+[openread-screen](host/screen/src/lib.rs) runs natively on the host and as WebAssembly in the browser through [screen.js](screen.js). The same code checks names, file signatures and selected active content. ZIP-based books have limits on entries, inflated bytes and compression ratios. The checker never writes archive entries to disk. Read the [limitations](SECURITY.md#file-screening) before extending a format.
+
+The browser screens local uploads, completed downloads and previously saved files. It sends no file data to an external scanning service. The host can additionally require [local ClamAV scanning](host/README.md#clamav). The public protocol carries no trusted assertion that another peer ran these checks.
+
 ## Trace a download
 
 ![Two WebRTC peers supply different pieces of a book. The browser verifies the download and can share verified pieces with another peer after opt-in.](docs/flow.svg)
@@ -41,9 +47,9 @@ The browser owns the catalog and decides which pieces to request. This keeps a b
 1. **Discover sources.** In [app.js](app.js), `connect()` joins the Trystero room and `listen()` handles `catalog`, `have` and `piece` messages. In parallel, `syncHosts()` adds HTTP sources for the page origin and manually configured hosts. Both paths update the same `peers` map. There is no global catalog.
 2. **Pin the manifest.** [swarm.js](swarm.js) identifies a file by the SHA-256 of its raw bytes. `providers()` requires the same file size and ordered piece hashes. Two filenames can refer to one file. Two conflicting manifests cannot supply the same transfer.
 3. **Schedule requests.** `receive()` calls `pickPiece()` to keep up to four distinct 256 KiB pieces in flight, rarest first. The request callback in `download()` dispatches each request to a WebRTC peer or an HTTP host. A transport failure puts the source on cooldown. Invalid bytes exclude it for the rest of the transfer.
-4. **Verify and resume.** Only pieces that pass length and hash checks enter the availability mask. With sharing enabled, peers can request those pieces before the file completes. On a same-tab reload, `restoreCheckpoint()` rechecks saved bytes. The final file digest must match before the browser saves the download.
+4. **Verify and resume.** Each piece must pass length and hash checks. On a same-tab reload, `restoreCheckpoint()` rechecks saved bytes. The final digest and content checks must both pass before saving or seeding. Opt-in applies only to a complete copy.
 
-In an availability mask, each bit represents a piece in file order and `1` means the peer can send it. A peer with mask `101` and another with `011` can finish a three-piece book after the original seed disconnects. Pieces 0 and 1 each have one source, so the scheduler prioritizes them over piece 2. If both peers only have `101`, the transfer waits for piece 1. See the [partial-copy and source-loss tests](tests/swarm.test.mjs).
+For compatibility with older senders, the scheduler still accepts partial sources. In an availability mask, each bit represents a piece in file order and `1` means the peer can send it. A peer with mask `101` and another with `011` can finish a three-piece book after the original seed disconnects. Pieces 0 and 1 each have one source, so the scheduler prioritizes them over piece 2. If both peers only have `101`, the transfer waits for piece 1. See the [partial-copy and source-loss tests](tests/swarm.test.mjs).
 
 ### Network boundaries
 
@@ -74,15 +80,19 @@ In another terminal, run `curl -fsS http://127.0.0.1:7331/openread/v1/catalog`. 
 
 [host/src/library.rs](host/src/library.rs) handles scanning, file identity and piece reads. [host/src/main.rs](host/src/main.rs) defines the routes, conditional catalog responses and concurrency limits. Changes to either side of the HTTP contract should also exercise [host-test.mjs](host-test.mjs).
 
+## Changing file checks
+
+Run `rustup target add wasm32-unknown-unknown`, then `npm run build:screen` and `npm run check` from the repository root. Check in both `screen.generated.js` and `OpenRead.html` along with the Rust change. The module includes the dependency licenses. Use [synthetic security fixtures](tests/security.test.mjs) and run `npm run test:host` for the browser-to-host boundary. Keep the browser format list in sync with the Rust policy.
+
 ## Where to contribute
 
-| Change                                   | Start here                                                                                           | Verify with                                                        |
-| ---------------------------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| Scheduling, integrity or partial seeding | [swarm.js](swarm.js)                                                                                 | `node --test tests/swarm.test.mjs`                                 |
-| Formats, genres or publication dates     | [library.js](library.js), [swarm.js](swarm.js), [host file filters](host/src/library.rs)             | `npm test` and `npm run test:ui`                                   |
-| UI, language or theme                    | [index.html](index.html), [labels.js](labels.js), [preferences.js](preferences.js), [app.js](app.js) | `npm run build` then `npm run test:ui`                             |
-| Host discovery or failover               | [webseeds.js](webseeds.js), [app.js](app.js)                                                         | `npm test` and `npm run test:host`                                 |
-| Reload recovery or tab suspension        | [storage.js](storage.js), [app.js](app.js)                                                           | [Opt-in browser tests](CONTRIBUTING.md#optional-real-network-test) |
+| Change                               | Start here                                                                                           | Verify with                                                        |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Scheduling, integrity or source loss | [swarm.js](swarm.js)                                                                                 | `node --test tests/swarm.test.mjs`                                 |
+| Formats, genres or publication dates | [library.js](library.js), [swarm.js](swarm.js), [host file filters](host/src/library.rs)             | `npm test` and `npm run test:ui`                                   |
+| UI, language or theme                | [index.html](index.html), [labels.js](labels.js), [preferences.js](preferences.js), [app.js](app.js) | `npm run build` then `npm run test:ui`                             |
+| Host discovery or failover           | [webseeds.js](webseeds.js), [app.js](app.js)                                                         | `npm test` and `npm run test:host`                                 |
+| Reload recovery or tab suspension    | [storage.js](storage.js), [app.js](app.js)                                                           | [Opt-in browser tests](CONTRIBUTING.md#optional-real-network-test) |
 
 The UI suite uses desktop Chrome. The optional network suites contact public infrastructure and cover WebRTC, browser suspension and WebKit emulation. Physical iPad Safari remains [a separate device check](CONTRIBUTING.md#physical-ipad).
 

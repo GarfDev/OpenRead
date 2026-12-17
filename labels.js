@@ -83,10 +83,10 @@ export const vietnamese = {
   'Start seeding': 'Bắt đầu seed',
   Download: 'Tải',
   'Remove local copy': 'Xóa bản lưu',
-  'OpenRead checks each piece and verifies the final SHA-256 before saving. Only open files from trusted sources.':
-    'Tải từng phần từ các nguồn đang online và kiểm tra SHA-256 trước khi lưu. Chỉ mở tệp từ nguồn bạn tin tưởng.',
-  'I have permission to redistribute this book. Share verified pieces now and seed again when I open OpenRead.':
-    'Tôi có quyền phân phối. Chia sẻ ngay các phần đã kiểm tra và seed lại khi tôi mở OpenRead.',
+  'OpenRead checks file structure and SHA-256. This cannot rule out malware. Scan downloads before opening.':
+    'OpenRead kiểm tra cấu trúc và SHA-256. Tệp vẫn có thể chứa mã độc. Hãy quét virus trước khi mở.',
+  'I have permission to share this book. Seed only after the whole file passes checks and when I reopen OpenRead.':
+    'Tôi có quyền phân phối. Chỉ seed khi cả tệp đã qua kiểm tra và khi mở lại OpenRead.',
   'Start download': 'Bắt đầu tải',
   Language: 'Ngôn ngữ',
   Theme: 'Giao diện',

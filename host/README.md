@@ -33,17 +33,29 @@ Linux users can substitute `sha256sum` for `shasum -a 256`. The check command in
 
 **Only put files you are allowed to redistribute in the shared directory.** The API has no authentication and permits cross-origin reads. A local listener is not a privacy boundary against other web pages or local processes. Run as an unprivileged account with read-only access to a dedicated folder.
 
+## ClamAV
+
+The built-in format checks are always on. To require antivirus checks too, install and maintain a local [ClamAV daemon](https://docs.clamav.net/manual/Usage/Scanning.html) and use its configured Unix socket. For example, on a system with that socket path, run the following.
+
+```sh
+./openread-host --share "$HOME/OpenRead-books" --clamd /run/clamav/clamd.ctl
+```
+
+Grant the unprivileged host account access to the socket. Keep signatures updated and set ClamAV's stream and file limits to cover at least 20 MiB. The host uses INSTREAM to scan the same bytes it hashes. No book is sent to a cloud service. A detection, timeout, unavailable daemon or unexpected response excludes that file from the next catalog. Check the reported count and stderr even with `--check`.
+
+With `--clamd`, every scan rechecks unchanged files too. The last published catalog stays active until the next scan finishes. Stop the service for immediate withdrawal. Without this flag only the [built-in checks](../SECURITY.md#file-screening) apply. No check can rule out every threat.
+
 ## Operation
 
 | Option                  | Behavior                                                                                                                                        |
 | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | `--share DIRECTORY`     | Required. Reads regular files directly in this directory. Skips hidden entries, nested directories, symlinks, hard links and unsupported names. |
 | `--listen IP:PORT`      | Defaults to `127.0.0.1:7331`. Binding to a public interface exposes the library to anyone who can connect.                                      |
-| `--scan-seconds N`      | Defaults to 30. Allowed values are 2 through 86400. Unchanged files reuse their manifests.                                                      |
+| `--scan-seconds N`      | Defaults to 30. Allowed values are 2 through 86400. Unchanged files reuse their manifests unless ClamAV is enabled.                             |
 | `--check`               | Reports the number of indexed books and exits.                                                                                                  |
 | `--help` or `--version` | Shows usage or the installed version.                                                                                                           |
 
-The first 50 distinct supported files in filename order are shared. Files must be nonempty and at most 20 MiB. Duplicate content counts once. The host reads and hashes one 256 KiB piece at a time. Removing or replacing a file stops new requests for the old copy, even before the next rescan. Browser catalog refreshes can add another 30 seconds. Already downloaded copies cannot be revoked.
+The first 50 distinct supported files in filename order are shared. Files must be nonempty and at most 20 MiB. Duplicate content counts once. The host screens one complete file at a time and serves 256 KiB pieces. Removing or replacing a file stops new requests for the old copy, even before the next rescan. Browser catalog refreshes can add another 30 seconds. Already downloaded copies cannot be revoked.
 
 The host provides no upload endpoint. Add or remove files on disk. For health checks use `curl --fail http://127.0.0.1:7331/healthz`. To inspect what is published use `curl --fail http://127.0.0.1:7331/openread/v1/catalog`.
 

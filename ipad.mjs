@@ -11,8 +11,12 @@ const namespace = randomUUID()
 const html = app.replaceAll('openread-p2p-v3', namespace)
 const key = namespace + '-pending'
 const url = 'https://openread.invalid/'
-const bytes = randomBytes(4 * 262144 + 7)
-const name = 'Two paths through the orchard.epub'
+const bytes = Buffer.from(
+  randomBytes(4 * 262144 + 7)
+    .toString('hex')
+    .slice(0, 4 * 262144 + 7),
+)
+const name = 'Two paths through the orchard.md'
 const errors = []
 const chrome = await chromium.launch({ channel: 'chrome' })
 const safariEngine = await webkit.launch()

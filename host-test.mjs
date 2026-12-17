@@ -11,8 +11,12 @@ import { chromium } from 'playwright-core'
 import { readCatalog, CHUNK } from './swarm.js'
 const temp = await mkdtemp(join(tmpdir(), 'openread-web-seed-'))
 const children = []
-const filename = 'Phiên bản thử.epub'
-const bytes = randomBytes(8 * CHUNK + 3)
+const filename = 'Phiên bản thử.md'
+const bytes = Buffer.from(
+  randomBytes(8 * CHUNK + 3)
+    .toString('hex')
+    .slice(0, 8 * CHUNK + 3),
+)
 const id = createHash('sha256').update(bytes).digest('hex')
 const row = 'tr[data-id="' + id + '"]'
 const binary = process.env.OPENREAD_HOST || './host/target/debug/openread-host'
@@ -37,10 +41,12 @@ async function stop(child) {
 }
 try {
   await writeFile(join(temp, filename), bytes)
+  await writeFile(join(temp, 'blocked.pdf'), 'MZ inert placeholder')
+  await writeFile(join(temp, 'bad.exe.txt'), 'test')
   await writeFile(join(temp, '.hidden.txt'), 'not shared')
   await mkdir(join(temp, 'nested'))
   await writeFile(join(temp, 'nested', 'other.md'), 'not shared')
-  await symlink(join(temp, '.hidden.txt'), join(temp, 'link.pdf'))
+  await symlink(join(temp, '.hidden.txt'), join(temp, 'link.md'))
   const [a, b] = await Promise.all([host(), host()])
   const api = a.origin + '/openread/v1'
   const res = await fetch(api + '/catalog')
@@ -112,6 +118,49 @@ try {
       .locator(row + ' .seed')
       .filter({ hasText: '1' })
       .waitFor()
+    // A third-party host can advertise matching hashes for unsafe content.
+    const fake = Buffer.from('MZ harmless test marker')
+    const digest = createHash('sha256').update(fake).digest('hex')
+    const record = { name: 'fake.pdf', id: digest, size: fake.length, parts: [digest] }
+    let saved = false
+    page.on('download', () => {
+      saved = true
+    })
+    await page.route('**/openread/v1/catalog', (route) =>
+      route.fulfill({ json: { version: 1, books: [record] } }),
+    )
+    await page.route('**/pieces/' + digest + '/0', (route) => route.fulfill({ body: fake }))
+    await page.reload()
+    const suspect = 'tr[data-id="' + digest + '"]'
+    await page.click(suspect + ' .primary')
+    await page.check('#reseed')
+    await page.click('#download')
+    await page.locator('#jobStatus').filter({ hasText: 'File blocked' }).waitFor()
+    assert.equal(saved, false)
+    assert.equal(await page.textContent(suspect + ' .seed'), '1')
+    // Simulate an opted-in copy from an installation predating the checks.
+    await page.evaluate(
+      async ({ record, body }) => {
+        const req = globalThis.indexedDB.open('openread-p2p-v3')
+        await new Promise((resolve, reject) => {
+          req.onerror = () => reject(req.error)
+          req.onsuccess = () => {
+            const tx = req.result.transaction('books', 'readwrite')
+            tx.objectStore('books').put({ ...record, file: new Blob([body]), sharing: true })
+            tx.oncomplete = resolve
+            tx.onabort = () => reject(tx.error)
+          }
+        })
+      },
+      { record, body: fake.toString() },
+    )
+    await page.route('**/openread/v1/catalog', (route) =>
+      route.fulfill({ json: { version: 1, books: [] } }),
+    )
+    await page.reload()
+    await page.waitForSelector('html[data-ready=true]')
+    assert.equal(await page.locator(suspect).count(), 0)
+    console.log('PASS no save or reseed of hostile host data or untrusted saved files')
     assert.deepEqual(errors, [])
     console.log('PASS same-site discovery, saved host, failover and byte-exact download')
   }

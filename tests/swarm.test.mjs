@@ -8,12 +8,17 @@ import {
   pickPiece,
   providers,
   readCatalog,
-  readVerified,
   restorePiece,
   receive,
   valid,
 } from '../swarm.js'
-const raw = new Uint8Array(randomBytes(5 * CHUNK + 123))
+const raw = new Uint8Array(
+  Buffer.from(
+    randomBytes(5 * CHUNK + 123)
+      .toString('hex')
+      .slice(0, 5 * CHUNK + 123),
+  ),
+)
 const book = await bookMeta(new File([raw], 'sample.txt'))
 const part = (i) => raw.slice(i * CHUNK, (i + 1) * CHUNK)
 const seed = () => readCatalog({ books: [book] })
@@ -61,7 +66,7 @@ test('a peer cannot replace pinned checksums', () => {
   ])
   assert.deepEqual([...providers(peers, book).keys()], ['ok'])
 })
-test('after the original seed disappears, two partial copies can restore each other', async () => {
+test('legacy peers can supply complementary partial copies', async () => {
   const a = transfer(),
     b = transfer()
   for (let i = 0; i < book.parts.length; i++) {
@@ -75,7 +80,8 @@ test('after the original seed disappears, two partial copies can restore each ot
       peers: new Map([['other', partial(other.done.join(''))]]),
       request: async (_, i) => {
         requests++
-        return readVerified(other, book.id, i)
+        assert(other.done[i])
+        return part(i)
       },
       progress: noop,
     })
@@ -96,7 +102,7 @@ test('a bad source cannot poison a retry or expose unverified bytes', async () =
     peers,
     progress: noop,
     request: async (pid, i) => {
-      assert.equal(readVerified(t, book.id, i), null)
+      assert.equal(t.done[i], 0)
       if (pid === 'bad') {
         invalid++
         return new Uint8Array(part(i).length)
@@ -106,29 +112,7 @@ test('a bad source cannot poison a retry or expose unverified bytes', async () =
   })
   assert(invalid > 0)
   assert.deepEqual(t.bytes, raw)
-  assert.deepEqual(readVerified(t, book.id, 5), part(5))
-  assert.equal(readVerified(t, 'different', 5), null)
-  t.share = false
-  assert.equal(readVerified(t, book.id, 5), null)
-  t.share = true
-  t.controller.abort()
-  assert.equal(readVerified(t, book.id, 5), null)
-})
-test('a download shares verified parts before the whole book completes only with consent', async () => {
-  for (const consent of [true, false]) {
-    const t = makeTransfer(book, consent)
-    let shared = 0
-    await receive(t, {
-      peers: new Map([['a', seed()]]),
-      request: async (_, i) => part(i),
-      progress: (count) => {
-        if (count >= book.parts.length) return
-        const i = t.done.indexOf(1)
-        if (readVerified(t, book.id, i)) shared++
-      },
-    })
-    assert.equal(shared, consent ? book.parts.length - 1 : 0)
-  }
+  assert(t.done.every(Boolean))
 })
 test('invalid whole-file digest, empty swarm, and cancellation never report success', async () => {
   const fake = { ...book, id: '0'.repeat(64) }
@@ -141,7 +125,7 @@ test('invalid whole-file digest, empty swarm, and cancellation never report succ
     }),
     /SHA-256/,
   )
-  assert.equal(readVerified(job, fake.id, 0), null)
+  assert(job.controller.signal.aborted)
   await assert.rejects(receive(transfer(), { peers: new Map(), progress: noop }), /Thiếu/)
   const aborted = transfer()
   aborted.controller.abort()
@@ -198,15 +182,15 @@ test('transport failures are retried and cancelling a paused transfer wakes it i
   assert.equal(paused.wake, null)
 })
 
-test('only intact checkpoint pieces can be advertised after a reload', async () => {
+test('only intact checkpoint pieces are eligible for recovery after a reload', async () => {
   const t = transfer()
   const corrupt = part(0)
   corrupt[0] ^= 1
   assert.equal(await restorePiece(t, 0, corrupt), false)
   assert.equal(await restorePiece(t, 0, part(0).slice(1)), false)
   assert.equal(await restorePiece(t, -1, part(0)), false)
-  assert.equal(readVerified(t, book.id, 0), null)
+  assert.equal(t.done[0], 0)
   const last = book.parts.length - 1
   assert.equal(await restorePiece(t, last, part(last)), true)
-  assert.deepEqual(readVerified(t, book.id, last), part(last))
+  assert.equal(t.done[last], 1)
 })

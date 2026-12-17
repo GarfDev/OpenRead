@@ -1,3 +1,4 @@
+use openread_screen::{accepts, supported};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::{
@@ -12,11 +13,6 @@ use std::{
 pub const CHUNK: usize = 256 * 1024;
 const MAX_BYTES: u64 = 20 * 1024 * 1024;
 const MAX_BOOKS: usize = 50;
-const EXTENSIONS: &[&str] = &[
-    "epub", "pdf", "txt", "md", "fb2", "mobi", "azw", "azw3", "kfx", "djvu", "djv", "cbz", "cbr",
-    "rtf", "docx", "odt",
-];
-
 #[derive(Serialize, Debug)]
 pub struct Manifest {
     name: String,
@@ -47,20 +43,6 @@ fn stamp(meta: &Metadata) -> Option<Stamp> {
     })
 }
 
-fn supported(name: &str) -> bool {
-    let Some((stem, extension)) = name.rsplit_once('.') else {
-        return false;
-    };
-    !name.starts_with('.')
-        && !stem.is_empty()
-        && stem.encode_utf16().count() <= 180
-        && !name.chars().any(|c| {
-            c.is_control()
-                || matches!(c, '/' | '\\' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
-        })
-        && EXTENSIONS.contains(&extension.to_ascii_lowercase().as_str())
-}
-
 pub struct Book {
     pub manifest: Manifest,
     path: PathBuf,
@@ -69,7 +51,12 @@ pub struct Book {
 }
 
 impl Book {
-    fn index(path: PathBuf, name: String, original: Stamp) -> io::Result<Self> {
+    fn index(
+        path: PathBuf,
+        name: String,
+        original: Stamp,
+        clamd: Option<&Path>,
+    ) -> io::Result<Self> {
         let mut file = OpenOptions::new()
             .read(true)
             .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
@@ -77,17 +64,18 @@ impl Book {
         if stamp(&file.metadata()?).as_ref() != Some(&original) {
             return Err(io::Error::other("file changed before indexing"));
         }
-        let mut remaining = original.size as usize;
-        let mut bytes = vec![0; CHUNK];
-        let mut digest = Sha256::new();
-        let mut parts = Vec::new();
-        while remaining > 0 {
-            let block = &mut bytes[..remaining.min(CHUNK)];
-            file.read_exact(block)?;
-            digest.update(&*block);
-            parts.push(format!("{:x}", Sha256::digest(&*block)));
-            remaining -= block.len();
+        let mut bytes = vec![0; original.size as usize];
+        file.read_exact(&mut bytes)?;
+        if !accepts(&name, &bytes) {
+            return Err(io::Error::other("unsupported or suspicious content"));
         }
+        if let Some(socket) = clamd {
+            crate::clamd::check(socket, &bytes)?;
+        }
+        let parts = bytes
+            .chunks(CHUNK)
+            .map(|chunk| format!("{:x}", Sha256::digest(chunk)))
+            .collect();
         if stamp(&file.metadata()?).as_ref() != Some(&original) {
             return Err(io::Error::other("file changed during indexing"));
         }
@@ -97,7 +85,7 @@ impl Book {
             manifest: Manifest {
                 name,
                 size: original.size,
-                id: format!("{:x}", digest.finalize()),
+                id: format!("{:x}", Sha256::digest(&bytes)),
                 parts,
             },
             stamp: original,
@@ -119,7 +107,7 @@ impl Book {
 
 pub type Books = BTreeMap<String, Arc<Book>>;
 
-pub fn scan(directory: &Path, previous: &Books) -> io::Result<Books> {
+pub fn scan(directory: &Path, previous: &Books, clamd: Option<&Path>) -> io::Result<Books> {
     if !directory.symlink_metadata()?.is_dir() {
         return Err(io::Error::other("share path must be a directory"));
     }
@@ -145,13 +133,13 @@ pub fn scan(directory: &Path, previous: &Books) -> io::Result<Books> {
         };
         let book = match previous
             .values()
-            .find(|b| b.path == path && b.stamp == current)
+            .find(|b| clamd.is_none() && b.path == path && b.stamp == current)
         {
             Some(b) => Arc::clone(b),
-            None => match Book::index(path, name, current) {
+            None => match Book::index(path, name, current, clamd) {
                 Ok(book) => Arc::new(book),
                 Err(error) => {
-                    eprintln!("Skipped an unreadable or changing file: {error}");
+                    eprintln!("Skipped file: {error}");
                     continue;
                 }
             },
@@ -167,7 +155,7 @@ mod tests {
     use std::os::unix::fs::symlink;
     #[test]
     fn names_and_limits() {
-        for ext in EXTENSIONS {
+        for ext in openread_screen::EXTENSIONS {
             assert!(supported(&format!("Sách.{ext}")));
         }
         for name in [
@@ -185,7 +173,7 @@ mod tests {
     fn hashes_reads_and_withdraws_without_following_links() {
         let root = std::env::temp_dir().join(format!("openread-test-{}", std::process::id()));
         fs::create_dir(&root).unwrap();
-        let path = root.join("book.PDF");
+        let path = root.join("book.TXT");
         fs::write(&path, vec![42u8; CHUNK + 7]).unwrap();
         fs::write(root.join("duplicate.txt"), vec![42u8; CHUNK + 7]).unwrap();
         fs::write(root.join("empty.md"), []).unwrap();
@@ -195,17 +183,17 @@ mod tests {
             .unwrap()
             .set_len(MAX_BYTES + 1)
             .unwrap();
-        let books = scan(&root, &Books::new()).unwrap();
+        let books = scan(&root, &Books::new(), None).unwrap();
         assert_eq!(books.len(), 1);
         let book = books.values().next().unwrap();
-        assert_eq!(book.manifest.name, "book.PDF");
+        assert_eq!(book.manifest.name, "book.TXT");
         assert_eq!(book.piece(1).unwrap(), vec![42u8; 7]);
         assert!(book.piece(usize::MAX).is_none());
-        let refreshed = scan(&root, &books).unwrap();
+        let refreshed = scan(&root, &books, None).unwrap();
         assert!(Arc::ptr_eq(book, refreshed.values().next().unwrap()));
         fs::write(&path, b"abc").unwrap();
         assert!(book.piece(0).is_none());
-        let updated = scan(&root, &books).unwrap();
+        let updated = scan(&root, &books, None).unwrap();
         let new = &updated["ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"];
         assert_eq!(new.piece(0).unwrap(), b"abc");
         fs::remove_file(&path).unwrap();

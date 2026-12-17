@@ -8,7 +8,7 @@ Use Node.js 24. Run `npm ci --ignore-scripts`, `npm run check`, and `npm audit -
 
 ## First-visit browser checks
 
-After building, run `npm run test:ui` with Chrome installed. This offline check covers narrow screens, first use, byte-for-byte app sharing with a private fixture present, a simulated HTTPS link without query parameters or fragments, theme and language preferences, and byte-for-byte downloads for all 16 file extensions.
+After building, run `npm run test:ui` with Chrome installed. This offline check covers narrow screens, first use, byte-for-byte app sharing with a private fixture present, a simulated HTTPS link without query parameters or fragments, theme and language preferences, and byte-for-byte downloads for all 14 supported extensions and refusal of a disguised file.
 
 ## Optional real-network test
 

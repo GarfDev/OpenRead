@@ -808,7 +808,6 @@
       </div>
       <progress max="1" value="0" id="progress" aria-label="Download progress"></progress>
       <div id="jobStatus" role="status"></div>
-      <small id="contribution"></small>
     </div>
     <p id="notice" role="alert"></p>
     <div id="summary" class="line"><span id="total"></span><span id="stats"></span></div>
@@ -847,7 +846,7 @@
         <button id="shareApp">Share OpenRead</button><button id="manageHosts">Hosts</button
         ><button id="helpApp">Help</button>
       </div>
-      <span id="version">OpenRead · v0.11.0 · MIT</span>
+      <span id="version">OpenRead · v0.12.0 · MIT</span>
     </footer>
   </main>
   <dialog id="hosts">
@@ -963,12 +962,12 @@
   <dialog id="confirm">
     <h2 id="ask"></h2>
     <p>
-      OpenRead checks each piece and verifies the final SHA-256 before saving. Only open files from
-      trusted sources.
+      OpenRead checks file structure and SHA-256. This cannot rule out malware. Scan downloads
+      before opening.
     </p>
     <label
-      ><input type="checkbox" id="reseed" /> I have permission to redistribute this book. Share
-      verified pieces now and seed again when I open OpenRead.</label
+      ><input type="checkbox" id="reseed" /> I have permission to share this book. Seed only after
+      the whole file passes checks and when I reopen OpenRead.</label
     >
     <div class="line">
       <button data-close>Cancel</button

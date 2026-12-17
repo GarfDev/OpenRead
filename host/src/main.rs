@@ -1,3 +1,4 @@
+mod clamd;
 mod library;
 
 use axum::{
@@ -19,10 +20,11 @@ use tokio::{
 
 const HTML: &str = include_str!("../../OpenRead.html");
 const HELP: &str =
-    "openread-host [--listen 127.0.0.1:7331] [--scan-seconds 30] [--check] --share DIRECTORY
+    "openread-host [--listen 127.0.0.1:7331] [--scan-seconds 30] [--clamd SOCKET] [--check] --share DIRECTORY
 
 Share supported books directly inside DIRECTORY. All clients that can reach
 this endpoint can download them. Share only material you may redistribute.
+--clamd requires a clean scan via a local ClamAV Unix socket at each index pass.
 --check indexes the directory and exits without opening a network socket.
 For public access use a reverse proxy with HTTPS. Ctrl-C stops the host.";
 
@@ -31,6 +33,7 @@ struct Config {
     addr: SocketAddr,
     period: Duration,
     check: bool,
+    clamd: Option<PathBuf>,
 }
 
 fn config() -> Result<Option<Config>, String> {
@@ -39,6 +42,7 @@ fn config() -> Result<Option<Config>, String> {
     let mut addr = "127.0.0.1:7331".parse().unwrap();
     let mut seconds = 30u64;
     let mut check = false;
+    let mut clamd = None;
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--help" | "-h" => {
@@ -66,6 +70,9 @@ fn config() -> Result<Option<Config>, String> {
                     .parse()
                     .map_err(|_| "Invalid interval")?
             }
+            "--clamd" if clamd.is_none() => {
+                clamd = Some(PathBuf::from(args.next().ok_or("Missing ClamAV socket")?))
+            }
             "--check" => check = true,
             _ => return Err(format!("Unknown or duplicate argument: {arg}")),
         }
@@ -79,6 +86,7 @@ fn config() -> Result<Option<Config>, String> {
         addr,
         period: Duration::from_secs(seconds),
         check,
+        clamd,
     }))
 }
 
@@ -162,7 +170,7 @@ async fn main() -> io::Result<()> {
     let Some(cfg) = config().map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))? else {
         return Ok(());
     };
-    let books = scan(&cfg.dir, &Books::new())?;
+    let books = scan(&cfg.dir, &Books::new(), cfg.clamd.as_deref())?;
     println!("{} book(s) indexed", books.len());
     if cfg.check {
         return Ok(());
@@ -178,7 +186,9 @@ async fn main() -> io::Result<()> {
             tokio::time::sleep(cfg.period).await;
             let dir = cfg.dir.clone();
             let previous = shared.read().await.clone();
-            let next = task::spawn_blocking(move || scan(&dir, &previous.books)).await;
+            let socket = cfg.clamd.clone();
+            let next =
+                task::spawn_blocking(move || scan(&dir, &previous.books, socket.as_deref())).await;
             let books = match next {
                 Ok(Ok(books)) => books,
                 _ => {

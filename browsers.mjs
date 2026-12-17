@@ -16,8 +16,8 @@ const browsers = []
 const appData = join(temp, 'fx-app'),
   localData = join(temp, 'fx-local')
 await Promise.all([mkdir(appData), mkdir(localData)])
-const data = randomBytes(1048583)
-const name = 'Transfer test.epub'
+const data = Buffer.from(randomBytes(1048583).toString('hex').slice(0, 1048583))
+const name = 'Transfer test.md'
 async function open(engine) {
   const b = await engine.launch(
     engine === chromium

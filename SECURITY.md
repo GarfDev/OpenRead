@@ -10,7 +10,17 @@ An unfinished download leaves a temporary manifest and its sharing selection in 
 
 If a vulnerability is found, report it privately to the maintainer using the channel that supplied this copy, or use private vulnerability reporting if the source repository has it enabled. Include the version, minimal synthetic reproduction and impact. Do not publish sensitive data or exploit details in public issues.
 
-OpenRead downloads raw files without unpacking archives or rendering their contents. Use an up-to-date application to open trusted downloads. Extensions are checked but are not proof of content type.
+## File screening
+
+**OpenRead cannot guarantee malware-free files.** A peer can supply correct hashes for malicious bytes. A modified client can ignore every publishing rule. Upgrade both the HTML client and native host. Older downloads and independent peers cannot be recalled or upgraded remotely.
+
+The [shared checks](host/screen/src/lib.rs) run locally. They cover selected filename tricks, executable signatures, UTF-8 text, selected script and object markers, PDF actions, and basic document structure. ZIP-based formats are inspected in memory with a maximum of 2,048 entries, 16 MiB per entry, 64 MiB total and a 200:1 expansion ratio. The checker rejects encrypted ZIP entries, traversal paths, duplicate names, overlapping entries and unsupported resources. It does not write extracted files to disk.
+
+Screening is conservative and incomplete. Some legitimate files fail, including PDFs with compressed object streams, encrypted books, scripted EPUBs and documents with certain external references. CBR and KFX are disabled. MOBI, AZW and DjVu receive limited structural checks. Embedded images, fonts, compressed objects, disguised scripts, reader vulnerabilities and arbitrary text can evade these heuristics. A successful check does not establish that a document is safe, legal or actually a book.
+
+The browser never renders a book or automatically opens the download. It checks the complete file before saving it or offering any bytes to peers. Temporary pieces may exist in IndexedDB before the full check. Saved copies are rechecked before use. A blocked stored copy is skipped, not erased. If WebAssembly cannot run, the client cannot share unchecked files.
+
+Use current endpoint protection and a patched reader. Check a trusted publisher digest independently. The browser has no antivirus signature database. For a dedicated host, enable [local ClamAV](host/README.md#clamav) and keep its signatures current. A remote host's claims about scanning are never trusted.
 
 ## Dedicated hosts
 
