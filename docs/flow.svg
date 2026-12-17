@@ -1,0 +1,118 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 438" width="1000" height="438" role="img" aria-labelledby="title description">
+  <title id="title">How OpenRead transfers a book</title>
+  <desc id="description">Two peers send alternating pieces of the same book to your browser over WebRTC. OpenRead verifies the file and starts a download. You may opt in to seed it to another peer.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif; fill: #203832 }
+    .label { font: bold 15px ui-monospace, 'SF Mono', monospace; letter-spacing: 1.6px }
+    .name { font-size: 20px; font-weight: 650 }
+    .note { font-size: 16px; fill: #50645c }
+    .chapter { font: bold 25px Georgia, serif; fill: #fff9ed }
+    .caption { font-size: 17px; fill: #e5ede7 }
+    .pipe { fill: none; stroke-width: 2; stroke-dasharray: 5 7; stroke-linecap: round }
+    .signal { fill: none; stroke-width: 8; stroke-linecap: round; stroke-dasharray: 12 248; stroke-dashoffset: 12 }
+    .a { fill: #16715e }
+    .b { fill: #b4562b }
+    .s1 { animation: first 12s infinite }
+    .s2 { animation: second 12s infinite }
+    .s3 { animation: third 12s infinite }
+    .s4 { animation: fourth 12s infinite }
+    .send { animation: send 12s ease-in-out infinite }
+    .sendB { animation: sendB 12s ease-in-out infinite }
+    .offer { animation: offer 12s ease-in-out infinite }
+    .piece { animation: fillpiece 12s infinite both }
+    .confirm { animation: check 12s infinite }
+    .scan { animation: scan 12s ease infinite; transform-origin: 74px 60px }
+    .bar { animation: timeline 12s linear infinite }
+    .s2,.s3,.s4,.scan { opacity: 0 }
+    @keyframes first { 0%,15%,100%{opacity:1} 17%,98%{opacity:0} }
+    @keyframes second { 0%,17%,53%,100%{opacity:0} 19%,51%{opacity:1} }
+    @keyframes third { 0%,53%,73%,100%{opacity:0} 55%,71%{opacity:1} }
+    @keyframes fourth { 0%,73%,98%,100%{opacity:0} 75%,96%{opacity:1} }
+    @keyframes scan { 0%,8%,16%{transform:scale(.4);opacity:0} 1%,9%{opacity:1} 7.9%,15.9%{transform:scale(1.6);opacity:0} }
+    @keyframes send { 0%,15%,24.1%,25%,34.1%,35%,44.1%,100%{stroke-dashoffset:12;opacity:0} 15.1%,25.1%,35.1%{stroke-dashoffset:12;opacity:1} 24%,34%,44%{stroke-dashoffset:-240;opacity:1} }
+    @keyframes sendB { 0%,20%,29.1%,30%,39.1%,40%,49.1%,100%{stroke-dashoffset:12;opacity:0} 20.1%,30.1%,40.1%{stroke-dashoffset:12;opacity:1} 29%,39%,49%{stroke-dashoffset:-240;opacity:1} }
+    @keyframes offer { 0%,74%,85.1%,86%,97.1%,100%{stroke-dashoffset:12;opacity:0} 74.1%,86.1%{stroke-dashoffset:12;opacity:1} 85%,97%{stroke-dashoffset:-240;opacity:1} }
+    @keyframes fillpiece { 0%,23%{opacity:0} 24%,71%{opacity:1} 73%,100%{opacity:0} }
+    @keyframes check { 0%,55%,99%,100%{opacity:0} 58%,96%{opacity:1} }
+    @keyframes timeline { from{transform:scaleX(0)} to{transform:scaleX(1)} }
+    @media (prefers-reduced-motion: reduce) {
+      * {animation:none!important}
+      .signal,.s1 {opacity:0}
+      .s3 {opacity:1}
+    }
+  </style>
+  <defs>
+    <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r=".9" fill="#c8c6b9"/></pattern>
+    <g id="book" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M0 4Q0 0 5 0H34V44H5Q0 44 0 39Z" fill="currentColor"/>
+      <path d="M34 36H5Q0 36 0 40T5 44H34" fill="#fffdf6"/>
+      <path d="M7 2V34M13 10H28M13 16H24" stroke="#fffdf6" stroke-width="1.8" fill="none"/>
+      <path d="M23 38H29V50L26 47L23 50Z" fill="#e6b968" stroke="none"/>
+    </g>
+    <path id="upper" pathLength="240" d="M224 135C293 135 285 208 352 208"/>
+    <path id="lower" pathLength="240" d="M224 283C293 283 285 238 352 238"/>
+    <path id="right" pathLength="240" d="M648 222H796"/>
+    <rect id="slot" width="33" height="24" rx="4"/>
+  </defs>
+  <rect width="1000" height="438" rx="18" fill="#f8f5ed"/>
+  <rect x="1" y="1" width="998" height="436" rx="18" stroke="#d6cebf" fill="none"/>
+  <rect y="87" x="15" width="970" height="245" fill="url(#dots)" opacity=".55"/>
+  <g transform="translate(0 -6)">
+    <circle cx="74" cy="60" r="13" fill="none" stroke="#0b745f" stroke-width="1.8" class="scan"/>
+    <circle cx="74" cy="60" r="5" fill="#137662"/>
+    <text x="99" y="65" class="label">OPENREAD</text>
+    <path d="M220 60H640" stroke="#ceccbd"/>
+    <text x="949" y="65" text-anchor="end" class="label" fill="#50645c">WEBRTC  /  DIRECT TRANSFER</text>
+  </g>
+  <g class="pipe"><use href="#upper" stroke="#16715e"/><use href="#lower" stroke="#b4562b"/><use href="#right" stroke="#63776b"/></g>
+  <g class="signal">
+    <use href="#upper" stroke="#16715e" class="send"/>
+    <use href="#lower" stroke="#b4562b" class="sendB"/>
+    <use href="#right" stroke="#16715e" class="offer"/>
+  </g>
+  <g fill="#fffdf8" stroke="#d7cebe" stroke-width="1.5">
+    <rect x="43" y="95" width="181" height="84" rx="12"/>
+    <rect x="43" y="241" width="181" height="84" rx="12"/>
+    <rect x="796" y="146" width="159" height="152" rx="12"/>
+  </g>
+  <use href="#book" x="63" y="114" color="#16715e"/>
+  <use href="#book" x="63" y="260" color="#b4562b"/>
+  <text x="114" y="132" class="name">Peer A</text>
+  <text x="114" y="155" class="note">Full copy</text>
+  <text x="114" y="278" class="name">Peer B</text>
+  <text x="114" y="301" class="note">Full copy</text>
+  <rect x="352" y="93" width="296" height="232" rx="14" fill="#fffef9" stroke="#314f47" stroke-width="2"/>
+  <path d="M352 132H648" stroke="#c7d0c6"/>
+  <g fill="#8da79a"><circle cx="372" cy="113" r="4"/><circle cx="386" cy="113" r="4"/><circle cx="400" cy="113" r="4"/></g>
+  <text x="629" y="119" class="label" text-anchor="end">YOUR BROWSER</text>
+  <g transform="translate(382 155)" fill="none" stroke="#294c43" stroke-width="2.3" stroke-linejoin="round">
+    <path d="M0 0H25L38 13V49H0Z" fill="#f1f3ea"/><path d="M25 0V13H38M19 19V38M11 30L19 38L27 30"/>
+  </g>
+  <text x="436" y="175" class="name">Orchard.epub</text>
+  <text x="436" y="199" class="note">6 pieces · 1.5 MiB</text>
+  <g transform="translate(381 222)">
+    <g fill="#e6e6db"><use href="#slot"/><use href="#slot" x="41"/><use href="#slot" x="82"/><use href="#slot" x="123"/><use href="#slot" x="164"/><use href="#slot" x="205"/></g>
+    <use class="piece a" href="#slot"/>
+    <use class="piece b" href="#slot" x="41" style="animation-delay:.6s"/>
+    <use class="piece a" href="#slot" x="82" style="animation-delay:1.2s"/>
+    <use class="piece b" href="#slot" x="123" style="animation-delay:1.8s"/>
+    <use class="piece a" href="#slot" x="164" style="animation-delay:2.4s"/>
+    <use class="piece b" href="#slot" x="205" style="animation-delay:3s"/>
+    <g class="confirm"><use class="a" href="#slot"/><use class="b" href="#slot" x="41"/><use class="a" href="#slot" x="82"/><use class="b" href="#slot" x="123"/><use class="a" href="#slot" x="164"/><use class="b" href="#slot" x="205"/></g>
+  </g>
+  <g text-anchor="middle">
+    <text x="500" y="291" class="note s1">Finding sources…</text>
+    <text x="500" y="291" class="note s2">Checking each piece…</text>
+    <text x="500" y="291" class="name a confirm">✓ SHA-256 verified</text>
+    <text x="721" y="202" class="note">Opt-in seed</text>
+    <use href="#book" x="859" y="169" color="#355147"/>
+    <text x="875" y="252" class="name">Peer C</text>
+    <text x="875" y="276" class="note">Next download</text>
+  </g>
+  <path d="M0 353H1000V420Q1000 438 982 438H18Q0 438 0 420Z" fill="#17372f"/>
+  <path d="M0 353H1000" stroke="#dcb66d" stroke-width="5" class="bar"/>
+  <g class="s1"><text x="42" y="404" class="chapter">01  Discover</text><text x="260" y="402" class="caption">Nostr relays help peers meet. STUN helps establish a direct connection.</text></g>
+  <g class="s2"><text x="42" y="404" class="chapter">02  Transfer</text><text x="260" y="402" class="caption">Your browser requests different pieces from both peers over WebRTC.</text></g>
+  <g class="s3"><text x="42" y="404" class="chapter">03  Verify</text><text x="260" y="402" class="caption">OpenRead checks the full file hash before sending it to Downloads.</text></g>
+  <g class="s4"><text x="42" y="404" class="chapter">04  Share</text><text x="260" y="402" class="caption">If you opt in, your browser can send verified pieces to another peer.</text></g>
+</svg>

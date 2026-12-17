@@ -1,0 +1,35 @@
+# Contributing to OpenRead
+
+Keep changes focused. Describe the user-visible problem, test results, limitations and any changes to storage or wire compatibility. Include a regression test for scheduling, integrity or consent changes. Update PROTOCOL.md and change the room namespace for incompatible changes. Contributions are accepted under the [MIT license](LICENSE).
+
+## Local verification
+
+Use Node.js 24. Run `npm ci --ignore-scripts`, `npm run check`, and `npm audit --omit=dev`. Use `npx prettier --write .` for formatting. The offline test suite uses synthetic data. CI requires no secrets and does not connect to public P2P infrastructure.
+
+## First-visit browser checks
+
+After building, run `npm run test:ui` with Chrome installed. This offline check covers narrow screens, first use, byte-for-byte app sharing with a private fixture present, a simulated HTTPS link without query parameters or fragments, theme and language preferences, and byte-for-byte downloads for all 16 file extensions.
+
+## Optional real-network test
+
+With desktop Chrome installed, run `npm run test:network` only if public Nostr and STUN access is acceptable. The test uses three separate Chrome processes on one host with a random test namespace. It uses synthetic bytes, tests automatic connection on startup, recovery from a simulated outage, integrity, filtering, reseeding and withdrawal, then delays one source to check redistribution from an incomplete copy. The synthetic .mobi filename exercises filtering and binary transport only. A screenshot is saved as preview.png. Network availability affects this test.
+
+Three additional opt-in checks use the same public relay and STUN services with randomly isolated test rooms and synthetic data.
+
+- Run `npm exec -- playwright-core install firefox webkit` and then `npm run test:browsers` to download files from desktop Chrome to Playwright Firefox and WebKit, disconnect the seed for 35 seconds at four of five pieces, check the downloaded bytes and reopen both local copies. WebKit is an engine test and cannot establish how Safari behaves on an iPad.
+- Run `npm run test:background` with desktop Chrome to interrupt a transfer at four pieces, hide and freeze the tab for 35 seconds, and verify recovery while both the seed and the downloader stay hidden. The test uses Puppeteer to allow real visibility changes and checks Chrome's freeze and resume events.
+
+- Run `npm run test:ipad` with desktop Chrome and Playwright WebKit installed. This uses touch events, iPad Pro 11 and mini viewport sizes in both orientations, and a simulated HTTPS origin on the test machine. It interrupts a five-piece transfer after four pieces, damages one stored piece, reloads and verifies that only the two missing or damaged pieces are fetched. The browser engine is still desktop WebKit.
+
+### Physical iPad
+
+Use a trusted HTTPS copy of the built application in Safari. Keep a desktop source available and use an authorized file with a known SHA-256 digest. Check portrait and landscape, download to Files, switch apps during a transfer, return and reload the same tab. Compare the final digest, inspect which pieces were requested again, and repeat with sharing disabled. Record the actual iPadOS version and whether storage survived. [Apple’s WebDriver guide](https://developer.apple.com/documentation/safari-developer-tools/ios-enabling-webdriver) covers automation on a paired device.
+
+For an independent-network check, use three devices on separate Internet connections. Share one authorized multi-piece file from A and B. Confirm two sources on C and compare the saved digest with the original. Repeat while withdrawing a source. Record browser versions, relay and peer counts, time, source counts, hash result and failures. Never publish IP addresses, live room identifiers, access tokens or personal books in test logs.
+
+## Review checklist
+
+- Keep inbound messages bounded and malformed inputs inert.
+- Preserve explicit opt-in and withdrawal for all sharing paths.
+- Avoid adding trackers, secrets, remote scripts or runtime dependencies without a documented need.
+- Confirm keyboard and narrow-screen behavior. Include license notices in redistributable builds.

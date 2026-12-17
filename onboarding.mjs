@@ -1,0 +1,86 @@
+/* global document, innerWidth */
+import assert from 'node:assert/strict'
+import { chromium } from 'playwright-core'
+import { readFile } from 'node:fs/promises'
+const url = new URL('OpenRead.html', import.meta.url)
+const html = await readFile(url)
+const browser = await chromium.launch({ channel: 'chrome' })
+try {
+  const p = await browser.newPage()
+  const errors = []
+  p.on('pageerror', (e) => {
+    console.log(e.message)
+    errors.push(e.message)
+  })
+  await p.context().setOffline(true)
+  await p.goto(url.href)
+  await p.waitForSelector('html[data-ready=true]', { timeout: 5000 })
+  assert.equal(await p.inputValue('#language'), 'en')
+  await p.emulateMedia({ colorScheme: 'dark' })
+  await p.waitForSelector('html[data-theme=dark]', { state: 'attached' })
+  await p.selectOption('#theme', 'light')
+  await p.selectOption('#language', 'vi')
+  await p.reload()
+  await p.waitForSelector('html[data-ready=true]')
+  assert.equal(await p.getAttribute('html', 'lang'), 'vi')
+  assert.equal(await p.getAttribute('html', 'data-theme'), 'light')
+  assert.equal(await p.textContent('#network'), 'Ngoại tuyến')
+  await p.selectOption('#language', 'en')
+  await p.emulateMedia({ colorScheme: 'light' })
+  await p.reload()
+  await p.waitForSelector('html[data-ready=true]')
+  assert.equal(await p.textContent('#network'), 'Offline')
+  assert.equal(await p.locator('#connect').count(), 0)
+  assert.equal(await p.inputValue('#language'), 'en')
+  for (const width of [1024, 390, 320]) {
+    await p.setViewportSize({ width, height: 940 })
+    assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    if (width !== 320)
+      await p.screenshot({ path: width === 1024 ? 'start.png' : 'mobile.png', fullPage: true })
+  }
+  await p.click('#guide')
+  assert(await p.isVisible('#gettingStarted'))
+  await p.click('#gettingStarted [data-close]')
+  await p.click('#add')
+  await p.setInputFiles('#file', {
+    name: 'Private.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('private fixture'),
+  })
+  await p.check('#rights')
+  await p.click('#publish')
+  await p.waitForSelector('#upload', { state: 'hidden' })
+  await p.selectOption('#release', 'unknown')
+  await p.selectOption('#genre', 'unknown')
+  assert.equal(await p.locator('tbody tr').count(), 1)
+  await p.selectOption('#status', 'mine')
+  assert.match(await p.textContent('#rows'), /Private/)
+  await p.click('#reset')
+  await p.selectOption('#release', 'range')
+  await p.fill('#from', '2026-12-19')
+  await p.fill('#until', '2026-12-18')
+  assert.match(await p.textContent('#empty'), /Start date/)
+  assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  await p.click('#reset')
+  await p.fill('#query', 'Private')
+  assert.equal(await p.locator('#rows tr').count(), 1)
+  await p.click('#invite')
+  assert(await p.isHidden('#webInvite'))
+  const [download] = await Promise.all([p.waitForEvent('download'), p.click('#appFile')])
+  assert.equal(download.suggestedFilename(), 'OpenRead.html')
+  assert(
+    (await readFile(await download.path())).equals(html),
+    'Shared copy must be byte-identical to the app',
+  )
+  await p.route('https://example.invalid/**', (r) =>
+    r.fulfill({ body: html, contentType: 'text/html;charset=utf-8' }),
+  )
+  await p.goto('https://example.invalid/read/?private=1#token')
+  await p.click('#invite')
+  assert.equal(await p.inputValue('#address'), 'https://example.invalid/read/')
+  assert(await p.isHidden('#fileInvite'))
+  assert.deepEqual(errors, [])
+  console.log('PASS newcomer guide, layout, private-data isolation and HTTPS invitation')
+} finally {
+  await browser.close()
+}

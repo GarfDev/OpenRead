@@ -1,0 +1,29 @@
+# OpenRead wire protocol v3
+
+Each instance joins the Trystero Nostr strategy with app ID `openread-p2p-v3` and room `community`. This public namespace isolates incompatible versions, not strangers. No stable user identity is required. The application sends control and file data to peers over WebRTC. No third-party TURN service is configured.
+
+## Identity and discovery
+
+A manifest contains `name`, `size`, `id`, and `parts`. The identifier is the lowercase SHA-256 hex digest of all raw file bytes. Each item in parts is a lowercase SHA-256 digest of a consecutive 262144-byte piece. The last piece may be shorter. The display name has no role in content identity. Peers with the same file and different names can collaborate.
+
+Optional fields `genre` (a label from library.js) and `published` (a valid YYYY-MM-DD calendar date for the edition) accompany both complete and partial manifests. They are unverified contributor descriptions. Unknown or invalid values become empty, and older clients can omit them. They do not affect file identity or piece selection. The local copy takes precedence, otherwise the first nonempty value is retained for a matching manifest.
+
+The catalog action sends a complete snapshot on connection, seed changes and download transitions. Each snapshot has at most 50 full manifests in `books`, an empty string or the active file ID in `wanted`, and optional `partial` with a manifest in `book` and a string `have` of one 0 or 1 per piece. A partial source is not counted as a full seed. The active file ID is visible to connected peers even if the downloader opts out of seeding.
+
+Version 0.6 adds optional fields `extra` and `extraPartial` for formats beyond EPUB, PDF and TXT so earlier readers can still accept the legacy list. The combined limit is 50 full entries. The transport and hashing rules are unchanged. Genre values stay stable on the wire, independent of the display language.
+
+The have action sends a compact update with `id` and `mask`, coalescing changes over 120 ms. It only updates a known partial manifest for the same peer and file. Leaving drops that peer's availability. Catalog rows may remain visible without a live source until reload.
+
+## Piece exchange
+
+The piece request carries `id` and a zero-based integer `index`. Its response is binary, up to 256 KiB. An upload is allowed only for locally selected complete copies or verified indices of the current opted-in download. The manifest remains pinned for a transfer. The scheduler ignores other manifests with conflicting lengths or part hashes.
+
+The client schedules up to four distinct pieces concurrently. The fewest available sources wins, with randomized ties. Prefer less busy peers, then partial sources to spare full seeds. A wrong length or hash excludes a source for the current download. Transport failures and 12-second timeouts have a five-second cooldown. Without a usable source the app keeps verified pieces in memory and waits for catalog updates, piece notifications, a retry deadline, tab resumption or cancellation. There is no guarantee of delivery.
+
+Only checked bytes enter the availability mask. The final digest must match before the file is downloaded or stored as a completed copy. A digest from an untrusted peer is not an authenticated statement about the publisher. An attacker can advertise a consistent set of per-piece hashes with a false whole-file digest. Verify trusted digests independently.
+
+## Reload recovery
+
+An active tab keeps its manifest, opt-in flag, start time and random transfer token in session storage. IndexedDB holds each verified piece under the start time, token and piece index in a separate database. On reload, the tab validates the manifest and rechecks every saved piece against its pinned SHA-256 before advertising or using it. Missing or damaged pieces are requested again. A cached complete file takes precedence. Recovery requires the same browser session and surviving storage.
+
+On completion or cancellation the client drops its session record and requests deletion of its partial pieces. A new visit prunes abandoned records whose start time is more than 24 hours old. Closing or force-quitting the browser may prevent cleanup until a future visit. A storage failure leaves an in-memory transfer usable while the tab remains open.

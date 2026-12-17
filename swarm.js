@@ -1,0 +1,267 @@
+import { classification } from './library.js'
+export const CHUNK = 256 * 1024
+export const MAX_BOOKS = 50
+const LIMIT = 20 * 1024 * 1024
+export async function sha(bytes) {
+  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (b) =>
+    b.toString(16).padStart(2, '0'),
+  ).join('')
+}
+export const goodHash = (s) => typeof s === 'string' && /^[a-f0-9]{64}$/.test(s)
+export const formats = [
+  'EPUB',
+  'PDF',
+  'TXT',
+  'MD',
+  'FB2',
+  'MOBI',
+  'AZW',
+  'AZW3',
+  'KFX',
+  'DJVU',
+  'DJV',
+  'CBZ',
+  'CBR',
+  'RTF',
+  'DOCX',
+  'ODT',
+]
+export const type = (name) => name.split('.').pop().toUpperCase()
+export const goodFile = (f) =>
+  typeof f?.name === 'string' &&
+  /^[^/\\\x00-\x1f\u202a-\u202e\u2066-\u2069]{1,180}\.[a-z0-9]{2,5}$/i.test(f.name) &&
+  formats.includes(type(f.name)) &&
+  Number.isSafeInteger(f.size) &&
+  f.size > 0 &&
+  f.size <= LIMIT
+export function valid(b) {
+  return (
+    goodFile(b) &&
+    goodHash(b.id) &&
+    Array.isArray(b.parts) &&
+    b.parts.length === Math.ceil(b.size / CHUNK) &&
+    b.parts.every(goodHash)
+  )
+}
+export async function bookMeta(file) {
+  if (!goodFile(file)) throw Error('Unsupported file')
+  const bytes = new Uint8Array(await file.arrayBuffer()),
+    parts = []
+  for (let i = 0; i < bytes.length; i += CHUNK) parts.push(await sha(bytes.subarray(i, i + CHUNK)))
+  return { name: file.name, id: await sha(bytes), size: file.size, parts }
+}
+export function sameContent(a, b) {
+  return (
+    !!a && a.id === b.id && a.size === b.size && a.parts.every((hash, i) => hash === b.parts[i])
+  )
+}
+export function availability(mask, n) {
+  return typeof mask === 'string' && mask.length === n && /^[01]+$/.test(mask)
+}
+function publicBook(b) {
+  const { name, id, size, parts } = b
+  return { name, id, size, parts, ...classification(b) }
+}
+// Older clients reject a full snapshot if any entry has an unknown extension.
+export function snapshot(items, wanted, partial) {
+  const legacy = (b) => ['EPUB', 'PDF', 'TXT'].includes(type(b.name))
+  const state = { books: items.filter(legacy), extra: items.filter((b) => !legacy(b)), wanted }
+  if (partial) state[legacy(partial.book) ? 'partial' : 'extraPartial'] = partial
+  return state
+}
+export function readCatalog(state) {
+  if (
+    !Array.isArray(state?.books) ||
+    !Array.isArray(state.extra ?? []) ||
+    state.books.length + (state.extra?.length ?? 0) > MAX_BOOKS
+  )
+    return null
+  state = {
+    books: state.books.concat(state.extra ?? []),
+    wanted: state.wanted,
+    partial: state.partial ?? state.extraPartial,
+  }
+  if (!state.books.every(valid)) return null
+  const books = new Map(state.books.map((b) => [b.id, publicBook(b)]))
+  if (books.size !== state.books.length) return null
+  const wanted = goodHash(state.wanted) ? state.wanted : ''
+  let partial = null
+  if (state.partial) {
+    const { book, have } = state.partial
+    if (
+      !valid(book) ||
+      book.id !== wanted ||
+      books.has(book.id) ||
+      !availability(have, book.parts.length)
+    )
+      return null
+    partial = { book: publicBook(book), have }
+  }
+  return { books, wanted, partial }
+}
+
+// Snapshot availability for one pinned manifest. A peer cannot change the
+// expected piece hashes after the person starts downloading.
+export function providers(peers, book) {
+  const result = new Map()
+  for (const [id, p] of peers) {
+    const full = p.books.get(book.id)
+    if (full && sameContent(book, full)) result.set(id, '1'.repeat(book.parts.length))
+    else if (p.partial && sameContent(book, p.partial.book)) result.set(id, p.partial.have)
+  }
+  return result
+}
+
+// Choose a scarce piece first. Random ties keep simultaneous arrivals from
+// asking for identical prefixes. Prefer peers with fewer outstanding requests.
+export function pickPiece(masks, done, pending, bad, random = Math.random) {
+  const load = new Map()
+  for (const pid of pending.values()) load.set(pid, (load.get(pid) || 0) + 1)
+  let best = null,
+    ties = 0
+  for (let i = 0; i < done.length; i++) {
+    if (done[i] || pending.has(i)) continue
+    const choices = []
+    for (const [pid, mask] of masks) if (mask[i] === '1' && !bad.has(pid)) choices.push(pid)
+    if (!choices.length || choices.length > (best?.rarity ?? Infinity)) continue
+    if (!best || choices.length < best.rarity) ties = 0
+    if (random() * ++ties >= 1) continue
+    choices.sort(
+      (a, b) =>
+        (load.get(a) || 0) - (load.get(b) || 0) ||
+        Number(masks.get(b).includes('0')) - Number(masks.get(a).includes('0')),
+    )
+    best = { index: i, pid: choices[0], rarity: choices.length }
+  }
+  return best
+}
+
+export function makeTransfer(book, share) {
+  return {
+    book,
+    id: book.id,
+    share,
+    uploaded: 0,
+    controller: new AbortController(),
+    bytes: new Uint8Array(book.size),
+    done: new Uint8Array(book.parts.length),
+  }
+}
+// Checkpoint data is untrusted until it matches the pinned piece hash again.
+export async function restorePiece(job, index, data) {
+  const offset = index * CHUNK
+  if (
+    !Number.isInteger(index) ||
+    index < 0 ||
+    index >= job.done.length ||
+    !(data instanceof Uint8Array) ||
+    data.length !== Math.min(CHUNK, job.book.size - offset) ||
+    (await sha(data)) !== job.book.parts[index]
+  )
+    return false
+  job.bytes.set(data, offset)
+  job.done[index] = 1
+  return true
+}
+
+export function readVerified(job, id, index) {
+  if (
+    !job?.share ||
+    job.controller.signal.aborted ||
+    id !== job.id ||
+    !Number.isInteger(index) ||
+    !job.done[index]
+  )
+    return null
+  return job.bytes.slice(index * CHUNK, (index + 1) * CHUNK)
+}
+// A suspended tab can miss any wall-clock deadline. Wait for new availability,
+// cancellation, or a temporary request failure's retry time.
+function waitForSource(job, ms) {
+  return new Promise((resolve) => {
+    const signal = job.controller.signal
+    const wake = () => {
+      clearTimeout(timer)
+      signal.removeEventListener('abort', wake)
+      job.wake = null
+      resolve()
+    }
+    const timer = Number.isFinite(ms) ? setTimeout(wake, ms) : null
+    job.wake = wake
+    signal.addEventListener('abort', wake, { once: true })
+  })
+}
+
+export async function receive(job, { peers, request, progress, waiting, retryMs = 5000 }) {
+  const { book, bytes, done, controller } = job
+  const { signal } = controller
+  const pending = new Map(),
+    bad = new Set(),
+    retryAt = new Map(),
+    used = new Set()
+  let count = done.reduce((sum, v) => sum + v, 0),
+    complete = false
+  async function fetchPiece({ index, pid }) {
+    try {
+      const data = await request(pid, index, signal)
+      const offset = index * CHUNK
+      if (
+        !(data instanceof Uint8Array) ||
+        data.length !== Math.min(CHUNK, book.size - offset) ||
+        (await sha(data)) !== book.parts[index]
+      ) {
+        bad.add(pid)
+        return
+      }
+      signal.throwIfAborted()
+      bytes.set(data, offset)
+    } catch {
+      signal.throwIfAborted()
+      retryAt.set(pid, Date.now() + retryMs)
+      return
+    } finally {
+      pending.delete(index)
+    }
+    done[index] = 1
+    used.add(pid)
+    progress(++count, used.size, index)
+  }
+  const active = new Set()
+  try {
+    while (count < done.length) {
+      signal.throwIfAborted()
+      const masks = providers(peers, book)
+      const now = Date.now()
+      let next = Infinity
+      for (const [pid, until] of retryAt) {
+        if (until <= now || !masks.has(pid)) retryAt.delete(pid)
+        else {
+          masks.delete(pid)
+          next = Math.min(next, until - now)
+        }
+      }
+      while (active.size < 4) {
+        const choice = pickPiece(masks, done, pending, bad)
+        if (!choice) break
+        pending.set(choice.index, choice.pid)
+        const promise = fetchPiece(choice).finally(() => active.delete(promise))
+        active.add(promise)
+      }
+      if (active.size) await Promise.race(active)
+      else {
+        if (!waiting) throw Error('Thiếu phần hợp lệ. Hãy thử lại khi có thêm nguồn.')
+        waiting(count)
+        await waitForSource(job, next)
+      }
+    }
+    if ((await sha(bytes)) !== book.id) throw Error('SHA-256 không khớp. Đã hủy bản tải.')
+    signal.throwIfAborted()
+    complete = true
+    return { count, sources: used.size }
+  } finally {
+    if (!complete) {
+      controller.abort()
+      await Promise.allSettled(active)
+    }
+  }
+}
