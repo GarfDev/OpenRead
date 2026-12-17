@@ -305,6 +305,23 @@ try {
   )
   assert.notEqual(revised.titleRevision, firstPage.titleRevision)
   assert.deepEqual((await (await search('vườn cây')).json()).books, [])
+  const edition = {
+    author: 'An Nguyễn',
+    isbn: '9780306406157',
+    language: 'vi',
+    publisher: 'NXB',
+    year: 2025,
+  }
+  const details = { ...edition, title: 'New edition', isbn: '0-306-40615-2' }
+  await writeFile(join(temp, 'openread.json'), JSON.stringify({ [filename]: details }))
+  const named = await waitForHints('nguyễn', 1)
+  assert.deepEqual(named[0].book.edition, edition)
+  assert.equal((await waitForHints(edition.isbn, 1))[0].book.id, id)
+  const detailed = await (await fetch(v2 + '/catalog')).json()
+  assert.equal(detailed.titleRevision, revised.titleRevision)
+  assert.match(detailed.editionRevision, /^[a-f0-9]{64}$/)
+  assert.deepEqual((await (await search('nguyễn')).json()).books[0].edition, edition)
+  console.log('PASS edition-only update, author and ISBN search on the host and its replica')
   await rm(join(temp, filename))
   assert.equal((await fetch(api + '/pieces/' + id + '/0')).status, 404)
   await writeFile(join(temp, 'new.txt'), 'new')

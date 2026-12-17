@@ -906,7 +906,7 @@ checksum = "713d3aec3c1262aa04c0a462a44ed033a99d2cd7a02121f7628f1ea23cae333d"
 
 [[package]]
 name = "openread-host"
-version = "0.14.4"
+version = "0.15.0"
 dependencies = [
  "axum",
  "futures-util",

@@ -1,4 +1,4 @@
-import { matchesBook } from './library.js'
+import { matchesBook, searchFields } from './library.js'
 import { goodHash } from './swarm.js'
 
 const SLOTS = 64
@@ -37,7 +37,7 @@ export function buildIndex(direct) {
     if (!peer.volunteer || !peer.shards) continue
     for (const book of peer.books.values()) {
       const terms = new Set([book.id])
-      for (const field of [book.name, book.title]) {
+      for (const field of searchFields(book)) {
         if (!field) continue
         const chars = Array.from(field.toLowerCase())
         for (let i = 2; i < chars.length; i++) terms.add(chars[i - 2] + chars[i - 1] + chars[i])

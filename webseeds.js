@@ -124,7 +124,7 @@ function listings(data) {
   if (
     data?.version !== 2 ||
     !goodHash(data.revision) ||
-    !goodHash(data.titleRevision ?? data.revision) ||
+    !goodHash(data.editionRevision ?? data.titleRevision ?? data.revision) ||
     !books
   )
     throw Error('Invalid listings')
@@ -150,7 +150,7 @@ async function nextCatalog(base, signal, last, more) {
   const data = decode(bytes)
   const books = listings(data)
   const { pages } = data
-  const revision = data.titleRevision ?? data.revision
+  const revision = data.editionRevision ?? data.titleRevision ?? data.revision
   if (
     data.page !== page ||
     !Number.isSafeInteger(pages) ||
@@ -216,7 +216,7 @@ export function observeHost(origin, update) {
     if (
       !last ||
       last !== snapshot ||
-      (response.titleRevision ?? response.revision) !== last.revision
+      (response.editionRevision ?? response.titleRevision ?? response.revision) !== last.revision
     )
       throw Error('Catalog changed')
     return {

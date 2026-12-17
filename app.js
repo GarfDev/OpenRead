@@ -30,7 +30,17 @@ import {
   IntegrityError,
   MissingPiecesError,
 } from './swarm.js'
-import { genreNames, genres, classification, bookTitle, cleanTitle } from './library.js'
+import { isbn13 } from './editions.js'
+import {
+  genreNames,
+  genres,
+  classification,
+  bookTitle,
+  cleanTitle,
+  cleanEdition,
+  editionLabel,
+  publication,
+} from './library.js'
 import { joinRoom, getRelaySockets } from 'trystero'
 
 const library = new Catalog()
@@ -120,11 +130,12 @@ async function persist(id) {
     )
   }
 }
-async function addLocal(file, sample = false) {
+async function addLocal(file, sample = false, edition) {
   const meta = sample
     ? { genre: 'Truyện ngắn', published: '2026-12-18' }
     : classification({
         title: $('bookTitle').value.trim() === bookTitle(file) ? '' : $('bookTitle').value,
+        edition,
         genre: $('bookGenre').value,
         published: $('published').value,
       })
@@ -154,7 +165,8 @@ function searchNetwork(immediate = false, composing = false) {
   show('searchScope', !!sources.length)
   if (!sources.length) return
   const { signal } = (pendingSearch = new AbortController())
-  const query = $('query').value.trim().toLowerCase()
+  const term = $('query').value.trim().toLowerCase()
+  const query = isbn13(term) || term
   const length = Array.from(query).length
   const hint = t(
     'Hosts and volunteer peers up to two hops away can see queries of 3–192 characters.',
@@ -391,7 +403,13 @@ for (const label of genres) {
 for (const btn of document.querySelectorAll('[data-close]'))
   btn.onclick = () => btn.closest('dialog').close()
 let example
+function clearEdition() {
+  $('bookAuthor').value = ''
+  $('editionFields').open = false
+  for (const input of $('editionFields').querySelectorAll('input')) input.value = ''
+}
 $('example').onclick = async () => {
+  clearEdition()
   const texts = await Promise.all(
     [...samples].map(
       async (id) => catalog.get(id).name.slice(0, -4) + '\n\n' + (await local.get(id).text()),
@@ -412,6 +430,7 @@ $('example').onclick = async () => {
   text('picked', t('Selected ', 'Đã chọn ') + example.name)
 }
 $('file').onchange = () => {
+  if (example) clearEdition()
   const file = $('file').files[0]
   $('bookTitle').value = file && goodFile(file) ? cleanTitle(bookTitle(file)) : ''
   if (example) {
@@ -422,6 +441,7 @@ $('file').onchange = () => {
   show('picked', false)
 }
 $('add').onclick = () => {
+  clearEdition()
   $('bookTitle').value = ''
   $('bookGenre').value = ''
   $('published').value = ''
@@ -459,6 +479,35 @@ $('publish').onclick = async () => {
     )
   if (!$('published').checkValidity())
     return text('problem', t('Invalid publication date.', 'Ngày phát hành không hợp lệ.'))
+  const fields = {
+    author: $('bookAuthor').value.trim(),
+    language: $('bookLanguage').value.trim(),
+    publisher: $('bookPublisher').value.trim(),
+    isbn: $('bookIsbn').value.trim(),
+    year: Number($('bookYear').value.trim()),
+    originalTitle: $('originalTitle').value.trim(),
+  }
+  if (fields.isbn && !isbn13(fields.isbn))
+    return text('problem', t('Check the ISBN or leave it blank.', 'Kiểm tra ISBN hoặc để trống.'))
+  const date = $('published').value
+  const year = $('bookYear').value.trim()
+  if (year && (!/^\d{4}$/.test(year) || !fields.year || (date && !date.startsWith(year))))
+    return text(
+      'problem',
+      t(
+        'Use a four-digit year matching the release date.',
+        'Nhập năm gồm bốn chữ số khớp với ngày phát hành.',
+      ),
+    )
+  const edition = cleanEdition(fields)
+  if (Object.keys(fields).some((k) => fields[k] && !edition?.[k]))
+    return text(
+      'problem',
+      t(
+        'Check the language code and shorten the edition details.',
+        'Kiểm tra mã ngôn ngữ và rút ngắn thông tin ấn bản.',
+      ),
+    )
   if (!$('rights').checked)
     return text(
       'problem',
@@ -471,7 +520,7 @@ $('publish').onclick = async () => {
     return text('problem', t('The limit is 50 seeded books.', 'Đã đủ 50 tệp đang seed.'))
   $('publish').disabled = true
   try {
-    const b = await addLocal(file)
+    const b = await addLocal(file, false, edition)
     if ($('remember').checked) await persist(b.id)
     $('upload').close()
     announce()
@@ -515,9 +564,9 @@ function details(id) {
   text('fileName', t('File name · ', 'Tên tệp · ') + b.name)
   text(
     'info',
-    genreLabel(b.genre) +
+    [b.edition?.author, editionLabel(b), genreLabel(b.genre)].filter(Boolean).join(' · ') +
       t(' · Published ', ' · Phát hành ') +
-      pubDate(b.published) +
+      pubDate(publication(b)) +
       ' · ' +
       fmt(b.size) +
       ' · ' +

@@ -25,14 +25,26 @@ struct Revision {
     revision: String,
     #[serde(rename = "titleRevision", skip_serializing_if = "Option::is_none")]
     title_revision: Option<String>,
+    #[serde(rename = "editionRevision", skip_serializing_if = "Option::is_none")]
+    edition_revision: Option<String>,
 }
 
 impl Revision {
     fn new(books: &Books) -> Self {
         let mut hash = Sha256::new();
         let mut titled: Option<Sha256> = None;
+        let mut detailed: Option<Sha256> = None;
         for book in books.values() {
             let m = &book.manifest;
+            if m.edition.is_some() && detailed.is_none() {
+                detailed = Some(titled.as_ref().unwrap_or(&hash).clone());
+            }
+            if let Some(h) = &mut detailed {
+                crate::library::hash_listing(h, &m.id, &m.name, m.title.as_deref());
+                if let Some(e) = &m.edition {
+                    e.hash(h)
+                }
+            }
             if m.title.is_some() && titled.is_none() {
                 titled = Some(hash.clone());
             }
@@ -43,6 +55,7 @@ impl Revision {
         }
         Self {
             revision: format!("{:x}", hash.finalize()),
+            edition_revision: detailed.map(|h| format!("{:x}", h.finalize())),
             title_revision: titled.map(|h| format!("{:x}", h.finalize())),
         }
     }
@@ -61,7 +74,13 @@ impl Catalog {
         let index = match previous {
             Some(old) if old.revision == revision && old.index.is_some() => old.index.clone(),
             _ => Some(Arc::new(SearchIndex::build(books.values().map(|b| {
-                (b.manifest.name.as_str(), b.manifest.title.as_deref())
+                (
+                    b.manifest.name.as_str(),
+                    crate::edition::index_text(
+                        b.manifest.title.as_deref(),
+                        b.manifest.edition.as_deref(),
+                    ),
+                )
             }))?)),
         };
         Ok(Self {
@@ -122,8 +141,9 @@ async fn catalog_page(
         "\"{}-{page}-{compact}-{}\"",
         current
             .revision
-            .title_revision
+            .edition_revision
             .as_ref()
+            .or(current.revision.title_revision.as_ref())
             .unwrap_or(&current.revision.revision),
         index_revision.as_deref().unwrap_or_default()
     );
@@ -182,6 +202,8 @@ struct Summary<'a> {
     name: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
     title: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    edition: Option<&'a crate::edition::Edition>,
     id: &'a str,
     size: u64,
 }
@@ -191,6 +213,7 @@ impl<'a> From<&'a Manifest> for Summary<'a> {
         Self {
             name: &m.name,
             title: m.title.as_deref(),
+            edition: m.edition.as_deref(),
             id: &m.id,
             size: m.size,
         }

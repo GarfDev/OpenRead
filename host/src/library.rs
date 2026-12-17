@@ -1,3 +1,4 @@
+use crate::edition::Edition;
 use openread_screen::{accepts, supported};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -17,6 +18,8 @@ pub struct Manifest {
     pub name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub edition: Option<Box<Edition>>,
     pub size: u64,
     pub id: String,
     parts: Vec<PieceHash>,
@@ -78,6 +81,7 @@ impl Book {
         path: PathBuf,
         name: String,
         title: Option<String>,
+        edition: Option<Box<Edition>>,
         original: Stamp,
         clamd: Option<&Path>,
     ) -> io::Result<Self> {
@@ -102,6 +106,7 @@ impl Book {
             manifest: Manifest {
                 name,
                 title,
+                edition,
                 size: original.size,
                 id: format!("{:x}", Sha256::digest(&bytes)),
                 parts,
@@ -128,7 +133,7 @@ pub fn valid_title(title: &str) -> bool {
             '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
 }
 
-fn read_titles(directory: &Path) -> io::Result<HashMap<String, String>> {
+fn read_titles(directory: &Path) -> io::Result<HashMap<String, serde_json::Value>> {
     let path = directory.join("openread.json");
     let metadata = match path.symlink_metadata() {
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(HashMap::new()),
@@ -178,13 +183,18 @@ pub fn scan(directory: &Path, previous: &Books, clamd: Option<&Path>) -> io::Res
         let Some(current) = path.symlink_metadata().ok().as_ref().and_then(stamp) else {
             continue;
         };
-        let title = titles.remove(&name).filter(|s| valid_title(s));
-        let book = match by_path
-            .get(&path)
-            .filter(|b| clamd.is_none() && b.stamp == current && b.manifest.title == title)
-        {
+        let (title, edition) = titles
+            .remove(&name)
+            .map(crate::edition::metadata)
+            .unwrap_or_default();
+        let book = match by_path.get(&path).filter(|b| {
+            clamd.is_none()
+                && b.stamp == current
+                && b.manifest.title == title
+                && b.manifest.edition == edition
+        }) {
             Some(b) => Arc::clone(b),
-            None => match Book::index(path, name, title, current, clamd) {
+            None => match Book::index(path, name, title, edition, current, clamd) {
                 Ok(book) => Arc::new(book),
                 Err(error) => {
                     eprintln!("Skipped file: {error}");

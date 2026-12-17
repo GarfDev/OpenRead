@@ -1,6 +1,7 @@
 mod clamd;
 mod config;
 mod discovery;
+mod edition;
 mod http;
 mod library;
 mod replicas;

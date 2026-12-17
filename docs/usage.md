@@ -20,7 +20,9 @@ Hover over the network status, focus it with Tab or tap it to see relay connecti
 
 Set **Book title** when sharing a file. A book titled **The Orchard** can download as `scan_001.pdf`. Both names are public. [Rust hosts](../host/README.md#book-titles) can set titles in `openread.json`.
 
-Search by title, filename or a full SHA-256 digest. Filters apply to books already in the browser. **Load more** fetches another page from a host.
+Add **Author** to group files under a title. For a translation, enter the original title too. Edition details are public. Expand a grouped title to compare editions, filenames and file hashes before downloading. Similar titles are suggestions only.
+
+Search by title, original title, author, ISBN, filename or a full SHA-256 digest. Filters apply to books already in the browser. **Load more** fetches another page from a host.
 
 After a 350 ms pause, OpenRead sends queries of 3–192 characters to compatible hosts and volunteer peers up to two hops away. They can record your terms. Each host can return 50 matches across its library. Volunteers can add 20 more in total. A missing result may mean the source is offline or outside search range.
 

@@ -1,4 +1,4 @@
-import { bookTitle, byDate, inCategory } from './library.js'
+import { searchFields, bookTitle, byDate, inCategory } from './library.js'
 import { CHUNK, MAX_BOOKS, goodHash, sameListing, sameContent, snapshot, type } from './swarm.js'
 
 const MAX_PEER_BOOKS = 500
@@ -126,6 +126,13 @@ export class Catalog {
       if (previous && known.title === previous.title && known.name === book.name)
         known.title = book.title
       else known.title ||= book.title
+      if (
+        previous &&
+        known.name === book.name &&
+        JSON.stringify(known.edition) === JSON.stringify(previous.edition)
+      )
+        known.edition = book.edition
+      else known.edition ||= book.edition
       known.genre ||= book.genre
       known.published ||= book.published
       return
@@ -200,7 +207,7 @@ export class Catalog {
     const rows = []
     for (const book of this.books.values()) {
       const row = this.describe(book, session)
-      row.searchText = [book.title, book.name, book.id].join('\n').toLowerCase()
+      row.searchText = [...searchFields(book), book.id].join('\n').toLowerCase()
       rows.push(row)
     }
     const byName = new Intl.Collator(language).compare

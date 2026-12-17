@@ -46,6 +46,7 @@ function postingsChanged(previous, books, shards) {
       !old ||
       old.name !== book.name ||
       old.title !== book.title ||
+      JSON.stringify(old.edition) !== JSON.stringify(book.edition) ||
       old.size !== book.size ||
       old.genre !== book.genre ||
       old.published !== book.published

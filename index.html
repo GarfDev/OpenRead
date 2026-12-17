@@ -435,8 +435,33 @@
     #metadata {
       grid-template-columns: 1fr 1fr;
     }
-    #metadata label:first-child {
+    #metadata label {
+      margin: 2px 0;
+    }
+    #metadata .wide {
       grid-column: 1 / -1;
+    }
+    #rows .work,
+    #rows .edition {
+      white-space: normal;
+      overflow-wrap: anywhere;
+      text-align: left;
+    }
+    #rows .work {
+      border-block: 1px solid #987c564d;
+    }
+    #rows .work button {
+      font-weight: bold;
+      text-align: left;
+    }
+    #rows .edition {
+      font-weight: bold;
+      background: #96713d1a;
+      padding-inline-start: 18px;
+      font-size: 13px;
+    }
+    #rows .variant {
+      padding-inline-start: 24px;
     }
     #range {
       display: flex;
@@ -529,9 +554,6 @@
       }
       .compact:before {
         content: '';
-      }
-      td small:not(.compact):not(.bookmeta) {
-        display: inline;
       }
       td .title {
         display: block;
@@ -839,7 +861,7 @@
         type="search"
         id="query"
         aria-label="Find books"
-        placeholder="Title, filename or SHA-256"
+        placeholder="Title, author, ISBN, file or SHA-256"
         autocomplete="off"
       /><button class="primary">Search</button>
     </form>
@@ -935,7 +957,7 @@
       <button id="nextPage">Next</button>
     </div>
     <div id="moreHosts" class="links" hidden></div>
-    <footer><span id="version">OpenRead · v0.14.4 · MIT</span></footer>
+    <footer><span id="version">OpenRead · v0.15.0 · MIT</span></footer>
   </main>
   <dialog id="disclaimer" aria-labelledby="disclaimerTitle">
     <h2 id="disclaimerTitle" tabindex="-1" autofocus>Your responsibilities</h2>
@@ -1047,7 +1069,8 @@
     <p id="picked" role="status" hidden></p>
     <input type="file" id="file" aria-label="Choose a book" />
     <div id="metadata">
-      <label>Book title<input type="text" id="bookTitle" maxlength="160" /></label>
+      <label class="wide">Book title<input type="text" id="bookTitle" maxlength="160" /></label>
+      <label class="wide">Author<input type="text" id="bookAuthor" maxlength="160" /></label>
       <label
         >Genre<select id="bookGenre">
           <option value="">Uncategorized</option>
@@ -1056,6 +1079,31 @@
         >Release date<input type="date" id="published" min="0001-01-01" max="9999-12-31"
       /></label>
     </div>
+    <details id="editionFields">
+      <summary>Edition details (optional)</summary>
+      <label
+        >ISBN<input id="bookIsbn" type="text" maxlength="32" placeholder="ISBN-10 / ISBN-13"
+      /></label>
+      <label
+        >Book language<input
+          id="bookLanguage"
+          type="text"
+          maxlength="12"
+          placeholder="en, vi, pt-BR"
+      /></label>
+      <label>Publisher<input id="bookPublisher" type="text" maxlength="160" /></label>
+      <label
+        >Publication year<input
+          id="bookYear"
+          type="text"
+          inputmode="numeric"
+          maxlength="4"
+          placeholder="1998"
+      /></label>
+      <label
+        >Original title for translations<input id="originalTitle" type="text" maxlength="160"
+      /></label>
+    </details>
     <small>Use this edition’s date or leave it blank.</small
     ><label><input type="checkbox" id="rights" /> I have permission to share this copy.</label
     ><label

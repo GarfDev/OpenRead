@@ -40,11 +40,22 @@ To display a title that differs from the filename, put an optional UTF-8 `openre
 ```json
 {
   "scan_001.pdf": "The Orchard",
-  "vol-02.epub": "Vườn cây"
+  "vol-02.epub": {
+    "title": "Vườn cây",
+    "originalTitle": "The Orchard",
+    "author": "A. Writer",
+    "language": "vi",
+    "publisher": "Example Press",
+    "year": 2025
+  }
 }
 ```
 
-The next scan updates the catalog and search index. The browser still saves `scan_001.pdf`. A title is public metadata. The host never serves the mapping file. Use plain strings of up to 160 UTF-16 units without surrounding whitespace, control characters or directional overrides.
+Each value can be a title string or an object with optional fields. Add `"isbn"` as a string for an ISBN-10 or ISBN-13. The host checks its checksum and indexes the ISBN-13. Use language codes such as `en` or `pt-BR` and an integer year from 1 to 9999. The normalized edition fields together may occupy up to 380 bytes of compact UTF-8 JSON, excluding the title.
+
+All these fields are public. To group translations, use the same author and original title. Search matches titles, authors, ISBNs, filenames and full digests.
+
+The next scan updates the catalog and search index. The browser still saves `scan_001.pdf`. The host never serves the mapping file. Use plain strings of up to 160 UTF-16 units without surrounding whitespace, control characters or directional overrides.
 
 If the map is missing or unreadable, the browser shows filenames without their final extension. The host ignores invalid titles and rejects symlinks and hard links to the map.
 

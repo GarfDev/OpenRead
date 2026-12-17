@@ -62,6 +62,34 @@ try {
     await p.waitForSelector('#details', { state: 'hidden' })
     console.log('PASS', name)
   }
+  for (const [i, isbn] of ['0306406152', '9780306406157', '0-8044-2957-X'].entries()) {
+    await p.click('#add')
+    await p.setInputFiles('#file', {
+      name: 'scan-' + i + '.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('Synthetic story ' + i),
+    })
+    await p.fill('#bookTitle', 'The Orchard')
+    await p.fill('#bookAuthor', 'A. Writer')
+    await p.click('#editionFields summary')
+    await p.fill('#bookIsbn', isbn)
+    await p.check('#rights')
+    await p.click('#publish')
+    await p.waitForSelector('#upload', { state: 'hidden' })
+  }
+  await p.fill('#query', 'a. writer')
+  const toggle = p.locator('#rows .work button[aria-expanded]')
+  assert.equal(await toggle.getAttribute('aria-expanded'), 'false')
+  await toggle.click()
+  assert.equal(await p.locator('#rows td.edition').count(), 2)
+  assert.equal(await p.locator('#rows td.variant').count(), 3)
+  const second = p.locator('#rows tr[data-id]').filter({ hasText: 'scan-1.txt' })
+  const [file] = await Promise.all([p.waitForEvent('download'), second.locator('.primary').click()])
+  assert.equal(file.suggestedFilename(), 'scan-1.txt')
+  assert.deepEqual(await readFile(await file.path()), Buffer.from('Synthetic story 1'))
+  await p.fill('#query', '0-306-40615-2')
+  assert.match(await p.locator('#rows .work').textContent(), /1 edition · 2 files/)
+  console.log('PASS two editions, three downloads, original bytes and ISBN filtering')
   assert.deepEqual(requests, [])
   assert.deepEqual(errors, [])
 } finally {

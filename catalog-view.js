@@ -1,6 +1,7 @@
 import { $, text, show, genreLabel, pubDate, fmt, amount } from './ui.js'
 import { t } from './preferences.js'
-import { bookTitle } from './library.js'
+import { groupBooks, isbn13 } from './editions.js'
+import { bookTitle, editionLabel, publication } from './library.js'
 import { type } from './swarm.js'
 
 function rowStatus(book, connected) {
@@ -26,6 +27,8 @@ export function createCatalogView(
   library,
   { session, details, saveFile, ask, onQuery = () => {} },
 ) {
+  let expanded,
+    filePage = 0
   let sort = 'published'
   let direction = -1
   const pageSize = 100
@@ -41,7 +44,7 @@ export function createCatalogView(
   function render() {
     const { connected, activeId } = session()
     const filters = {
-      query: $('query').value.trim().toLowerCase(),
+      query: isbn13($('query').value.trim()) || $('query').value.trim().toLowerCase(),
       format: $('type').value,
       view: $('status').value,
       genre: $('genre').value,
@@ -87,7 +90,12 @@ export function createCatalogView(
           )
         : t('No matching books.', 'Không có sách phù hợp.'),
     )
-    text('total', amount(rows.length, 'book', 'tựa sách'))
+    const groups = groupBooks(rows)
+    text(
+      'total',
+      amount(groups.length, 'book', 'tựa sách') +
+        (groups.length === rows.length ? '' : ' · ' + amount(rows.length, 'file', 'tệp')),
+    )
     text(
       'stats',
       library.seeds.size +
@@ -101,26 +109,108 @@ export function createCatalogView(
     show('empty', !rows.length)
 
     const key = JSON.stringify(filters)
-    if (key !== lastFilters) page = 0
+    if (key !== lastFilters) {
+      page = 0
+      expanded = undefined
+    }
     lastFilters = key
-    const pages = Math.max(1, Math.ceil(rows.length / pageSize))
+    const pages = Math.max(1, Math.ceil(groups.length / pageSize))
     page = Math.min(page, pages - 1)
     show('pageNav', pages > 1)
     text('pageNumber', page + 1 + ' / ' + pages)
     $('prevPage').disabled = page === 0
     $('nextPage').disabled = page === pages - 1
-    for (const b of rows.slice(page * pageSize, (page + 1) * pageSize))
-      renderRow(b, connected, activeId)
+    for (const work of groups.slice(page * pageSize, (page + 1) * pageSize)) {
+      if (!work.editions || work.count === 1) {
+        renderRow(work.first || work, connected, activeId, work.similar)
+        continue
+      }
+      const open = expanded === work.key
+      const cell = heading('work')
+      const toggle = button(
+        (open ? '▾ ' : '▸ ') + work.title,
+        () => {
+          expanded = open ? undefined : work.key
+          filePage = 0
+          const index = cell.parentElement.sectionRowIndex
+          render()
+          $('rows').rows[index]?.querySelector('button')?.focus({ preventScroll: true })
+        },
+        'title',
+      )
+      toggle.setAttribute('aria-expanded', String(open))
+      const info = document.createElement('small')
+      info.textContent = [
+        work.author,
+        amount(work.editions.size, 'edition', 'ấn bản'),
+        amount(work.count, 'file', 'tệp'),
+        similarLabel(work.similar),
+      ]
+        .filter(Boolean)
+        .join(' · ')
+      cell.append(toggle, info)
+      if (!open) continue
+      filePage = Math.min(filePage, Math.ceil(work.count / pageSize) - 1)
+      if (work.count > pageSize) {
+        const prev = button(t('Previous', 'Trang trước'), () => {
+          filePage--
+          render()
+        })
+        const next = button(t('Next', 'Trang sau'), () => {
+          filePage++
+          render()
+        })
+        prev.disabled = !filePage
+        next.disabled = (filePage + 1) * pageSize >= work.count
+        cell.append(
+          prev,
+          ' ' + (filePage + 1) + ' / ' + Math.ceil(work.count / pageSize) + ' ',
+          next,
+        )
+      }
+      let offset = 0
+      for (const files of work.editions.values()) {
+        const start = filePage * pageSize - offset
+        const visible = files.slice(Math.max(0, start), Math.max(0, start + pageSize))
+        offset += files.length
+        if (!visible.length) continue
+        heading('edition').textContent =
+          editionLabel(visible[0], true) || t('Edition unknown', 'Chưa rõ ấn bản')
+        for (const b of visible) renderRow(b, connected, activeId, null, true)
+        if (offset >= (filePage + 1) * pageSize) break
+      }
+    }
   }
-  function renderRow(b, connected, activeId) {
+  function heading(style) {
+    const cell = $('rows').insertRow().insertCell()
+    cell.colSpan = 8
+    cell.className = style
+    return cell
+  }
+  function similarLabel(name) {
+    return name ? t('Similar title · ', 'Tên gần giống · ') + name : ''
+  }
+  function renderRow(b, connected, activeId, similar, grouped = false) {
     const tr = $('rows').insertRow(),
       title = tr.insertCell(),
       ext = type(b.name)
     tr.dataset.id = b.id
+    if (grouped) title.className = 'variant'
     title.append(button(bookTitle(b), () => details(b.id), 'title'))
+    if (!grouped) {
+      const label = [b.edition?.author, editionLabel(b), similarLabel(similar)]
+        .filter(Boolean)
+        .join(' · ')
+      if (label) {
+        const meta = document.createElement('small')
+        meta.textContent = label
+        title.append(meta)
+      }
+    }
     const note = document.createElement('small')
 
     note.textContent = (b.title ? b.name + ' · ' : '') + rowStatus(b, connected)
+    if (grouped) note.append(' · SHA-256 ' + b.id.slice(0, 10) + '…')
     const { partialCount } = b
     if (partialCount) note.append(' · ' + partialCount + t(' partial sources', ' peer góp phần'))
     const compact = document.createElement('small')
@@ -128,10 +218,10 @@ export function createCatalogView(
     compact.textContent = ext + ' · ' + fmt(b.size)
     const description = document.createElement('small')
     description.className = 'bookmeta'
-    description.textContent = genreLabel(b.genre) + ' · ' + pubDate(b.published)
+    description.textContent = genreLabel(b.genre) + ' · ' + pubDate(publication(b))
     title.append(note, compact, description)
     tr.insertCell().textContent = genreLabel(b.genre)
-    tr.insertCell().textContent = pubDate(b.published)
+    tr.insertCell().textContent = pubDate(publication(b))
     const badge = document.createElement('span')
     badge.className = 'format ' + ext.toLowerCase()
     badge.textContent = ext

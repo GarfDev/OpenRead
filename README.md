@@ -41,9 +41,15 @@ The [relay panel](relay-panel.js) tracks WebSocket state separately from Nostr r
 
 **Rust.** [Discovery](host/src/discovery.rs) listens for signed Nostr events by default. Only hosts configured with `--public-origin` announce an address. A receiver checks the signature and timestamp, then matches the signing key against the HTTPS catalog. Use `--no-discovery` for an isolated host. [Operator options](host/README.md#neighbor-indexes)
 
-## Search by title, filename or digest
+## Search and group books
 
-A record can display **The Orchard** while the download remains `scan-01.txt`. The optional `title` comes from the share form or [openread.json](host/README.md#book-titles). Without it, the browser displays the filename stem. The original `name` determines file type, screening and download name. The SHA-256 of the bytes identifies the book.
+A record can display **The Orchard** while the download remains `scan-01.txt`. The optional `title` comes from the share form or [openread.json](host/README.md#book-titles). Without it, the browser displays the filename stem. The original `name` determines file type, screening and download name. SHA-256 identifies the file. Two peers sharing identical bytes supply one download.
+
+[editions.js](editions.js) groups filtered results in the browser. For example, two scans of one edition and a translation can appear under one work with two edition headings and three downloads.
+
+- **Work.** Match author and title after Unicode normalization. Set the same `originalTitle` on translations. Without an author, only records with the same valid ISBN can group together.
+- **Edition.** Compare the canonical ISBN-13, language, publisher and publication year. Without ISBN, all three other fields must be present and match. Incomplete records stay separate.
+- **File.** Each distinct digest keeps its filename, sources, verification and download action. A similar-title hint never combines works. OpenRead does not compare book text.
 
 The browser filters loaded rows immediately. After 350 ms without typing, it sends a query of 3–192 characters to configured search hosts and at most three volunteer peers. Search coverage depends on the peers currently reachable.
 
@@ -54,7 +60,7 @@ The browser filters loaded rows immediately. After 350 ms without typing, it sen
   <img src="docs/index.svg" alt="The query orchard routes by orc to slot 43. A full substring check eliminates Orca and keeps The Orchard." />
 </picture>
 
-[peer-index.js](peer-index.js) indexes overlapping three-character sequences from the title and filename, plus the exact digest. Each seeder assigns 64 slots to its connected volunteers using rendezvous hashing. Up to two volunteers hold each slot. A routing bitset helps the requester choose whom to ask.
+[peer-index.js](peer-index.js) indexes overlapping three-character sequences from the title, original title, author, ISBN and filename, plus the exact digest. Each seeder assigns 64 slots to its connected volunteers using rendezvous hashing. Up to two volunteers hold each slot. A routing bitset helps the requester choose whom to ask.
 
 For `orchard`, a volunteer looks up `orc` and checks the entire query against each candidate. It answers from RAM. When the requester selects a result, [discovery.js](discovery.js) asks the seeder for a temporary room ticket. The requester then connects directly to the seeder.
 
@@ -67,9 +73,9 @@ Volunteering is on by default. Disabling **Help peers search** clears the in-mem
   <img src="docs/replicas.svg" alt="A Rust host stages 126 listings across three pages and checks the revision before making the index searchable." />
 </picture>
 
-[Axum](host/src/http.rs) serves the local catalog. [SQLite FTS5](host/src/search.rs) indexes title and filename in separate columns. Exact digests go straight to the book map.
+[Axum](host/src/http.rs) serves the local catalog. [SQLite FTS5](host/src/search.rs) indexes the filename separately from the title, original title, author and ISBN. Exact digests go straight to the book map.
 
-[Replicas](host/src/replicas.rs) import 50 summaries per page into temporary SQLite databases. A title edit changes `titleRevision` while older clients can still verify the filename-based `revision`. A failed refresh removes that source. The host has no fixed peer or title count. Disk use and query work grow with the number of indexed libraries.
+[Replicas](host/src/replicas.rs) import 50 summaries per page into temporary SQLite databases. A metadata edit changes `editionRevision`. Older clients can still verify `titleRevision` or the filename-based `revision`. A failed refresh removes that source. The host has no fixed peer or title count. Disk use and query work grow with the number of indexed libraries.
 
 A search returns up to 50 local matches and five neighboring hosts per page. The browser contacts a suggested host only after the user saves its address. Replicas hold listings. Downloads still need a live source.
 
@@ -105,14 +111,14 @@ npm run check
 
 ## Focused tests
 
-| Area               | Entry points                                                                | Test                                                        |
-| ------------------ | --------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| UI and themes      | [index.html](index.html), [app.js](app.js), [catalog view](catalog-view.js) | `npm run test:ui`                                           |
-| Titles and filters | [library.js](library.js), [catalog.js](catalog.js)                          | `node --test tests/catalog.test.mjs tests/library.test.mjs` |
-| Volunteer routing  | [peer-network.js](peer-network.js), [peer-index.js](peer-index.js)          | `node --test tests/peer*.test.mjs`                          |
-| Host search        | [webseeds.js](webseeds.js), [replicas.rs](host/src/replicas.rs)             | `npm run test:host`                                         |
-| Piece scheduler    | [swarm.js](swarm.js)                                                        | `node --test tests/swarm.test.mjs`                          |
-| File checks        | [screen.js](screen.js)                                                      | `node --test tests/security.test.mjs`                       |
+| Area               | Entry points                                                                | Test                                                                                |
+| ------------------ | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| UI and themes      | [index.html](index.html), [app.js](app.js), [catalog view](catalog-view.js) | `npm run test:ui`                                                                   |
+| Titles and filters | [library.js](library.js), [catalog.js](catalog.js)                          | `node --test tests/catalog.test.mjs tests/library.test.mjs tests/editions.test.mjs` |
+| Volunteer routing  | [peer-network.js](peer-network.js), [peer-index.js](peer-index.js)          | `node --test tests/peer*.test.mjs`                                                  |
+| Host search        | [webseeds.js](webseeds.js), [replicas.rs](host/src/replicas.rs)             | `npm run test:host`                                                                 |
+| Piece scheduler    | [swarm.js](swarm.js)                                                        | `node --test tests/swarm.test.mjs`                                                  |
+| File checks        | [screen.js](screen.js)                                                      | `node --test tests/security.test.mjs`                                               |
 
 See [Contributing](CONTRIBUTING.md) for network tests, tab suspension, iPad checks and benchmarks.
 

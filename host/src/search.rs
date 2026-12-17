@@ -10,7 +10,7 @@ pub fn phrase(query: &str) -> String {
 }
 
 impl SearchIndex {
-    pub fn build<'a>(names: impl Iterator<Item = (&'a str, Option<&'a str>)>) -> Result<Self> {
+    pub fn build<'a>(names: impl Iterator<Item = (&'a str, Option<String>)>) -> Result<Self> {
         let mut db = Connection::open_in_memory()?;
         db.execute_batch("CREATE VIRTUAL TABLE titles USING fts5(name, title, content='', tokenize='trigram case_sensitive 1')")?;
         let tx = db.transaction()?;
@@ -18,11 +18,7 @@ impl SearchIndex {
             let mut insert =
                 tx.prepare("INSERT INTO titles(rowid,name,title) VALUES (?1,?2,?3)")?;
             for (i, (name, title)) in names.enumerate() {
-                insert.execute((
-                    (i + 1) as i64,
-                    name.to_lowercase(),
-                    title.map(str::to_lowercase),
-                ))?;
+                insert.execute(((i + 1) as i64, name.to_lowercase(), title))?;
             }
         }
         tx.commit()?;

@@ -20,7 +20,9 @@ Rê chuột, nhấn Tab hoặc chạm vào trạng thái mạng để xem danh s
 
 Khi chia sẻ, bạn có thể đặt **Tên sách** là **Vườn cây** cho tệp `scan_001.pdf`. Người khác thấy cả hai tên và tải về đúng tệp `scan_001.pdf`. [Host Rust](../host/README.md#book-titles) có thể đặt tên sách trong `openread.json`.
 
-Nhập tên sách, tên tệp hoặc dán mã SHA-256 đầy đủ. Bộ lọc chỉ áp dụng cho sách đã có trong danh mục trên máy. **Xem thêm từ…** tải thêm một trang từ host.
+Điền **Tác giả** để nhóm các tệp cùng tên sách. Với bản dịch, điền thêm tên gốc. Thông tin ấn bản sẽ được công khai. Bấm vào nhóm để so sánh ấn bản, tên tệp và mã SHA-256 trước khi tải. Các tên gần giống chỉ hiện dưới dạng gợi ý.
+
+Nhập tên sách, tên gốc, tác giả, ISBN, tên tệp hoặc mã SHA-256 đầy đủ. Bộ lọc chỉ áp dụng cho sách đã có trong danh mục trên máy. **Xem thêm từ…** tải thêm một trang từ host.
 
 Khi bạn ngừng gõ 350 ms, OpenRead gửi từ khóa dài 3–192 ký tự đến các host hỗ trợ tìm kiếm và peer tự nguyện trong phạm vi hai bước. Họ có thể ghi lại từ khóa. Mỗi host trả về tối đa 50 kết quả. Các peer tự nguyện bổ sung tổng cộng tối đa 20 kết quả. Nếu chưa tìm thấy sách, nguồn có thể đang ngoại tuyến hoặc nằm ngoài phạm vi tìm kiếm.
 
