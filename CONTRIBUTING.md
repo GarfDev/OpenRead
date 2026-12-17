@@ -2,6 +2,14 @@
 
 Keep changes focused. Describe the user-visible problem, test results, limitations and any changes to storage or wire compatibility. Include a regression test for scheduling, integrity or consent changes. Update PROTOCOL.md and change the room namespace for incompatible changes. Contributions are accepted under the [MIT license](LICENSE).
 
+## Code boundaries
+
+- Keep catalog queries and seed permissions in [catalog.js](catalog.js). A view can show a disabled button, but the upload path must check permission again after an asynchronous read.
+- Give each transport a `request(id, index, signal)` method that resolves to bytes. Keep socket events, URLs and deadlines inside the adapter. Exercise reconnects with [a fake room](tests/peer-network.test.mjs) before testing on public relays.
+- Route incoming and restored bytes through `acceptPiece()`. Only call `addVerified()` after the complete file passes screening. A matching hash alone cannot establish that a document is safe.
+- Return typed failures from the transfer engine. Translate them at the UI boundary. Avoid branching on error text or rendering raw peer errors.
+- In Rust, build the next catalog before taking the write lock. Release read locks before file I/O. Keep CLI parsing testable without a listening socket.
+
 ## Local verification
 
 Use Node.js 24. Run `npm ci --ignore-scripts`, `npm run check`, and `npm audit --omit=dev`. Use `npx prettier --write .` for formatting. The offline test suite uses synthetic data. CI requires no secrets and does not connect to public P2P infrastructure.
@@ -12,7 +20,7 @@ After building, run `npm run test:ui` with Chrome installed. This offline check 
 
 ## Optional real-network test
 
-With desktop Chrome installed, run `npm run test:network` only if public Nostr and STUN access is acceptable. The test uses three separate Chrome processes on one host with a random test namespace. It uses synthetic bytes, tests automatic connection on startup, recovery from a simulated outage, integrity, filtering, reseeding and withdrawal, then delays one source to check redistribution from an incomplete copy. The synthetic .mobi filename exercises filtering and binary transport only. A screenshot is saved as preview.png. Network availability affects this test.
+With desktop Chrome installed, run `npm run test:network` only if public Nostr and STUN access is acceptable. The test uses three separate Chrome processes on one host with a random test namespace. It uses synthetic bytes, tests automatic connection on startup, recovery from a simulated outage, integrity, filtering, reseeding and withdrawal, then delays one source to verify that an incomplete copy is never redistributed. The synthetic .mobi filename exercises filtering and binary transport only. A screenshot is saved as preview.png. Network availability affects this test.
 
 Three additional opt-in checks use the same public relay and STUN services with randomly isolated test rooms and synthetic data.
 

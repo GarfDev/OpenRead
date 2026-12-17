@@ -1,0 +1,120 @@
+use std::{net::SocketAddr, path::PathBuf, time::Duration};
+
+const HELP: &str =
+    "openread-host [--listen 127.0.0.1:7331] [--scan-seconds 30] [--clamd SOCKET] [--check] --share DIRECTORY
+
+Share supported books directly inside DIRECTORY. All clients that can reach
+this endpoint can download them. You are responsible for the files you serve,
+redistribution rights and network access. File checks cannot rule out malware.
+--clamd requires a clean scan via a local ClamAV Unix socket at each index pass.
+--check indexes the directory and exits without opening a network socket.
+For public access use a reverse proxy with HTTPS. Ctrl-C stops the host.";
+
+pub struct Config {
+    pub dir: PathBuf,
+    pub addr: SocketAddr,
+    pub period: Duration,
+    pub check: bool,
+    pub clamd: Option<PathBuf>,
+}
+
+pub fn parse(mut args: impl Iterator<Item = String>) -> Result<Option<Config>, String> {
+    let mut dir = None;
+    let mut addr = "127.0.0.1:7331".parse().unwrap();
+    let mut seconds = 30u64;
+    let mut check = false;
+    let mut clamd = None;
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--help" | "-h" => {
+                println!("{HELP}");
+                return Ok(None);
+            }
+            "--version" | "-V" => {
+                println!("openread-host {}", env!("CARGO_PKG_VERSION"));
+                return Ok(None);
+            }
+            "--share" if dir.is_none() => {
+                dir = Some(PathBuf::from(args.next().ok_or("Missing directory")?))
+            }
+            "--listen" => {
+                addr = args
+                    .next()
+                    .ok_or("Missing address")?
+                    .parse()
+                    .map_err(|_| "Expected an IP:port")?
+            }
+            "--scan-seconds" => {
+                seconds = args
+                    .next()
+                    .ok_or("Missing interval")?
+                    .parse()
+                    .map_err(|_| "Invalid interval")?
+            }
+            "--clamd" if clamd.is_none() => {
+                clamd = Some(PathBuf::from(args.next().ok_or("Missing ClamAV socket")?))
+            }
+            "--check" => check = true,
+            _ => return Err(format!("Unknown or duplicate argument: {arg}")),
+        }
+    }
+    if !(2..=86400).contains(&seconds) {
+        return Err("Scan interval must be 2–86400 seconds".into());
+    }
+    let dir = dir.ok_or("Choose a dedicated directory with --share DIRECTORY")?;
+    Ok(Some(Config {
+        dir,
+        addr,
+        period: Duration::from_secs(seconds),
+        check,
+        clamd,
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(items: &[&str]) -> impl Iterator<Item = String> {
+        items.iter().map(|s| s.to_string())
+    }
+
+    #[test]
+    fn defaults_to_loopback_and_requires_an_explicit_directory() {
+        assert!(parse(args(&[])).is_err());
+        let cfg = parse(args(&["--share", "books"])).unwrap().unwrap();
+        assert!(cfg.addr.ip().is_loopback());
+        assert_eq!(cfg.period, Duration::from_secs(30));
+        assert!(!cfg.check);
+        assert!(cfg.clamd.is_none());
+    }
+
+    #[test]
+    fn validates_scan_interval_in_check_mode() {
+        for (value, valid) in [("1", false), ("2", true), ("86400", true), ("86401", false)] {
+            let result = parse(args(&[
+                "--check",
+                "--share",
+                "books",
+                "--scan-seconds",
+                value,
+            ]));
+            assert_eq!(result.is_ok(), valid);
+            if valid {
+                assert!(result.unwrap().unwrap().check);
+            }
+        }
+    }
+
+    #[test]
+    fn rejects_ambiguous_share_or_scanner_configuration() {
+        for flag in ["--share", "--clamd"] {
+            assert!(
+                parse(args(&[
+                    "--share", "books", "--clamd", "socket", flag, "other"
+                ]))
+                .is_err()
+            );
+        }
+    }
+}

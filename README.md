@@ -29,42 +29,41 @@ npm run check
 
 The browser owns the catalog and decides which pieces to request. This keeps a browser-only swarm usable without an OpenRead backend. A Rust host adds an always-on source for operators who want to keep files available after closing a tab. It speaks a small HTTP API so it can run without a WebRTC stack or a browser process.
 
-| Component               | Implementation                                              | Responsibility                                                                                                               |
-| ----------------------- | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| Browser client          | [JavaScript ES modules](app.js), [HTML and CSS](index.html) | Owns the DOM, peer sessions, local catalog and sharing consent.                                                              |
-| Signaling and transport | [Trystero](package.json), Nostr, WebRTC DataChannels        | Nostr relays carry connection signals. Connected browsers exchange catalogs, availability and file bytes over WebRTC.        |
-| Transfer engine         | [swarm.js](swarm.js), Web Crypto, typed arrays              | Validates manifests, picks scarce pieces, retries requests and verifies SHA-256.                                             |
-| Recovery                | [storage.js](storage.js), IndexedDB, sessionStorage         | Stores complete files and partial bytes separately. The current tab retains the manifest, transfer token and sharing choice. |
-| HTTP sources            | [webseeds.js](webseeds.js), Fetch, AbortController          | Polls trusted origins and exposes their books and piece requests to the same scheduler as WebRTC.                            |
-| Native host             | [Rust 2024](host/Cargo.toml), Tokio, Axum, Serde, sha2      | Indexes a directory and serves manifests, pieces and the embedded web app on Linux and macOS.                                |
+| Component               | Implementation                                                                   | Responsibility                                                                                                               |
+| ----------------------- | -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Browser client          | [app.js](app.js), [catalog-view.js](catalog-view.js), [HTML and CSS](index.html) | Wires browser events to the catalog and renders search results, dialogs and transfer progress.                               |
+| Catalog                 | [catalog.js](catalog.js), [library.js](library.js)                               | Tracks local copies, sharing consent and source availability. Filters and sorts results without a DOM.                       |
+| Signaling and transport | [peer-network.js](peer-network.js), [Trystero](package.json), WebRTC             | Nostr relays carry connection signals. Connected browsers exchange catalogs and file bytes over WebRTC.                      |
+| Transfer engine         | [swarm.js](swarm.js), Web Crypto, typed arrays                                   | Validates manifests, picks scarce pieces, retries requests and verifies SHA-256.                                             |
+| Recovery                | [storage.js](storage.js), IndexedDB, sessionStorage                              | Stores complete files and partial bytes separately. The current tab retains the manifest, transfer token and sharing choice. |
+| HTTP sources            | [webseeds.js](webseeds.js), Fetch, AbortController                               | Polls trusted origins and exposes their books and piece requests to the same scheduler as WebRTC.                            |
+| Native host             | [Rust 2024](host/Cargo.toml), Tokio, Axum, Serde, sha2                           | Indexes a directory and serves manifests, pieces and the embedded web app on Linux and macOS.                                |
 
 [build.mjs](build.mjs) bundles `app.js` with esbuild and inlines it into `index.html`. The resulting **[OpenRead.html](OpenRead.html) is a tracked build artifact**. Edit the sources and rebuild it before committing. The Rust binary embeds that exact file with `include_str!`, so rebuild the HTML before compiling the host when changing both.
 
 ## 1. WebRTC signaling through Nostr
 
-[connect()](app.js) calls Trystero’s `joinRoom()` with app ID `openread-p2p-v3` and room `community`. Trystero exchanges signaling events over WebSockets. STUN helps each browser discover a server-reflexive ICE candidate, the address and port seen outside its NAT.
+[connect()](peer-network.js) calls Trystero’s `joinRoom()` with app ID `openread-p2p-v3` and room `community`. Trystero exchanges signaling events over WebSockets. STUN helps each browser discover a server-reflexive ICE candidate, the address and port seen outside its NAT.
 
 ![Sequence diagram of two Trystero peers gathering addresses with STUN, exchanging SDP offers and answers through Nostr, and opening a direct WebRTC data channel.](docs/signaling.svg)
 
 This is one successful connection. Candidate gathering can overlap signaling. ICE tests candidate pairs, then DTLS secures the selected path. The browsers carry SCTP data over that path. OpenRead configures no TURN fallback, so two peers can reach the same relays and still fail to connect.
 
-Once a peer joins, [listen()](app.js) uses Trystero actions for catalog snapshots and piece requests. It also accepts legacy `have` messages. The [wire protocol](PROTOCOL.md) documents message sizes, content IDs and compatibility.
+Once a peer joins, [listen()](peer-network.js) uses Trystero actions for catalog snapshots and piece requests. It also accepts legacy `have` messages. The [wire protocol](PROTOCOL.md) documents message sizes, content IDs and compatibility.
 
 ## 2. WebRTC and HTTP in one scheduler
 
-[app.js](app.js) maintains a single `Map` keyed by peer ID or `host:` plus origin. A WebRTC catalog arrives through `list.onMessage()`. [observeHost()](webseeds.js) polls the HTTP catalog and adds a `request` function to its source record. Hosts come from the page origin or explicit configuration. Peer catalogs cannot add URLs.
+[Catalog.updateSource()](catalog.js) maintains a single source map. [The WebRTC adapter](peer-network.js) registers each connection under `peer:<id>`. [observeHost()](webseeds.js) supplies optional HTTP sources under `host:<origin>`. Hosts come from the page origin or explicit configuration. Peer catalogs cannot add URLs.
 
 ![Catalog and HTTP adapters feed a shared source map. The scheduler picks a source for each index. Trystero and Fetch both return a Uint8Array to the same verifier.](docs/transport.svg)
 
-The diagram shows two concurrent requests for **different indices**. [providers()](swarm.js) checks each source against the pinned manifest, then `pickPiece()` chooses the rarest available piece. The callback in `download()` dispatches it according to the source record.
+The diagram shows two concurrent requests for **different indices**. [providers()](swarm.js) checks each source against the pinned manifest, then `pickPiece()` chooses the rarest available piece. Every source implements the same asynchronous operation. The scheduler passes the pinned book ID, the piece index and the transfer’s abort signal.
 
 ```js
-const source = peers.get(pid)
-if (source?.request) return source.request(id, index, signal)
-return piece.request({ id, index }, { target: pid, timeoutMs: 12000, signal })
+const data = await source.request(job.id, index, signal)
 ```
 
-Both paths return a `Uint8Array`. [receive()](swarm.js) checks its length and SHA-256 before marking the index complete. A transport error puts the source on cooldown for five seconds. Invalid bytes exclude it for the rest of the transfer. The [integration test](host-test.mjs) stops one HTTP source mid-request and compares the final bytes.
+Both adapters return a `Uint8Array`. [acceptPiece()](swarm.js) checks its length and SHA-256 before writing to the transfer buffer. Checkpoint recovery uses the same function. A transport error puts the source on cooldown for five seconds. Invalid bytes exclude it for the rest of the transfer. The [integration test](host-test.mjs) stops one HTTP source mid-request and compares the final bytes.
 
 ### Checkpoint recovery
 
@@ -101,7 +100,7 @@ cargo run --locked --manifest-path host/Cargo.toml -- --share "$books"
 
 In another terminal, run `curl -fsS http://127.0.0.1:7331/openread/v1/catalog`. The single piece in this fixture has the same SHA-256 as the whole file. Use its `id` in `GET /openread/v1/pieces/{id}/0` to retrieve the original bytes.
 
-[host/src/library.rs](host/src/library.rs) handles scanning, file identity and piece reads. [host/src/main.rs](host/src/main.rs) defines the routes, conditional catalog responses and concurrency limits. Changes to either side of the HTTP contract should also exercise [host-test.mjs](host-test.mjs).
+[host/src/library.rs](host/src/library.rs) handles scanning, file identity and piece reads. [config.rs](host/src/config.rs) parses CLI arguments. [main.rs](host/src/main.rs) starts the listener and rescans the directory. [http.rs](host/src/http.rs) serves the current snapshot, handles conditional requests and bounds concurrent reads. Changes to either side of the HTTP contract should also exercise [host-test.mjs](host-test.mjs).
 
 ## Changing file checks
 
@@ -111,6 +110,8 @@ Run `rustup target add wasm32-unknown-unknown`, then `npm run build:screen` and 
 
 | Change                               | Start here                                                                                           | Verify with                                                        |
 | ------------------------------------ | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Catalog, availability or consent     | [catalog.js](catalog.js), [catalog-view.js](catalog-view.js)                                         | `node --test tests/catalog.test.mjs`                               |
+| WebRTC sessions or reconnects        | [peer-network.js](peer-network.js)                                                                   | `node --test tests/peer-network.test.mjs`                          |
 | Scheduling, integrity or source loss | [swarm.js](swarm.js)                                                                                 | `node --test tests/swarm.test.mjs`                                 |
 | Formats, genres or publication dates | [library.js](library.js), [swarm.js](swarm.js), [host file filters](host/src/library.rs)             | `npm test` and `npm run test:ui`                                   |
 | UI, language or theme                | [index.html](index.html), [labels.js](labels.js), [preferences.js](preferences.js), [app.js](app.js) | `npm run build` then `npm run test:ui`                             |

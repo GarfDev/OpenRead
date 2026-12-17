@@ -1,66 +1,60 @@
+import { sampleStories } from './stories.js'
 import { BlockedFile } from './screen.js'
 import { hostOrigin, parseHosts, observeHost } from './webseeds.js'
 import {
-  storage,
+  saveBook,
+  stopSharing,
+  savedBooks,
+  removeBook,
   beginCheckpoint,
   restoreCheckpoint,
   forgetCheckpoint,
   checkpointPiece,
 } from './storage.js'
 import { t, preferences } from './preferences.js'
-import { formats, type, snapshot } from './swarm.js'
-import { genreNames, genres, classification, displayDate, inCategory, byDate } from './library.js'
+import { Catalog } from './catalog.js'
+import { createCatalogView } from './catalog-view.js'
+import { createPeerNetwork } from './peer-network.js'
+import { $, text, show, genreLabel, pubDate, fmt, amount } from './ui.js'
 import {
-  sameContent,
-  CHUNK,
+  formats,
   MAX_BOOKS,
   goodFile,
-  goodHash,
-  valid,
   bookMeta,
-  availability,
-  readCatalog,
-  providers,
   makeTransfer,
   receive,
+  IntegrityError,
+  MissingPiecesError,
 } from './swarm.js'
+import { genreNames, genres, classification } from './library.js'
 import { joinRoom, getRelaySockets } from 'trystero'
 
-const $ = (id) => document.getElementById(id)
-const text = (id, value) => ($(id).textContent = value)
-const show = (id, on) => ($(id).hidden = !on)
-const fmt = (n) =>
-  n < 1024
-    ? n + ' B'
-    : n < 1048576
-      ? (n / 1024).toFixed(1) + ' KiB'
-      : (n / 1048576).toFixed(2) + ' MiB'
-const genreLabel = (genre) =>
-  genre ? t(genreNames[genre], genre) : t('Uncategorized', 'Chưa phân loại')
-const pubDate = (date) => displayDate(date, document.documentElement.lang)
-const amount = (n, en, vi) => n + ' ' + t(en + (n === 1 ? '' : 's'), vi)
-const catalog = new Map(),
-  local = new Map(),
-  seeds = new Set(),
-  peers = new Map(),
-  samples = new Set()
-let room,
-  list,
-  piece,
-  have,
-  job,
-  sort = 'published',
-  direction = -1
-const sources = (id) =>
-  Array.from(peers)
-    .filter(([, p]) => p.books.has(id) && sameContent(catalog.get(id), p.books.get(id)))
-    .map(([pid]) => pid)
-const seedCount = (id) => sources(id).length + Number(!!room && seeds.has(id))
-const sharingParts = (id) =>
-  [...peers.values()].filter((p) => p.partial?.book.id === id && p.partial.have.includes('1'))
-    .length
-const leeches = (id) =>
-  [...peers.values()].filter((p) => p.wanted === id).length + Number(job?.id === id)
+const library = new Catalog()
+const { books: catalog, local, seeds, samples, sources: peers } = library
+let job
+const rtc = createPeerNetwork({
+  joinRoom,
+  getRelaySockets,
+  online: () => navigator.onLine,
+  onSource: updateSource,
+  onChange: refresh,
+  onSendError: () =>
+    warn(t('Could not send the catalog to a peer.', 'Chưa gửi được danh mục cho một peer.')),
+  snapshot: () => library.announcement(job?.id),
+  readPiece: (request) => library.readPiece(request),
+})
+const { announce } = rtc
+const session = () => ({ connected: rtc.connected, activeId: job?.id })
+const render = createCatalogView(library, { session, details, saveFile, ask })
+function refresh() {
+  network()
+  render()
+}
+function updateSource(key, source) {
+  library.updateSource(key, source, job?.id)
+  job?.wake?.()
+  refresh()
+}
 $('showDisclaimer').onclick = () => {
   const dialog = $('disclaimer')
   dialog.showModal()
@@ -89,13 +83,7 @@ $('copyLink').onclick = async () => {
 const warn = (s) => text('notice', s)
 async function forgetSharing(id) {
   try {
-    await storage((store) => {
-      const request = store.get(id)
-      request.onsuccess = () => {
-        if (request.result?.sharing) store.put({ ...request.result, sharing: false })
-      }
-      return request
-    })
+    await stopSharing(id)
   } catch {
     warn(
       t(
@@ -106,19 +94,8 @@ async function forgetSharing(id) {
   }
 }
 async function persist(id) {
-  const b = catalog.get(id)
   try {
-    const file = local.get(id)
-    const put = (data) =>
-      storage((store) => store.put({ ...b, file: data, sharing: seeds.has(id) }))
-    try {
-      await put(file)
-    } catch (err) {
-      // WebKit can reject Blob storage on file URLs but accept binary buffers.
-      if (err.name !== 'UnknownError' && err.name !== 'DataCloneError') throw err
-      const bytes = await file.arrayBuffer()
-      if (local.get(id) === file) await put(bytes)
-    }
+    await saveBook(library, id)
   } catch {
     warn(
       t(
@@ -134,19 +111,10 @@ async function addLocal(file, sample = false) {
     : classification({ genre: $('bookGenre').value, published: $('published').value })
   file = new File([await file.arrayBuffer()], file.name)
   const b = { ...(await bookMeta(file)), ...meta }
-  catalog.set(b.id, b)
-  local.set(b.id, file)
-  if (sample) samples.add(b.id)
-  else seeds.add(b.id)
+  library.addVerified(b, file, { sample, share: !sample })
   return b
 }
-function completeOrCovered(book) {
-  if (seedCount(book.id)) return true
-  const masks = [...providers(peers, book).values()]
-  return book.parts.every((_, i) => masks.some((mask) => mask[i] === '1'))
-}
 const webSeeds = new Map()
-const directCount = () => peers.size - [...peers.values()].filter((p) => p.origin).length
 let hostList = []
 let site
 try {
@@ -185,13 +153,7 @@ function syncHosts() {
     webSeeds.set(
       origin,
       observeHost(origin, (source) => {
-        if (source) {
-          peers.set(key, source)
-          for (const book of source.books.values()) remember(book)
-        } else peers.delete(key)
-        job?.wake?.()
-        network()
-        render()
+        updateSource(key, source)
         showHosts()
       }),
     )
@@ -227,191 +189,34 @@ $('saveHosts').onclick = () => {
   $('hosts').close()
 }
 
-function announce(target) {
-  if (!list || !directCount()) return
-  list
-    .send(
-      snapshot(
-        [...seeds].map((id) => catalog.get(id)),
-        job?.id || '',
-      ),
-      { target },
-    )
-    .catch(() =>
-      warn(t('Could not send the catalog to a peer.', 'Chưa gửi được danh mục cho một peer.')),
-    )
-}
-function remember(b) {
-  if (local.has(b.id) || job?.id === b.id) return
-  const known = catalog.get(b.id)
-  if (sameContent(known, b)) {
-    known.genre ||= b.genre
-    known.published ||= b.published
-    return
-  }
-  if (known && seedCount(b.id) > 0) return
-  if (catalog.size >= 500) {
-    const old = [...catalog.keys()].find((id) => !local.has(id) && !seedCount(id) && job?.id !== id)
-    if (!old) return
-    catalog.delete(old)
-  }
-  catalog.set(b.id, b)
-}
-let retryTimer,
-  leaving,
-  recoveryTimer,
-  retryDelay = 1000,
-  reconnecting = false
-
 function network() {
-  const relays = room
-    ? Object.values(getRelaySockets()).filter((s) => s.readyState === 1).length
-    : 0
-  const status = $('network')
-  const online = navigator.onLine
-  const direct = directCount()
+  const { direct, relays, reconnecting } = rtc.pollStatus()
   const hosts = peers.size - direct
-  const state = !online ? 'offline' : peers.size ? 'connected' : relays ? 'searching' : 'connecting'
-  if (relays || direct) {
-    reconnecting = true
-    retryDelay = 1000
+  const status = $('network')
+  let state, label
+  if (!navigator.onLine) {
+    state = 'offline'
+    label = t('Offline', 'Ngoại tuyến')
+  } else if (peers.size) {
+    state = 'connected'
+    label = [
+      direct ? amount(direct, 'peer', 'peer') : '',
+      hosts ? amount(hosts, 'host', 'host') : '',
+      amount(relays, 'relay', 'relay'),
+    ]
+      .filter(Boolean)
+      .join(' · ')
+  } else if (relays) {
+    state = 'searching'
+    label = t('Finding peers', 'Đang tìm peer') + ' · ' + amount(relays, 'relay', 'relay')
+  } else {
+    state = 'connecting'
+    label = reconnecting
+      ? t('Reconnecting…', 'Đang kết nối lại…')
+      : t('Connecting…', 'Đang kết nối…')
   }
-  const label = !online
-    ? t('Offline', 'Ngoại tuyến')
-    : peers.size
-      ? [
-          direct ? amount(direct, 'peer', 'peer') : '',
-          hosts ? amount(hosts, 'host', 'host') : '',
-          amount(relays, 'relay', 'relay'),
-        ]
-          .filter(Boolean)
-          .join(' · ')
-      : relays
-        ? t('Finding peers', 'Đang tìm peer') + ' · ' + amount(relays, 'relay', 'relay')
-        : reconnecting
-          ? t('Reconnecting…', 'Đang kết nối lại…')
-          : t('Connecting…', 'Đang kết nối…')
   if (status.dataset.state !== state) status.dataset.state = state
   if (status.textContent !== label) status.textContent = label
-}
-
-// Trystero retries individual relay sockets. Only replace a room on loss of
-// network or failed setup, so a flaky relay never interrupts direct transfers.
-function disconnect() {
-  clearTimeout(retryTimer)
-  clearTimeout(recoveryTimer)
-  const previous = room
-  room = list = piece = have = null
-  for (const [id, source] of peers) if (!source.origin) peers.delete(id)
-  if (previous) leaving = previous.leave().catch(() => {})
-  reconnecting = true
-  network()
-  render()
-}
-
-function retry() {
-  disconnect()
-  if (!navigator.onLine) return
-  retryTimer = setTimeout(connect, retryDelay)
-  retryDelay = Math.min(30000, retryDelay * 2)
-}
-
-async function connect() {
-  // Rapid offline/online changes can overlap Trystero's asynchronous leave.
-  if (leaving) await leaving
-  if (room || !navigator.onLine) return
-  clearTimeout(retryTimer)
-  try {
-    room = joinRoom(
-      {
-        appId: 'openread-p2p-v3',
-        identity: 'none',
-        maxUsers: 10,
-        maxReceiveBytes: 2 * 1024 * 1024,
-      },
-      'community',
-    )
-    listen(room)
-  } catch {
-    retry()
-    return
-  }
-  network()
-  render()
-}
-
-function listen(session) {
-  session.ready.catch(() => {
-    if (room === session) retry()
-  })
-  session.onError(({ code }) => {
-    if (room === session && code === 'relay-failed' && !directCount()) retry()
-  })
-  list = session.makeAction('catalog')
-  piece = session.makeAction('piece', { kind: 'request' })
-  list.onReceive(({ byteLength }) => byteLength <= 350000)
-  list.onMessage((state, { peerId }) => {
-    if (session !== room || !peers.has(peerId)) return
-    const p = readCatalog(state)
-    if (!p) return
-    peers.set(peerId, p)
-    job?.wake?.()
-    for (const b of p.books.values()) remember(b)
-    if (p.partial && !catalog.has(p.wanted)) remember(p.partial.book)
-    render()
-  })
-  have = session.makeAction('have')
-  have.onReceive(({ byteLength }) => byteLength <= 256)
-  have.onMessage((update, { peerId }) => {
-    if (session !== room) return
-    const current = peers.get(peerId)?.partial
-    if (
-      !current ||
-      update?.id !== current.book.id ||
-      !availability(update.mask, current.book.parts.length)
-    )
-      return
-    current.have = update.mask
-    job?.wake?.()
-    render()
-  })
-  piece.onReceive(({ kind, byteLength }) => byteLength <= (kind === 'request' ? 256 : CHUNK))
-  piece.onRequest(async (request) => {
-    const { id, index } = request ?? {}
-    if (!goodHash(id) || !Number.isInteger(index) || index < 0)
-      throw Error(t('Invalid request', 'Yêu cầu không hợp lệ'))
-    const b = catalog.get(id)
-    if (!seeds.has(id) || !b || index >= b.parts.length)
-      throw Error(t('Piece unavailable', 'Không có phần này'))
-    return new Uint8Array(
-      await local
-        .get(id)
-        .slice(index * CHUNK, (index + 1) * CHUNK)
-        .arrayBuffer(),
-    )
-  })
-  session.onPeerJoin(({ peerId }) => {
-    if (session !== room) return
-    clearTimeout(recoveryTimer)
-    peers.set(peerId, { books: new Map() })
-    announce(peerId)
-    network()
-    render()
-  })
-  session.onPeerLeave(({ peerId }) => {
-    if (session !== room) return
-    peers.delete(peerId)
-    network()
-    render()
-  })
-}
-
-function button(label, action, style = '') {
-  const el = document.createElement('button')
-  el.textContent = label
-  el.onclick = action
-  el.className = style
-  return el
 }
 for (const ext of formats) $('type').add(new Option(ext, ext))
 $('file').accept = formats.map((ext) => '.' + ext.toLowerCase()).join(',')
@@ -428,169 +233,6 @@ preferences(refreshLanguage)
 for (const label of genres) {
   for (const id of ['genre', 'bookGenre']) $(id).add(new Option(genreLabel(label), label))
 }
-function render() {
-  const view = $('status').value
-  const filters = {
-    genre: $('genre').value,
-    release: $('release').value,
-    from: $('from').value,
-    until: $('until').value,
-  }
-  const range = filters.release === 'range'
-  show('range', range)
-  const query = $('query').value.trim().toLowerCase()
-  show(
-    'reset',
-    !!(
-      query ||
-      filters.genre ||
-      filters.release !== 'new' ||
-      $('type').value ||
-      view !== 'all' ||
-      sort !== 'published' ||
-      direction !== -1
-    ),
-  )
-  const rows = [...catalog.values()]
-    .map((b) => ({ ...b, seed: seedCount(b.id), leech: leeches(b.id) }))
-    .filter(
-      (b) =>
-        inCategory(b, filters) &&
-        (!query || (b.name + ' ' + b.id).toLowerCase().includes(query)) &&
-        (!$('type').value || type(b.name) === $('type').value) &&
-        (view === 'all' ||
-          (view === 'mine' && seeds.has(b.id)) ||
-          (view === 'rare' && b.seed === 1) ||
-          (view === 'hot' && b.seed > 1) ||
-          (view === 'local' && local.has(b.id)) ||
-          (view === 'offline' && !local.has(b.id) && !completeOrCovered(b))),
-    )
-  rows.sort((a, b) => {
-    const result =
-      sort === 'published'
-        ? byDate(a, b, direction)
-        : direction *
-          (sort === 'name'
-            ? a.name.localeCompare(b.name, document.documentElement.lang)
-            : a[sort] - b[sort])
-    return result || a.name.localeCompare(b.name, document.documentElement.lang)
-  })
-  for (const btn of document.querySelectorAll('[data-sort]')) {
-    const active = btn.dataset.sort === sort
-    btn.parentElement.setAttribute(
-      'aria-sort',
-      active ? (direction === 1 ? 'ascending' : 'descending') : 'none',
-    )
-    btn.textContent =
-      btn.textContent.trim().replace(/ [↑↓↕]$/, '') +
-      ' ' +
-      (active ? (direction === 1 ? '↑' : '↓') : '↕')
-  }
-  text(
-    'empty',
-    range && filters.from && filters.until && filters.from > filters.until
-      ? t(
-          'Start date must be on or before the end date.',
-          'Ngày bắt đầu phải trước hoặc trùng ngày kết thúc.',
-        )
-      : t('No matching books.', 'Không có sách phù hợp.'),
-  )
-  text('total', amount(rows.length, 'book', 'tựa sách'))
-  text(
-    'stats',
-    seeds.size +
-      (room ? t(' seeding · ', ' đang seed · ') : t(' ready to seed · ', ' chờ seed · ')) +
-      local.size +
-      t(' local · ', ' trên máy · ') +
-      (job ? 1 : 0) +
-      t(' downloading', ' đang tải'),
-  )
-  $('rows').replaceChildren()
-  show('empty', !rows.length)
-  for (const b of rows) {
-    const tr = $('rows').insertRow(),
-      title = tr.insertCell(),
-      ext = type(b.name)
-    tr.dataset.id = b.id
-    title.append(button(b.name, () => details(b.id), 'title'))
-    const note = document.createElement('small')
-    note.textContent = seeds.has(b.id)
-      ? room
-        ? t('Seeding', 'Bạn đang seed')
-        : t('Ready to seed', 'Sẵn sàng seed')
-      : samples.has(b.id)
-        ? t('Sample story', 'Truyện mẫu có sẵn')
-        : local.has(b.id)
-          ? t('Downloaded', 'Đã tải về')
-          : job?.id === b.id
-            ? t('Downloading', 'Đang tải')
-            : b.seed === 1
-              ? t('Only one seed', 'Nguồn duy nhất')
-              : b.seed
-                ? t('Available', 'Có nguồn')
-                : completeOrCovered(b)
-                  ? t('All pieces available', 'Đủ phần từ nhiều peer')
-                  : t('Waiting for sources', 'Chờ nguồn')
-    const partialCount = sharingParts(b.id)
-    if (partialCount)
-      note.textContent += ' · ' + partialCount + t(' partial sources', ' peer góp phần')
-    const compact = document.createElement('small')
-    compact.className = 'compact'
-    compact.textContent = ext + ' · ' + fmt(b.size)
-    const description = document.createElement('small')
-    description.className = 'bookmeta'
-    description.textContent = genreLabel(b.genre) + ' · ' + pubDate(b.published)
-    title.append(note, compact, description)
-    tr.insertCell().textContent = genreLabel(b.genre)
-    tr.insertCell().textContent = pubDate(b.published)
-    const badge = document.createElement('span')
-    badge.className = 'format ' + ext.toLowerCase()
-    badge.textContent = ext
-    tr.insertCell().append(badge)
-    tr.insertCell().textContent = fmt(b.size)
-    for (const field of ['seed', 'leech']) {
-      const cell = tr.insertCell()
-      cell.className = field
-      cell.textContent = b[field]
-    }
-    const action = tr.insertCell()
-    if (local.has(b.id))
-      action.append(button(t('↓ Download', '↓ Tải'), () => saveFile(b.id), 'primary'))
-    else if (!completeOrCovered(b)) action.textContent = '—'
-    else {
-      const dl = button(t('↓ Download', '↓ Tải'), () => ask(b.id), 'primary')
-      dl.disabled = !!job
-      action.append(dl)
-    }
-  }
-}
-$('search').onsubmit = (e) => {
-  e.preventDefault()
-  render()
-}
-$('query').oninput = $('type').onchange = render
-$('genre').onchange = $('status').onchange = $('from').onchange = $('until').onchange = render
-$('release').onchange = () => {
-  sort = 'published'
-  direction = $('release').value === 'old' ? 1 : -1
-  render()
-}
-$('reset').onclick = () => {
-  for (const id of ['genre', 'type', 'query', 'from', 'until']) $(id).value = ''
-  $('release').value = 'new'
-  $('status').value = 'all'
-  sort = 'published'
-  direction = -1
-  render()
-}
-for (const btn of document.querySelectorAll('[data-sort]'))
-  btn.onclick = () => {
-    direction = sort === btn.dataset.sort ? -direction : btn.dataset.sort === 'name' ? 1 : -1
-    sort = btn.dataset.sort
-    if (['new', 'old', 'any'].includes($('release').value))
-      $('release').value = sort !== 'published' ? 'any' : direction === 1 ? 'old' : 'new'
-    render()
-  }
 for (const btn of document.querySelectorAll('[data-close]'))
   btn.onclick = () => btn.closest('dialog').close()
 let example
@@ -676,10 +318,8 @@ $('publish').onclick = async () => {
   }
 }
 async function toggleSeed(id) {
-  if (seeds.has(id)) seeds.delete(id)
-  else if (seeds.size >= MAX_BOOKS)
+  if (!library.setSharing(id, !seeds.has(id)))
     return warn(t('The limit is 50 seeded books.', 'Đã đủ 50 tệp đang seed.'))
-  else seeds.add(id)
   announce()
   render()
   if (!samples.has(id)) {
@@ -701,6 +341,7 @@ function saveFile(id) {
 function details(id) {
   const b = catalog.get(id),
     file = local.get(id)
+  const { seed, leech } = library.describe(b, session())
   text('bookName', b.name)
   text(
     'info',
@@ -712,9 +353,9 @@ function details(id) {
       ' · ' +
       b.parts.length +
       t(' pieces · ', ' phần · ') +
-      seedCount(id) +
+      seed +
       t(' seeds · ', ' seed · ') +
-      leeches(id) +
+      leech +
       t(' downloading', ' đang tải'),
   )
   text('hash', 'SHA-256 · ' + b.id)
@@ -738,13 +379,12 @@ function details(id) {
     }
     $('remove').onclick = async () => {
       try {
-        await storage((store) => store.delete(id))
+        await removeBook(id)
       } catch {
         warn(t('Could not remove the local copy.', 'Không xóa được bản lưu trên trình duyệt.'))
         return
       }
-      seeds.delete(id)
-      local.delete(id)
+      library.removeLocal(id)
       $('details').close()
       announce()
       render()
@@ -794,11 +434,6 @@ async function download(id, reseed, restored) {
   try {
     const result = await receive(transfer, {
       peers,
-      request: (pid, index, signal) => {
-        const source = peers.get(pid)
-        if (source?.request) return source.request(id, index, signal)
-        return piece.request({ id, index }, { target: pid, timeoutMs: 12000, signal })
-      },
       waiting: (count) =>
         text(
           'jobStatus',
@@ -822,9 +457,8 @@ async function download(id, reseed, restored) {
       },
     })
     show('cancel', false)
-    local.set(id, new Blob([transfer.bytes]))
+    library.addVerified(b, new Blob([transfer.bytes]), { share: reseed })
     saveFile(id)
-    if (reseed && seeds.size < MAX_BOOKS) seeds.add(id)
     await persist(id)
     text(
       'jobStatus',
@@ -836,19 +470,7 @@ async function download(id, reseed, restored) {
         (seeds.has(id) ? t('Seeding', 'Đang seed') : t('Downloaded', 'Đã tải về')),
     )
   } catch (err) {
-    text(
-      'jobStatus',
-      err instanceof BlockedFile
-        ? blockedMessage()
-        : err.name === 'AbortError'
-          ? t('Download cancelled.', 'Đã hủy tải.')
-          : t(
-              err.message.includes('SHA-256')
-                ? 'SHA-256 mismatch. Download discarded.'
-                : 'Missing valid pieces. Try again when more sources connect.',
-              err.message,
-            ),
-    )
+    text('jobStatus', downloadError(err))
     show('cancel', false)
   } finally {
     forgetCheckpoint(transfer)
@@ -857,53 +479,26 @@ async function download(id, reseed, restored) {
     render()
   }
 }
+
+function downloadError(err) {
+  if (err instanceof BlockedFile) return blockedMessage()
+  if (err.name === 'AbortError') return t('Download cancelled.', 'Đã hủy tải.')
+  if (err instanceof IntegrityError)
+    return t('SHA-256 mismatch. Download discarded.', 'SHA-256 không khớp. Đã hủy tệp.')
+  if (err instanceof MissingPiecesError)
+    return t(
+      'Missing valid pieces. Try again when more sources connect.',
+      'Thiếu phần hợp lệ. Thử lại khi có thêm nguồn.',
+    )
+  return t('Download failed. Please try again.', 'Tải thất bại. Vui lòng thử lại.')
+}
 async function start() {
-  const stories = t(
-    [
-      [
-        'The Leaf Between Pages',
-        'An left a maple leaf between two pages when she returned the book.\n\nThe next season it came back with a red blossom and a note.\n\n“Thank you for the autumn. Here is my summer.”',
-      ],
-      [
-        'The Last Station',
-        'The tea seller was folding the last chair on the empty platform when a train whistled.\n\nA passenger stepped off, holding the blue umbrella she had lent him ten years ago.\n\n“I’m home, Mum.”',
-      ],
-      [
-        'On the Other Side',
-        'Every evening he wrote a question in a notebook and left it by the window. Every morning he found a pencilled answer.\n\nWhen I turned six I was finally tall enough to see him over the fence.',
-      ],
-    ],
-    [
-      [
-        'Chiếc lá đánh dấu',
-        'Trước khi trả sách, An để quên một chiếc lá phong giữa hai trang.\n\nMùa sau, cuốn sách trở về. Bên cạnh chiếc lá là một cánh phượng và một dòng chữ nhỏ.\n\n“Cảm ơn bạn đã gửi mùa thu. Mình gửi lại mùa hè.”',
-      ],
-      [
-        'Ga cuối mùa mưa',
-        'Sân ga vắng. Cô bán trà dọn nốt chiếc ghế thì nghe tiếng còi tàu.\n\nMột người khách bước xuống, tay cầm chiếc ô xanh cô cho mượn mười năm trước.\n\n“Con về rồi, mẹ.”',
-      ],
-      [
-        'Bên kia trang giấy',
-        'Mỗi tối ông viết một câu hỏi vào sổ rồi đặt bên cửa sổ. Sáng ra, ông luôn nhận được một câu trả lời bằng nét bút chì.\n\nNăm lên sáu, tôi mới đủ cao để nhìn thấy ông ở bên kia hàng rào.',
-      ],
-    ],
-  )
-  for (const [title, content] of stories) await addLocal(new File([content], title + '.txt'), true)
+  for (const [title, content] of sampleStories())
+    await addLocal(new File([content], title + '.txt'), true)
   render()
   try {
-    const saved = await storage((store) => store.getAll())
-    for (const { file: data, sharing, ...b } of saved) {
-      const file = data instanceof ArrayBuffer ? new Blob([data]) : data
-      // Recheck old installations and stored bytes before restoring any seed.
-      try {
-        if (
-          !valid(b) ||
-          !(file instanceof Blob) ||
-          file.size !== b.size ||
-          !sameContent(b, await bookMeta(new File([file], b.name)))
-        )
-          throw new BlockedFile()
-      } catch {
+    for await (const saved of savedBooks()) {
+      if (!saved) {
         warn(
           t(
             'Skipped a saved file that failed verification.',
@@ -912,9 +507,9 @@ async function start() {
         )
         continue
       }
-      local.set(b.id, file)
-      catalog.set(b.id, { ...b, ...classification(b) })
-      if (sharing === true && seeds.size < MAX_BOOKS) seeds.add(b.id)
+
+      const { book: b, file, sharing } = saved
+      library.addVerified(b, file, { share: sharing })
     }
   } catch {
     warn(
@@ -940,22 +535,15 @@ async function start() {
     /* Browser storage is optional. */
   }
   syncHosts()
-  window.addEventListener('offline', disconnect)
-  window.addEventListener('online', () => {
-    connect()
-    // A network switch can leave signaling connected but discovery stalled.
-    // Give it one fresh attempt if no direct connection returned.
-    clearTimeout(recoveryTimer)
-    recoveryTimer = setTimeout(() => {
-      if (room && !directCount() && navigator.onLine) retry()
-    }, 18000)
-  })
+
+  window.addEventListener('offline', rtc.disconnect)
+  window.addEventListener('online', rtc.recover)
   const resume = () => {
     if (!navigator.onLine) {
-      if (room) disconnect()
+      if (rtc.connected) rtc.disconnect()
       return
     }
-    connect()
+    rtc.connect()
     job?.wake?.()
     network()
   }
@@ -968,7 +556,7 @@ async function start() {
     if (!document.hidden) network()
   }, 1500)
   network()
-  connect()
+  rtc.connect()
   document.documentElement.dataset.ready = 'true'
 }
 start().catch(() =>

@@ -1,0 +1,101 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { Catalog } from '../catalog.js'
+import { CHUNK, MAX_BOOKS, readCatalog, bookMeta } from '../swarm.js'
+
+const file = new File(['a'.repeat(CHUNK) + 'b'], 'Story.txt')
+const book = { ...(await bookMeta(file)), genre: 'Truyện ngắn', published: '2020-06-04' }
+const { id } = book
+const connected = { connected: true }
+const filters = { view: 'all', sort: 'published', direction: -1, language: 'en' }
+
+test('reading a piece requires a complete local copy, consent and a valid index', async () => {
+  const catalog = new Catalog()
+  assert.equal(catalog.setSharing(id, true), false)
+  catalog.addVerified(book, file)
+  assert.deepEqual(catalog.announcement().books, [])
+  await assert.rejects(catalog.readPiece({ id, index: 0 }))
+  assert(catalog.setSharing(id, true))
+  assert.deepEqual(catalog.announcement().books, [book])
+  for (const index of [-1, 0.5, 2, '0']) await assert.rejects(catalog.readPiece({ id, index }))
+  assert.deepEqual(await catalog.readPiece({ id, index: 1 }), Uint8Array.of(98))
+  catalog.removeLocal(id)
+  assert.deepEqual(catalog.announcement().books, [])
+  await assert.rejects(catalog.readPiece({ id, index: 1 }))
+})
+
+test('withdrawing consent or replacing a file during an asynchronous read stops the upload', async () => {
+  for (const replace of [false, true]) {
+    const catalog = new Catalog()
+    catalog.addVerified(book, file, { share: true })
+    const pending = catalog.readPiece({ id, index: 1 })
+    if (replace) catalog.addVerified(book, new Blob([file]), { share: true })
+    else catalog.setSharing(id, false)
+    await assert.rejects(pending, /withdrawn/)
+  }
+})
+
+test('downloads that finish after the seed limit is reached still stay local', () => {
+  const catalog = new Catalog()
+  for (let i = 0; i < MAX_BOOKS; i++)
+    catalog.addVerified({ ...book, id: i.toString(16).padStart(64, '0') }, file, { share: true })
+  catalog.addVerified(book, file, { share: true })
+  assert(catalog.local.has(id))
+  assert(!catalog.seeds.has(id))
+  assert.equal(catalog.announcement().books.length, MAX_BOOKS)
+})
+
+test('a conflicting source cannot replace local or active manifests or count as coverage', () => {
+  for (const local of [true, false]) {
+    const catalog = new Catalog()
+    const other = { ...book, parts: ['0'.repeat(64), book.parts[1]] }
+    if (local) catalog.addVerified(book, file)
+    else catalog.updateSource('first', readCatalog({ books: [book] }))
+    catalog.updateSource('first', readCatalog({ books: [other] }), local ? undefined : id)
+    assert.deepEqual(catalog.books.get(id).parts, book.parts)
+    assert.equal(catalog.describe(book, connected).seed, 0)
+    assert.equal(catalog.describe(book, connected).available, false)
+  }
+})
+
+test('legacy partial sources must cover every index of the same manifest', () => {
+  const catalog = new Catalog()
+  const partial = (have, manifest = book) =>
+    readCatalog({ books: [], wanted: id, partial: { book: manifest, have } })
+  catalog.updateSource('a', partial('10'))
+  const offline = () => catalog.rows({ ...filters, view: 'offline' }, connected).length
+  assert.equal(offline(), 1)
+  catalog.updateSource('b', partial('01', { ...book, parts: ['0'.repeat(64), book.parts[1]] }))
+  assert.equal(offline(), 1)
+  catalog.updateSource('b', partial('01'))
+  assert.equal(offline(), 0)
+  const [row] = catalog.rows(filters, connected)
+  assert.equal(row.partialCount, 2)
+  assert.equal(row.leech, 2)
+  assert.equal(row.seed, 0)
+  catalog.updateSource('a', null)
+  assert.equal(offline(), 1)
+})
+
+test('catalog queries combine date, format, genre and source state without a browser', () => {
+  const catalog = new Catalog()
+  const other = { ...book, id: 'a'.repeat(64), name: 'Notes.md', published: '' }
+  catalog.updateSource('a', readCatalog({ books: [other, book] }))
+  catalog.updateSource('b', readCatalog({ books: [other] }))
+  const names = (params) => catalog.rows({ ...filters, ...params }, connected).map((b) => b.name)
+  assert.deepEqual(names({}), [book.name, other.name])
+  assert.deepEqual(
+    names({
+      view: 'rare',
+      query: 'stor',
+      genre: book.genre,
+      format: 'TXT',
+      release: 'range',
+      from: book.published,
+      until: book.published,
+    }),
+    [book.name],
+  )
+  assert.deepEqual(names({ view: 'hot', release: 'unknown' }), [other.name])
+  assert.deepEqual(names({ view: 'local' }), [])
+})

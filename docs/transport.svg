@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 485" width="920" height="485" role="img" aria-labelledby="title desc">
   <title id="title">One scheduler, two transport adapters</title>
-  <desc id="desc">A peer catalog and HTTP catalog both populate a Map. The transfer engine pins the manifest and picks a source. The request callback selects Trystero or HTTP. Both return bytes to the same hash check.</desc>
+  <desc id="desc">A peer catalog and HTTP catalog both populate a Map. The transfer engine pins the manifest and picks a source. Each source implements the same request method through Trystero or Fetch. Both return bytes to the same hash check.</desc>
   <style>
     text{font:17px system-ui,sans-serif;fill:#203a34}
     .heading{font:600 28px Georgia,serif;fill:#fffdf5}
@@ -32,7 +32,7 @@
   <rect width="920" height="485" rx="16" fill="#f5f3ea"/>
   <path d="M0 16Q0 0 16 0H904Q920 0 920 16V87H0Z" fill="#123c33"/>
   <text x="28" y="29" class="tag">OPENREAD  /  02  ·  REQUEST DISPATCH</text>
-  <text x="892" y="29" text-anchor="end" class="tag">APP.JS  /  SWARM.JS  /  WEBSEEDS.JS</text>
+  <text x="892" y="29" text-anchor="end" class="tag">PEER-NETWORK.JS  /  SWARM.JS  /  WEBSEEDS.JS</text>
   <text x="28" y="66" class="heading">One scheduler, two transport adapters</text>
   <g text-anchor="middle">
     <rect x="24" y="108" width="248" height="83" rx="10" class="box"/>
@@ -42,7 +42,7 @@
     <text x="148" y="168" class="note">catalog · peerId</text>
     <text x="772" y="140" class="code rust">observeHost()</text>
     <text x="772" y="168" class="note">GET /openread/v1/catalog</text>
-    <text x="460" y="140" class="code">peers.set(key, src)</text>
+    <text x="460" y="140" class="code">updateSource(key, src)</text>
     <text x="460" y="168" class="note">Map · one entry per source</text>
     <path class="edge" d="M273 149H336"/>
     <path class="trace t1" pathLength="100" d="M273 149H336"/>
@@ -53,7 +53,7 @@
     <rect x="286" y="226" width="348" height="95" rx="11" class="box"/>
     <rect class="focus t2" x="295" y="234" width="330" height="36" rx="6" fill="#cdebdc"/>
     <text x="460" y="258" class="code">providers() → pickPiece()</text>
-    <text x="460" y="289" class="code ink">request(pid, index, signal)</text>
+    <text x="460" y="289" class="code ink">source.request(id, index, signal)</text>
     <text x="460" y="310" class="note">Up to 4 distinct indices in flight</text>
     <path class="edge" d="M285 277H244"/>
     <path class="trace t3" pathLength="100" d="M285 277H244"/>
@@ -63,7 +63,7 @@
     <rect x="679" y="230" width="217" height="94" rx="11" class="box"/>
     <text x="132" y="264" class="code ink">piece.request()</text>
     <text x="132" y="295" class="note">RTCDataChannel</text>
-    <text x="788" y="264" class="code rust">source.request()</text>
+    <text x="788" y="264" class="code rust">fetchBytes()</text>
     <text x="788" y="295" class="note">Fetch → Axum</text>
     <path class="edge" d="M132 325V389H253"/>
     <path class="trace t4" pathLength="100" d="M132 325V389H253"/>
@@ -73,8 +73,8 @@
     <text x="733" y="374" class="note">Uint8Array</text>
     <rect x="256" y="353" width="408" height="72" rx="10" fill="#dceee5" stroke="#8ab6a3"/>
     <rect class="focus t5" x="256" y="353" width="408" height="72" rx="10" fill="#c0e7d6" stroke="#08735b" stroke-width="2"/>
-    <text x="460" y="382" class="code ink">sha(data) === book.parts[index]</text>
-    <text x="460" y="407" class="note">Length and digest match → done[index] = 1</text>
+    <text x="460" y="382" class="code ink">acceptPiece(job, index, data)</text>
+    <text x="460" y="407" class="note">Length and SHA-256 match → done[index] = 1</text>
     <text x="460" y="461" class="note">A failed request cools down the source. A bad digest excludes it for this transfer.</text>
   </g>
 </svg>

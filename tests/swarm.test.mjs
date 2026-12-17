@@ -5,10 +5,11 @@ import {
   CHUNK,
   bookMeta,
   makeTransfer,
+  MissingPiecesError,
   pickPiece,
   providers,
   readCatalog,
-  restorePiece,
+  acceptPiece,
   receive,
   valid,
 } from '../swarm.js'
@@ -126,7 +127,10 @@ test('invalid whole-file digest, empty swarm, and cancellation never report succ
     /SHA-256/,
   )
   assert(job.controller.signal.aborted)
-  await assert.rejects(receive(transfer(), { peers: new Map(), progress: noop }), /Thiếu/)
+  await assert.rejects(
+    receive(transfer(), { peers: new Map(), progress: noop }),
+    MissingPiecesError,
+  )
   const aborted = transfer()
   aborted.controller.abort()
   await assert.rejects(receive(aborted, { peers: new Map(), progress: noop }), {
@@ -186,11 +190,20 @@ test('only intact checkpoint pieces are eligible for recovery after a reload', a
   const t = transfer()
   const corrupt = part(0)
   corrupt[0] ^= 1
-  assert.equal(await restorePiece(t, 0, corrupt), false)
-  assert.equal(await restorePiece(t, 0, part(0).slice(1)), false)
-  assert.equal(await restorePiece(t, -1, part(0)), false)
+  assert.equal(await acceptPiece(t, 0, corrupt), false)
+  assert.equal(await acceptPiece(t, 0, part(0).slice(1)), false)
+  assert.equal(await acceptPiece(t, -1, part(0)), false)
   assert.equal(t.done[0], 0)
   const last = book.parts.length - 1
-  assert.equal(await restorePiece(t, last, part(last)), true)
+  assert.equal(await acceptPiece(t, last, part(last)), true)
   assert.equal(t.done[last], 1)
+})
+
+test('cancellation during hashing leaves the piece uncommitted', async () => {
+  const job = transfer()
+  const pending = acceptPiece(job, 0, part(0))
+  job.controller.abort()
+  await assert.rejects(pending, { name: 'AbortError' })
+  assert.equal(job.done[0], 0)
+  assert(job.bytes.every((byte) => byte === 0))
 })

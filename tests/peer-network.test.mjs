@@ -1,0 +1,124 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { createPeerNetwork } from '../peer-network.js'
+import { Catalog } from '../catalog.js'
+import { bookMeta, makeTransfer, receive, MAX_CATALOG_BYTES, REQUEST_TIMEOUT_MS } from '../swarm.js'
+
+const file = new File(['OpenRead test'], 'Test.txt')
+const book = await bookMeta(file)
+const peer = { peerId: 'a' }
+function fakeRoom() {
+  const actions = {}
+  return {
+    actions,
+    ready: Promise.resolve(),
+    leave: async () => {},
+    onPeerJoin(fn) {
+      this.join = fn
+    },
+    onPeerLeave(fn) {
+      this.drop = fn
+    },
+    onError(fn) {
+      this.error = fn
+    },
+    makeAction(name) {
+      const action = {
+        onReceive(fn) {
+          this.allow = fn
+        },
+        onMessage(fn) {
+          this.message = fn
+        },
+        onRequest(fn) {
+          this.respond = fn
+        },
+        async send(data, options) {
+          this.sent = { data, options }
+        },
+      }
+      actions[name] = action
+      return action
+    },
+  }
+}
+function setup() {
+  const catalog = new Catalog()
+  const rooms = []
+  const rtc = createPeerNetwork({
+    joinRoom() {
+      const room = fakeRoom()
+      rooms.push(room)
+      return room
+    },
+    getRelaySockets: () => ({}),
+    online: () => true,
+    onSource: (id, source) => catalog.updateSource(id, source),
+    onChange: () => {},
+    onSendError: assert.fail,
+    snapshot: () => catalog.announcement(),
+    readPiece: (req) => catalog.readPiece(req),
+  })
+  return { rtc, catalog, rooms }
+}
+
+test('a WebRTC source satisfies the scheduler directly with target, deadline and cancellation', async () => {
+  const { rtc, catalog, rooms } = setup()
+  await rtc.connect()
+  const [room] = rooms
+  room.join(peer)
+  const { catalog: list, piece } = room.actions
+  assert.deepEqual(list.sent, { data: catalog.announcement(), options: { target: peer.peerId } })
+  assert(!list.allow({ byteLength: MAX_CATALOG_BYTES + 1 }))
+  list.message({ books: [book] }, peer)
+  const job = makeTransfer(book, false)
+  let request
+  piece.request = async (data, options) => {
+    request = { data, options }
+    return new Uint8Array(await file.arrayBuffer())
+  }
+  await receive(job, { peers: catalog.sources, progress: () => {} })
+  assert.deepEqual(request, {
+    data: { id: book.id, index: 0 },
+    options: { target: 'a', timeoutMs: REQUEST_TIMEOUT_MS, signal: job.controller.signal },
+  })
+  assert.deepEqual(job.bytes, new Uint8Array(await file.arrayBuffer()))
+  rtc.disconnect()
+})
+
+test('reconnecting waits for leave and ignores stale room events even for a reused peer ID', async () => {
+  const { rtc, catalog, rooms } = setup()
+  catalog.updateSource('host:site', { books: new Map() })
+  await rtc.connect()
+  const [old] = rooms
+  const leave = Promise.withResolvers()
+  old.leave = () => leave.promise
+  old.join(peer)
+  rtc.disconnect()
+  assert.deepEqual([...catalog.sources.keys()], ['host:site'])
+  const reconnect = Promise.all([rtc.connect(), rtc.connect()])
+  assert.equal(rooms.length, 1)
+  leave.resolve()
+  await reconnect
+  assert.equal(rooms.length, 2)
+  const current = rooms[1]
+  current.join(peer)
+  current.actions.catalog.message({ books: [book] }, peer)
+  old.actions.catalog.message({ books: [] }, peer)
+  old.drop(peer)
+  old.error({ code: 'relay-failed' })
+  await assert.rejects(old.actions.piece.respond({ id: book.id, index: 0 }), /closed/)
+  assert(catalog.sources.get('peer:a').books.has(book.id))
+  assert.equal(rtc.pollStatus().direct, 1)
+  rtc.disconnect()
+})
+
+test('an upload in progress cannot reply through a closed room', async () => {
+  const { rtc, catalog, rooms } = setup()
+  catalog.addVerified(book, file, { share: true })
+  await rtc.connect()
+  rooms[0].join(peer)
+  const reply = rooms[0].actions.piece.respond({ id: book.id, index: 0 })
+  rtc.disconnect()
+  await assert.rejects(reply, /closed/)
+})

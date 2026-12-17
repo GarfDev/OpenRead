@@ -2,6 +2,9 @@ import { screen } from './screen.js'
 import { classification } from './library.js'
 export const CHUNK = 256 * 1024
 export const MAX_BOOKS = 50
+export const MAX_CATALOG_BYTES = 350000
+export const REQUEST_TIMEOUT_MS = 12000
+const MAX_IN_FLIGHT = 4
 const LIMIT = 20 * 1024 * 1024
 export async function sha(bytes) {
   return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (b) =>
@@ -55,7 +58,11 @@ export async function bookMeta(file) {
 }
 export function sameContent(a, b) {
   return (
-    !!a && a.id === b.id && a.size === b.size && a.parts.every((hash, i) => hash === b.parts[i])
+    !!a &&
+    !!b &&
+    a.id === b.id &&
+    a.size === b.size &&
+    a.parts.every((hash, i) => hash === b.parts[i])
   )
 }
 export function availability(mask, n) {
@@ -151,8 +158,8 @@ export function makeTransfer(book, share) {
     done: new Uint8Array(book.parts.length),
   }
 }
-// Checkpoint data is untrusted until it matches the pinned piece hash again.
-export async function restorePiece(job, index, data) {
+// Network and checkpoint bytes cross the same boundary before becoming available.
+export async function acceptPiece(job, index, data) {
   const offset = index * CHUNK
   if (
     !Number.isInteger(index) ||
@@ -163,6 +170,7 @@ export async function restorePiece(job, index, data) {
     (await sha(data)) !== job.book.parts[index]
   )
     return false
+  job.controller.signal.throwIfAborted()
   job.bytes.set(data, offset)
   job.done[index] = 1
   return true
@@ -185,7 +193,19 @@ function waitForSource(job, ms) {
   })
 }
 
-export async function receive(job, { peers, request, progress, waiting, retryMs = 5000 }) {
+export class IntegrityError extends Error {}
+export class MissingPiecesError extends Error {}
+
+export async function receive(
+  job,
+  {
+    peers,
+    request = (pid, index, signal) => peers.get(pid).request(job.id, index, signal),
+    progress,
+    waiting,
+    retryMs = 5000,
+  },
+) {
   const { book, bytes, done, controller } = job
   const { signal } = controller
   const pending = new Map(),
@@ -196,26 +216,21 @@ export async function receive(job, { peers, request, progress, waiting, retryMs 
     complete = false
   async function fetchPiece({ index, pid }) {
     try {
-      const data = await request(pid, index, signal)
-      const offset = index * CHUNK
-      if (
-        !(data instanceof Uint8Array) ||
-        data.length !== Math.min(CHUNK, book.size - offset) ||
-        (await sha(data)) !== book.parts[index]
-      ) {
+      let data
+      try {
+        data = await request(pid, index, signal)
+      } catch {
+        signal.throwIfAborted()
+        retryAt.set(pid, Date.now() + retryMs)
+        return
+      }
+      if (!(await acceptPiece(job, index, data))) {
         bad.add(pid)
         return
       }
-      signal.throwIfAborted()
-      bytes.set(data, offset)
-    } catch {
-      signal.throwIfAborted()
-      retryAt.set(pid, Date.now() + retryMs)
-      return
     } finally {
       pending.delete(index)
     }
-    done[index] = 1
     used.add(pid)
     progress(++count, used.size, index)
   }
@@ -233,7 +248,7 @@ export async function receive(job, { peers, request, progress, waiting, retryMs 
           next = Math.min(next, until - now)
         }
       }
-      while (active.size < 4) {
+      while (active.size < MAX_IN_FLIGHT) {
         const choice = pickPiece(masks, done, pending, bad)
         if (!choice) break
         pending.set(choice.index, choice.pid)
@@ -242,12 +257,12 @@ export async function receive(job, { peers, request, progress, waiting, retryMs 
       }
       if (active.size) await Promise.race(active)
       else {
-        if (!waiting) throw Error('Thiếu phần hợp lệ. Hãy thử lại khi có thêm nguồn.')
+        if (!waiting) throw new MissingPiecesError('No source for remaining pieces')
         waiting(count)
         await waitForSource(job, next)
       }
     }
-    if ((await sha(bytes)) !== book.id) throw Error('SHA-256 không khớp. Đã hủy bản tải.')
+    if ((await sha(bytes)) !== book.id) throw new IntegrityError('SHA-256 mismatch')
     await screen(book.name, bytes)
     signal.throwIfAborted()
     complete = true

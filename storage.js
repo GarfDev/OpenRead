@@ -1,6 +1,8 @@
-import { CHUNK, makeTransfer, restorePiece, valid } from './swarm.js'
+import { CHUNK, makeTransfer, acceptPiece, valid, bookMeta, sameContent } from './swarm.js'
 
-export function storage(operation, database = 'openread-p2p-v3') {
+import { classification } from './library.js'
+
+function storage(operation, database = 'openread-p2p-v3') {
   return new Promise((resolve, reject) => {
     const open = indexedDB.open(database, 1)
     open.onupgradeneeded = () => open.result.createObjectStore('books', { keyPath: 'id' })
@@ -26,6 +28,57 @@ export function storage(operation, database = 'openread-p2p-v3') {
       }
     }
   })
+}
+
+export async function saveBook({ books, local, seeds }, id) {
+  const book = books.get(id)
+  const file = local.get(id)
+  const put = (data) =>
+    storage((store) => store.put({ ...book, file: data, sharing: seeds.has(id) }))
+  try {
+    await put(file)
+  } catch (err) {
+    // WebKit can reject Blob storage on file URLs but accept binary buffers.
+    if (err.name !== 'UnknownError' && err.name !== 'DataCloneError') throw err
+    const bytes = await file.arrayBuffer()
+    if (local.get(id) === file) await put(bytes)
+  }
+}
+
+export function stopSharing(id) {
+  return storage((store) => {
+    const request = store.get(id)
+    request.onsuccess = () => {
+      if (request.result?.sharing) store.put({ ...request.result, sharing: false })
+    }
+    return request
+  })
+}
+
+export const removeBook = (id) => storage((store) => store.delete(id))
+
+// Stored data may come from an older client. Revalidate each record separately
+// so that one corrupt file cannot prevent recovery of the remaining books.
+export async function* savedBooks() {
+  const records = await storage((store) => store.getAll())
+  for (const record of records) {
+    let saved = null
+    try {
+      const { file: data, sharing, ...book } = record
+      const file = data instanceof ArrayBuffer ? new Blob([data]) : data
+      if (
+        valid(book) &&
+        file instanceof Blob &&
+        file.size === book.size &&
+        sameContent(book, await bookMeta(new File([file], book.name)))
+      ) {
+        saved = { book: { ...book, ...classification(book) }, file, sharing: sharing === true }
+      }
+    } catch {
+      // A failed file read or screening leaves this record unavailable.
+    }
+    yield saved
+  }
 }
 
 // Keep partial bytes separate from completed files. Each tab remembers only
@@ -88,7 +141,7 @@ export async function restoreCheckpoint() {
     const job = makeTransfer(book, share === true)
     job.checkpoint = { started, token }
     const rows = await pieces((store) => store.getAll(range(job.checkpoint), book.parts.length))
-    await Promise.all(rows.map(({ id, bytes }) => restorePiece(job, id[2], bytes)))
+    await Promise.all(rows.map(({ id, bytes }) => acceptPiece(job, id[2], bytes)))
     return job
   } catch {
     // Storage can be disabled, full or cleared between visits.

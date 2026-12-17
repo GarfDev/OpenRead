@@ -9,7 +9,7 @@ import {
   makeTransfer,
   readCatalog,
   receive,
-  restorePiece,
+  acceptPiece,
 } from '../swarm.js'
 import { epub, fixture, zip } from './fixtures.mjs'
 
@@ -60,7 +60,7 @@ test('self-consistent remote hashes cannot bypass screening, even on full checkp
   const book = { name: 'fake.pdf', size: bytes.length, id, parts: [id] }
   for (const resume of [false, true]) {
     const job = makeTransfer(book, true)
-    if (resume) assert(await restorePiece(job, 0, bytes))
+    if (resume) assert(await acceptPiece(job, 0, bytes))
     await assert.rejects(
       receive(job, {
         peers: new Map([['untrusted', readCatalog({ books: [book] })]]),

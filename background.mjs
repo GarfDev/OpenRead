@@ -14,10 +14,12 @@ await writeFile(path, html.replaceAll('openread-p2p-v3', randomUUID()))
 const data = Buffer.from(randomBytes(2097159).toString('hex').slice(0, 2097159))
 await writeFile(join(dir, 'fixture.md'), data)
 const instances = []
+const WAIT_MS = 60_000
 const open = async () => {
   const browser = await puppeteer.launch({
     channel: 'chrome',
-    protocolTimeout: 20000,
+    // A hidden tab can take a full reconnect cycle to satisfy waitForFunction.
+    protocolTimeout: WAIT_MS + 5000,
     ignoreDefaultArgs: [
       '--disable-background-timer-throttling',
       '--disable-backgrounding-occluded-windows',
@@ -34,7 +36,7 @@ const open = async () => {
 const wait = (p, sel, sub) =>
   p.waitForFunction(
     (s, v) => document.querySelector(s)?.textContent.includes(v),
-    { timeout: 60000, polling: 500 },
+    { timeout: WAIT_MS, polling: 500 },
     sel,
     sub,
   )

@@ -1,4 +1,4 @@
-import { CHUNK, readCatalog } from './swarm.js'
+import { CHUNK, readCatalog, MAX_CATALOG_BYTES, REQUEST_TIMEOUT_MS } from './swarm.js'
 
 // Only the current site and addresses entered by the user are trusted as
 // network destinations. Peer announcements never supply URLs.
@@ -26,7 +26,7 @@ export function parseHosts(text) {
 
 async function fetchBytes(url, limit, signal) {
   const response = await fetch(url, {
-    signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]),
     credentials: 'omit',
     redirect: 'error',
     referrerPolicy: 'no-referrer',
@@ -64,7 +64,9 @@ export function observeHost(origin, update) {
     busy = true
     clearTimeout(timer)
     try {
-      const raw = new TextDecoder().decode(await fetchBytes(base + '/catalog', 350000, signal))
+      const raw = new TextDecoder().decode(
+        await fetchBytes(base + '/catalog', MAX_CATALOG_BYTES, signal),
+      )
       if (!signal.aborted && navigator.onLine && raw !== last) {
         const data = JSON.parse(raw)
         const catalog = readCatalog({ books: data?.books, wanted: '' })
