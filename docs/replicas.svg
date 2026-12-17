@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="832" height="410.8" viewBox="0 0 640 316" role="img" aria-labelledby="title desc">
+<svg id="still" xmlns="http://www.w3.org/2000/svg" width="832" height="410.8" viewBox="0 0 640 316" role="img" aria-labelledby="title desc">
   <title id="title">When a new catalog becomes searchable</title>
   <desc id="desc">A Rust host imports 126 summaries in three pages. It verifies the complete revision before replacing its searchable SQLite index. A failed refresh withdraws the source.</desc>
   <style>
@@ -24,6 +24,7 @@
       .commit { animation:commit 8s ease-in-out infinite }
       @keyframes commit { 0%,58% { stroke-dashoffset:1 } 80%,90% { stroke-dashoffset:0 } 100% { stroke-dashoffset:-1 } }
     }
+    svg:target .trace { animation:none }
   </style>
   <rect x="1" y="1" width="638" height="314" rx="13" fill="var(--page)" stroke="var(--line)"/>
   <text x="26" y="45" class="head">One catalog revision</text>

@@ -30,7 +30,10 @@ The [host integration test](host-test.mjs) starts loopback servers, changes a ti
 
 ## Discovery
 
-![Two Nostr paths. Browsers exchange WebRTC signaling. Rust hosts verify signed library addresses over HTTPS.](docs/signaling.svg)
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/signaling.svg#still" />
+  <img src="docs/signaling.svg" alt="Two Nostr paths. Browsers exchange WebRTC signaling. Rust hosts verify signed library addresses over HTTPS." />
+</picture>
 
 **Browser.** [Trystero](peer-network.js) joins room `community` under `openread-p2p-v3`. STUN supplies address candidates. ICE tests the path between browsers. OpenRead has no TURN fallback, so a green relay dot can coexist with zero reachable peers.
 
@@ -46,7 +49,10 @@ The browser filters loaded rows immediately. After 350 ms without typing, it sen
 
 ### Browser volunteers
 
-![The query orchard routes by orc to slot 43. A full substring check eliminates Orca and keeps The Orchard.](docs/index.svg)
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/index.svg#still" />
+  <img src="docs/index.svg" alt="The query orchard routes by orc to slot 43. A full substring check eliminates Orca and keeps The Orchard." />
+</picture>
 
 [peer-index.js](peer-index.js) indexes overlapping three-character sequences from the title and filename, plus the exact digest. Each seeder assigns 64 slots to its connected volunteers using rendezvous hashing. Up to two volunteers hold each slot. A routing bitset helps the requester choose whom to ask.
 
@@ -56,7 +62,10 @@ Volunteering is on by default. Disabling **Help peers search** clears the in-mem
 
 ### Rust replicas
 
-![A Rust host stages 126 listings across three pages and checks the revision before making the index searchable.](docs/replicas.svg)
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/replicas.svg#still" />
+  <img src="docs/replicas.svg" alt="A Rust host stages 126 listings across three pages and checks the revision before making the index searchable." />
+</picture>
 
 [Axum](host/src/http.rs) serves the local catalog. [SQLite FTS5](host/src/search.rs) indexes title and filename in separate columns. Exact digests go straight to the book map.
 
@@ -66,7 +75,10 @@ A search returns up to 50 local matches and five neighboring hosts per page. The
 
 ## Piece verification and recovery
 
-![Piece zero passes. A bad hash on piece one excludes the WebRTC source. The browser retries just that piece over HTTP.](docs/transport.svg)
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/transport.svg#still" />
+  <img src="docs/transport.svg" alt="Piece zero passes. A bad hash on piece one excludes the WebRTC source. The browser retries just that piece over HTTP." />
+</picture>
 
 [swarm.js](swarm.js) pins a manifest and schedules up to four different 256 KiB pieces at once, rarest first. WebRTC and [HTTP](webseeds.js) implement the same `request(id, index, signal)` interface. A network error puts a source on cooldown for five seconds. A wrong length or hash excludes it for the rest of the transfer.
 
@@ -74,7 +86,10 @@ A search returns up to 50 local matches and five neighboring hosts per page. The
 
 ## Shared Rust scanner
 
-![The UTF-8 filename Lá.pdf occupies seven bytes. The file begins at offset seven in the WebAssembly input buffer.](docs/screening.svg)
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/screening.svg#still" />
+  <img src="docs/screening.svg" alt="The UTF-8 filename Lá.pdf occupies seven bytes. The file begins at offset seven in the WebAssembly input buffer." />
+</picture>
 
 The browser checks the whole-file digest before saving or seeding. [screen.js](screen.js) creates a fresh Wasm instance per file. For files over 20 MiB it transfers the buffer to a worker when available. The file limit is 250 MiB.
 

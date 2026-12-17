@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="832" height="473.2" viewBox="0 0 640 364" role="img" aria-labelledby="title desc">
+<svg id="still" xmlns="http://www.w3.org/2000/svg" width="832" height="473.2" viewBox="0 0 640 364" role="img" aria-labelledby="title desc">
   <title id="title">How a volunteer finds Orchard</title>
   <desc id="desc">The first trigram orc hashes to slot 43. The volunteer checks the full query orchard against two candidates. Only The Orchard matches. Its filename is scan-01.txt.</desc>
   <style>
@@ -22,6 +22,7 @@
       .match { animation:match 8s ease-in-out infinite }
       @keyframes match { 0%,63% { stroke-dashoffset:1 } 77%,90% { stroke-dashoffset:0 } 100% { stroke-dashoffset:-1 } }
     }
+    svg:target .trace { animation:none }
   </style>
   <rect x="1" y="1" width="638" height="362" rx="13" fill="var(--page)" stroke="var(--line)"/>
   <rect x="20" y="18" width="600" height="58" rx="7" fill="var(--paper)"/>
