@@ -1,9 +1,9 @@
+import { matchesBook } from './library.js'
 import { covers } from './peer-index.js'
 import { CHUNK, REQUEST_TIMEOUT_MS, goodHash, readSummaries, summary } from './swarm.js'
 
 const FANOUT = 3
 const LIMIT = 20
-const isMatch = (book, q) => book.id === q || book.name.toLowerCase().includes(q)
 const targets = (direct, query) =>
   [...direct]
     .filter(([, s]) => s.volunteer && (!s.indexed || !s.coverage || covers(s.coverage, query)))
@@ -100,7 +100,7 @@ export function createDiscovery({
       if (r.status !== 'fulfilled' || !r.value.books || !direct.get(r.value.target)?.volunteer)
         continue
       for (const [id, b] of r.value.books) {
-        if (!isMatch(b, query) || routes.has(id)) continue
+        if (!matchesBook(b, query) || routes.has(id)) continue
         routes.set(id, { target: r.value.target, book: b })
         if (routes.size === LIMIT) return routes
       }
@@ -119,7 +119,7 @@ export function createDiscovery({
       return []
     if (leaf)
       return own()
-        .filter((b) => isMatch(b, query))
+        .filter((b) => matchesBook(b, query))
         .slice(0, LIMIT)
         .map(summary)
     return lookup(query, peerId, LIMIT)

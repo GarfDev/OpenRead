@@ -30,7 +30,7 @@ import {
   IntegrityError,
   MissingPiecesError,
 } from './swarm.js'
-import { genreNames, genres, classification } from './library.js'
+import { genreNames, genres, classification, bookTitle, cleanTitle } from './library.js'
 import { joinRoom, getRelaySockets } from 'trystero'
 
 const library = new Catalog()
@@ -123,7 +123,11 @@ async function persist(id) {
 async function addLocal(file, sample = false) {
   const meta = sample
     ? { genre: 'Truyện ngắn', published: '2026-12-18' }
-    : classification({ genre: $('bookGenre').value, published: $('published').value })
+    : classification({
+        title: $('bookTitle').value.trim() === bookTitle(file) ? '' : $('bookTitle').value,
+        genre: $('bookGenre').value,
+        published: $('published').value,
+      })
   const { book, bytes } = await inspectFile(file)
   file = new File([bytes], file.name)
   const b = { ...book, ...meta }
@@ -401,12 +405,15 @@ $('example').onclick = async () => {
     },
   )
   $('file').value = ''
+  $('bookTitle').value = bookTitle(example)
   $('bookGenre').value = 'Truyện ngắn'
   $('published').value = '2026-12-18'
   show('picked', true)
   text('picked', t('Selected ', 'Đã chọn ') + example.name)
 }
 $('file').onchange = () => {
+  const file = $('file').files[0]
+  $('bookTitle').value = file && goodFile(file) ? cleanTitle(bookTitle(file)) : ''
   if (example) {
     $('bookGenre').value = ''
     $('published').value = ''
@@ -415,6 +422,7 @@ $('file').onchange = () => {
   show('picked', false)
 }
 $('add').onclick = () => {
+  $('bookTitle').value = ''
   $('bookGenre').value = ''
   $('published').value = ''
   example = null
@@ -438,6 +446,15 @@ $('publish').onclick = async () => {
       t(
         'Choose a supported, nonempty file up to 250 MiB.',
         'Chọn tệp có dữ liệu thuộc định dạng hỗ trợ, tối đa 250 MiB.',
+      ),
+    )
+  const title = $('bookTitle').value
+  if (title.trim() && !cleanTitle(title))
+    return text(
+      'problem',
+      t(
+        'Use a title of up to 160 characters without control characters.',
+        'Tên sách tối đa 160 ký tự, không chứa ký tự điều khiển.',
       ),
     )
   if (!$('published').checkValidity())
@@ -494,7 +511,8 @@ function details(id) {
   const b = catalog.get(id),
     file = local.get(id)
   const { seed, leech } = library.describe(b, session())
-  text('bookName', b.name)
+  text('bookName', bookTitle(b))
+  text('fileName', t('File name · ', 'Tên tệp · ') + b.name)
   text(
     'info',
     genreLabel(b.genre) +
@@ -546,7 +564,8 @@ function details(id) {
 }
 function ask(id) {
   const selected = catalog.get(id)
-  text('ask', t('Download ', 'Tải ') + selected.name + '?')
+  text('ask', t('Download ', 'Tải ') + bookTitle(selected) + '?')
+  text('downloadName', t('File name · ', 'Tên tệp · ') + selected.name)
   $('reseed').checked = false
   $('download').onclick = () => {
     if ($('reseed').checked && seeds.size >= MAX_BOOKS) {
@@ -568,7 +587,7 @@ async function download(id, reseed, restored) {
   if (!b.parts) {
     const controller = new AbortController()
     job = { id, controller }
-    text('jobName', b.name)
+    text('jobName', bookTitle(b))
     text('jobStatus', t('Getting piece hashes…', 'Đang lấy mã băm từng phần…'))
     $('progress').value = 0
     show('job', true)
@@ -613,7 +632,7 @@ async function download(id, reseed, restored) {
   }
   job = transfer
   for (const [key, source] of peers) if (source.lookup) recoverProvider(key, source, transfer)
-  text('jobName', b.name)
+  text('jobName', bookTitle(b))
   text('jobStatus', t('Connecting to sources…', 'Đang kết nối nguồn…'))
   warn('')
   beginCheckpoint(transfer, () =>

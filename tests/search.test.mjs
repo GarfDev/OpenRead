@@ -49,3 +49,18 @@ test('changing search retains the active source only within the same revision', 
   catalog.updateSource('a', { ...host, revision: 'b', books: new Map() }, id)
   assert(!catalog.hasFullSource(id))
 })
+
+test('title is bounded metadata and never replaces the pinned filename', async () => {
+  const titled = { ...summary, title: 'Vườn cây' }
+  const listing = readSummaries([titled]).get(id)
+  assert.equal(listing.title, titled.title)
+  const manifest = await resolveManifest(
+    listing,
+    new Map([['peer', source(async () => full)]]),
+    new AbortController().signal,
+  )
+  assert.equal(manifest.name, summary.name)
+  assert.equal(manifest.title, titled.title)
+  for (const title of ['a'.repeat(161), 'x\u202Efdp', 'foo\nbar', 123, '  '])
+    assert.equal(readSummaries([{ ...summary, title }]).get(id).title, undefined)
+})

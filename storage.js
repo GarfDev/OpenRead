@@ -1,6 +1,12 @@
-import { CHUNK, makeTransfer, acceptPiece, valid, bookMeta, sameContent } from './swarm.js'
-
-import { classification } from './library.js'
+import {
+  CHUNK,
+  publicBook,
+  makeTransfer,
+  acceptPiece,
+  valid,
+  bookMeta,
+  sameContent,
+} from './swarm.js'
 
 function storage(operation, database = 'openread-p2p-v3') {
   return new Promise((resolve, reject) => {
@@ -74,7 +80,7 @@ export async function* savedBooks() {
         file.size === book.size &&
         sameContent(book, await bookMeta(new File([file], book.name)))
       ) {
-        saved = { book: { ...book, ...classification(book) }, file, sharing: sharing === true }
+        saved = { book: publicBook(book), file, sharing: sharing === true }
       }
     } catch {
       // A failed file read or screening leaves this record unavailable.
@@ -140,7 +146,7 @@ export async function restoreCheckpoint() {
       sessionStorage.removeItem(key)
       return
     }
-    const job = makeTransfer(book, share === true)
+    const job = makeTransfer(publicBook(book), share === true)
     job.checkpoint = { started, token }
     // Restore bounded batches instead of allocating a second full book.
     const batch = 16

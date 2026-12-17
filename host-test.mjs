@@ -112,6 +112,8 @@ async function stop(child) {
   }
 }
 try {
+  const title = 'Vườn cây'
+  await writeFile(join(temp, 'openread.json'), JSON.stringify({ [filename]: title }))
   await writeFile(join(temp, filename), bytes)
   await writeFile(join(temp, 'blocked.pdf'), 'MZ inert placeholder')
   await writeFile(join(temp, 'bad.exe.txt'), 'test')
@@ -123,10 +125,10 @@ try {
   const api = a.origin + '/openread/v1'
   const v2 = a.origin + '/openread/v2'
   const search = (body) => fetch(v2 + '/search', { method: 'POST', body })
-  const summary = { id, name: filename, size: bytes.length }
+  const summary = { id, name: filename, title, size: bytes.length }
   const firstPage = await (await fetch(v2 + '/catalog')).json()
   assert.deepEqual(firstPage.books, [summary])
-  for (const query of ['BẢN THỬ', id.toUpperCase()]) {
+  for (const query of ['BẢN THỬ', 'VƯỜN CÂY', id.toUpperCase()]) {
     const response = await search(query)
     assert.equal(response.headers.get('cache-control'), 'no-store')
     const result = await response.json()
@@ -143,6 +145,8 @@ try {
   const catalog = readCatalog(payload)
   assert.equal(catalog.books.size, 1)
   assert.equal(catalog.books.get(id).name, filename)
+  assert.equal(catalog.books.get(id).title, title)
+  assert.equal((await fetch(a.origin + '/openread.json')).status, 404)
   assert.equal(
     (await fetch(api + '/catalog', { headers: { 'If-None-Match': res.headers.get('etag') } }))
       .status,
@@ -173,6 +177,7 @@ try {
     }
     assert.fail('Replica did not converge')
   }
+  assert.deepEqual(await waitForHints('VƯỜN CÂY', 1), [{ origin: a.origin, book: summary }])
   assert.deepEqual(await waitForHints('BẢN THỬ', 1), [{ origin: a.origin, book: summary }])
   assert.deepEqual(await waitForHints(id, 1), [{ origin: a.origin, book: summary }])
   const indexPage = async () => await (await fetch(replicaApi + '/catalog')).json()
@@ -192,13 +197,14 @@ try {
       if (new URL(request.url()).origin === a.origin) contacted = true
     })
     await page.goto(replica.origin)
-    await page.fill('#query', 'bản thử')
+    await page.fill('#query', 'vườn cây')
     await page.locator('#moreHosts button').filter({ hasText: a.origin }).click()
     assert.equal(await page.inputValue('#hostAddresses'), a.origin)
     assert.equal(contacted, false)
     await page.click('#saveHosts')
     await page.waitForSelector(row)
     assert(contacted)
+    assert.equal(await page.textContent(row + ' .title'), title)
     console.log('PASS a suggested origin receives no browser traffic until saved')
     await page.goto(a.origin)
     await page
@@ -288,6 +294,17 @@ try {
     assert.deepEqual(errors, [])
     console.log('PASS same-site discovery, saved host, failover and byte-exact download')
   }
+  await writeFile(join(temp, 'openread.json'), JSON.stringify({ [filename]: 'New edition' }))
+  const edited = await waitForHints('new edition', 1)
+  assert.deepEqual(edited[0].book, { ...summary, title: 'New edition' })
+  const revised = await (await fetch(v2 + '/catalog')).json()
+  assert.equal(revised.revision, firstPage.revision)
+  assert.equal(
+    revised.revision,
+    createHash('sha256').update(id).update(filename).update('\0').digest('hex'),
+  )
+  assert.notEqual(revised.titleRevision, firstPage.titleRevision)
+  assert.deepEqual((await (await search('vườn cây')).json()).books, [])
   await rm(join(temp, filename))
   assert.equal((await fetch(api + '/pieces/' + id + '/0')).status, 404)
   await writeFile(join(temp, 'new.txt'), 'new')

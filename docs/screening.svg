@@ -1,81 +1,46 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 505" width="920" height="505" role="img" aria-labelledby="title desc">
-  <title id="title">How JavaScript passes a file to Rust</title>
-  <desc id="desc">The WebAssembly wrapper reserves space for the name and file bytes. JavaScript copies two arrays into linear memory. Rust splits the buffer at the UTF-8 name length and runs accepts, the same function called by Book::index on the native host.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="832" height="436.8" viewBox="0 0 640 336" role="img" aria-labelledby="title desc">
+  <title id="title">The filename boundary in WebAssembly</title>
+  <desc id="desc">Lá.pdf has six JavaScript code units but seven UTF-8 bytes. JavaScript allocates the buffer before creating its view. Rust splits the name from the PDF at byte seven. The display title never enters the buffer.</desc>
   <style>
-    text{font:17px system-ui,sans-serif;fill:#203a34}
-    .heading{font:600 28px Georgia,serif;fill:#fffdf5}
-    .tag{font:600 15px ui-monospace,monospace;fill:#acd9c8;letter-spacing:1px}
-    .code,.code text{font:600 17px ui-monospace,monospace}
-    .note,.note text{font:16px system-ui,sans-serif;fill:#45645a}
-    .ink{fill:#0b6250}.rust{fill:#9a441d}
-    .box{fill:#fffefa;stroke:#bdccc2;stroke-width:1.5}
-    .edge,.trace{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
-    .edge{stroke:#64867d;marker-end:url(#arrow)}
-    .trace{stroke-width:5;stroke:#007a60;stroke-dasharray:14 110;stroke-dashoffset:15;opacity:0;animation:run 10s linear infinite}
-    .hot{stroke:#c15b24}
-    .focus{opacity:0;animation:light 10s infinite}
-    @keyframes run{0%{opacity:0;stroke-dashoffset:15}2%,16%{opacity:1}19%{opacity:0;stroke-dashoffset:-100}100%{opacity:0;stroke-dashoffset:-100}}
-    @keyframes light{0%,20%,100%{opacity:0}2%,17%{opacity:1}}
-
-    .t1{animation-delay:0s}
-    .t2{animation-delay:2s}
-    .t3{animation-delay:4s}
-    .t4{animation-delay:6s}
-    .t5{animation-delay:8s}
-    @media(prefers-reduced-motion:reduce){*{animation:none!important}}
+    svg { --page:#fcf9f2; --ink:#27241f; --soft:#665c50; --line:#cdbfae; --paper:#f2eadc; --teal:#095a4b; --mint:#d7eee3; --rust:#954025; --peach:#f9e2d4 }
+    @media (prefers-color-scheme:dark) {
+      svg { --page:#22211f; --ink:#f8eddc; --soft:#d3c5b4; --line:#796d5d; --paper:#38332d; --teal:#94e2c4; --mint:#18453b; --rust:#ffb798; --peach:#532f23 }
+    }
+    text { font:20px Arial,sans-serif; fill:var(--ink) }
+    .head { font:bold 25px Georgia,serif }
+    .code { font:bold 20px ui-monospace,Consolas,monospace }
+    .note { font-size:18px; fill:var(--soft) }
+    .good { fill:var(--teal); font-weight:bold }
+    .bad { fill:var(--rust); font-weight:bold }
+    .line { fill:none; stroke:var(--line); stroke-width:2 }
+    .trace { fill:none; stroke:var(--teal); stroke-width:4; stroke-linecap:round; stroke-dasharray:1; stroke-dashoffset:0 }
+    @media (prefers-reduced-motion:no-preference) {
+      .name { animation:name 8s ease-in-out infinite }
+      @keyframes name { 0%,4% { stroke-dashoffset:1 } 21%,90% { stroke-dashoffset:0 } 100% { stroke-dashoffset:-1 } }
+      .bytes { animation:bytes 8s ease-in-out infinite }
+      @keyframes bytes { 0%,24% { stroke-dashoffset:1 } 49%,90% { stroke-dashoffset:0 } 100% { stroke-dashoffset:-1 } }
+      .boundary { animation:boundary 8s ease-in-out infinite }
+      @keyframes boundary { 0%,56% { stroke-dashoffset:1 } 79%,90% { stroke-dashoffset:0 } 100% { stroke-dashoffset:-1 } }
+    }
   </style>
-  <defs>
-    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
-      <path d="M0 0L10 5L0 10Z" fill="#64867d"/>
-    </marker>
-  </defs>
-  <rect width="920" height="505" rx="16" fill="#f5f3ea"/>
-  <path d="M0 16Q0 0 16 0H904Q920 0 920 16V87H0Z" fill="#123c33"/>
-  <text x="28" y="29" class="tag">OPENREAD  /  03  ·  WASM ABI</text>
-  <text x="892" y="29" text-anchor="end" class="tag">SCREEN.JS  /  OPENREAD-SCREEN</text>
-  <text x="28" y="66" class="heading">How JavaScript passes a file to Rust</text>
-  <g>
-    <text x="30" y="124" class="code ink">JS · screen(name, bytes)</text>
-    <text x="890" y="124" class="code rust" text-anchor="end">WASM · new instance per file</text>
-    <rect class="box" x="29" y="145" width="300" height="112" rx="10"/>
-    <rect x="41" y="157" width="276" height="37" rx="5" fill="#d3ebde" class="focus t1"/>
-    <text x="53" y="182" class="code">ptr = reserve(8 + N)</text>
-    <text x="53" y="211" class="note">TextEncoder → “demo.pdf”</text>
-    <text x="53" y="235" class="note">8 UTF-8 bytes + N file bytes</text>
-    <path class="edge" d="M332 191H420"/>
-    <path class="trace t1" pathLength="100" d="M332 191H420"/>
-    <text x="377" y="179" class="note" text-anchor="middle">ptr</text>
-    <text x="424" y="158" class="code">memory.buffer</text>
-    <rect x="425" y="173" width="466" height="56" rx="7" fill="#fbebd8" stroke="#c19869"/>
-    <rect x="425" y="173" width="148" height="56" rx="7" fill="#d8ede4" stroke="#83ad99"/>
-    <rect class="focus t2" x="425" y="173" width="148" height="56" rx="7" fill="#b6e8d3" stroke="#11775b" stroke-width="2"/>
-    <rect class="focus t3" x="573" y="173" width="318" height="56" rx="7" fill="#ffdbaf" stroke="#c15b24" stroke-width="2"/>
-    <text x="499" y="208" text-anchor="middle" class="code ink">demo.pdf</text>
-    <text x="732" y="208" text-anchor="middle" class="code rust">25 50 44 46 2D …</text>
-    <text x="426" y="253" class="note">ptr</text>
-    <text x="573" y="253" class="note" text-anchor="middle">ptr + 8</text>
-    <text x="890" y="253" class="note" text-anchor="end">ptr + 8 + N</text>
-    <rect x="30" y="273" width="300" height="32" rx="5" class="focus t2" fill="#d3ebde"/>
-    <rect x="30" y="310" width="300" height="32" rx="5" class="focus t3" fill="#fbdfc5"/>
-    <text x="45" y="295" class="code ink">input.set(label)</text>
-    <text x="45" y="332" class="code rust">input.set(bytes, 8)</text>
-    <path class="edge" d="M331 290H494V260"/>
-    <path class="trace t2" pathLength="100" d="M331 290H494V260"/>
-    <path class="edge" d="M331 327H735V233"/>
-    <path class="trace t3 hot" pathLength="100" d="M331 327H735V233"/>
-    <rect class="box" x="29" y="362" width="300" height="67" rx="9"/>
-    <text x="179" y="390" text-anchor="middle" class="code ink">check(8)</text>
-    <text x="179" y="414" text-anchor="middle" class="note">split_at_checked(8)</text>
-    <path class="edge" d="M330 395H391"/>
-    <path class="trace t4" pathLength="100" d="M330 395H391"/>
-    <rect x="394" y="362" width="274" height="67" rx="9" fill="#d8ede4" stroke="#83ad99"/>
-    <text x="531" y="390" text-anchor="middle" class="code">accepts(name, data)</text>
-    <text x="531" y="414" text-anchor="middle" class="note">Shared Rust implementation</text>
-    <path class="edge" d="M723 395H671"/>
-    <path class="trace t4 hot" pathLength="100" d="M723 395H671"/>
-    <text x="809" y="390" text-anchor="middle" class="code rust">Book::index</text>
-    <text x="809" y="414" text-anchor="middle" class="note">Native host</text>
-    <rect x="29" y="449" width="862" height="40" rx="7" class="focus t5" fill="#cce7d9"/>
-    <text x="460" y="475" class="code" text-anchor="middle">false or WASM trap → throw new BlockedFile()</text>
-  </g>
+  <rect x="1" y="1" width="638" height="334" rx="13" fill="var(--page)" stroke="var(--line)"/>
+  <text x="25" y="46" class="head">Wasm input buffer</text>
+  <text x="612" y="45" class="code" text-anchor="end">reserve(7 + N)</text>
+  <text x="26" y="94" class="note">UTF-8 filename</text>
+  <text x="311" y="94" class="note">File bytes</text>
+  <rect x="26" y="111" width="262" height="65" rx="6" fill="var(--mint)"/>
+  <rect x="294" y="111" width="320" height="65" rx="6" fill="var(--paper)"/>
+  <text x="157" y="151" text-anchor="middle" class="code good">Lá.pdf</text>
+  <text x="453" y="151" text-anchor="middle" class="code">25 50 44 46 2D …</text>
+  <path class="line" d="M32 175H282"/>
+  <path class="trace name" d="M32 175H282" pathLength="1"/>
+  <path class="line" d="M301 175H607"/>
+  <path class="trace bytes" d="M301 175H607" pathLength="1"/>
+  <text x="26" y="208" class="note">0</text>
+  <text x="614" y="208" class="note" text-anchor="end">7 + N</text>
+  <path class="line" d="M291 109V227"/>
+  <path class="trace boundary" d="M291 109V227" pathLength="1"/>
+  <rect x="214" y="227" width="154" height="44" rx="6" fill="var(--mint)"/>
+  <text x="291" y="256" class="code good" text-anchor="middle">check(7)</text>
+  <text x="320" y="311" text-anchor="middle">Rust splits the buffer at byte 7.</text>
 </svg>

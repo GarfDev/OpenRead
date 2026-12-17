@@ -86,7 +86,7 @@ try {
   await a.setInputFiles('#file', { name, mimeType: 'application/octet-stream', buffer: bytes })
   await a.check('#rights')
   await a.click('#publish')
-  const row = b.locator('#rows tr').filter({ hasText: name })
+  const row = b.locator('#rows tr').filter({ hasText: name.slice(0, -3) })
   await row.locator('.primary').tap()
   await b.tap('#download')
   await b.waitForFunction(() => document.querySelector('#jobStatus').textContent.includes('4/5'))

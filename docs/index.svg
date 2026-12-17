@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="832" height="473.2" viewBox="0 0 640 364" role="img" aria-labelledby="title desc">
+  <title id="title">How a volunteer finds Orchard</title>
+  <desc id="desc">The first trigram orc hashes to slot 43. The volunteer checks the full query orchard against two candidates. Only The Orchard matches. Its filename is scan-01.txt.</desc>
+  <style>
+    svg { --page:#fcf9f2; --ink:#27241f; --soft:#665c50; --line:#cdbfae; --paper:#f2eadc; --teal:#095a4b; --mint:#d7eee3; --rust:#954025; --peach:#f9e2d4 }
+    @media (prefers-color-scheme:dark) {
+      svg { --page:#22211f; --ink:#f8eddc; --soft:#d3c5b4; --line:#796d5d; --paper:#38332d; --teal:#94e2c4; --mint:#18453b; --rust:#ffb798; --peach:#532f23 }
+    }
+    text { font:20px Arial,sans-serif; fill:var(--ink) }
+    .head { font:bold 25px Georgia,serif }
+    .code { font:bold 20px ui-monospace,Consolas,monospace }
+    .note { font-size:18px; fill:var(--soft) }
+    .good { fill:var(--teal); font-weight:bold }
+    .bad { fill:var(--rust); font-weight:bold }
+    .line { fill:none; stroke:var(--line); stroke-width:2 }
+    .trace { fill:none; stroke:var(--teal); stroke-width:4; stroke-linecap:round; stroke-dasharray:1; stroke-dashoffset:0 }
+    @media (prefers-reduced-motion:no-preference) {
+      .prefix { animation:prefix 8s ease-in-out infinite }
+      @keyframes prefix { 0%,4% { stroke-dashoffset:1 } 22%,90% { stroke-dashoffset:0 } 100% { stroke-dashoffset:-1 } }
+      .lookup { animation:lookup 8s ease-in-out infinite }
+      @keyframes lookup { 0%,29% { stroke-dashoffset:1 } 60%,90% { stroke-dashoffset:0 } 100% { stroke-dashoffset:-1 } }
+      .match { animation:match 8s ease-in-out infinite }
+      @keyframes match { 0%,63% { stroke-dashoffset:1 } 77%,90% { stroke-dashoffset:0 } 100% { stroke-dashoffset:-1 } }
+    }
+  </style>
+  <rect x="1" y="1" width="638" height="362" rx="13" fill="var(--page)" stroke="var(--line)"/>
+  <rect x="20" y="18" width="600" height="58" rx="7" fill="var(--paper)"/>
+  <text x="38" y="55" class="head">Search</text>
+  <rect x="192" y="27" width="60" height="40" rx="5" fill="var(--mint)"/>
+  <text x="198" y="56" class="code" style="font-size:26px"><tspan class="good">orc</tspan>hard</text>
+  <text x="600" y="54" class="note" text-anchor="end">First 3 characters</text>
+  <path class="line" d="M222 77v30"/>
+  <path class="trace prefix" d="M222 77v30" pathLength="1"/>
+  <rect x="20" y="108" width="600" height="58" rx="7" fill="var(--mint)"/>
+  <text x="38" y="144" class="good">Slot 43</text>
+  <text x="220" y="144" class="code good" text-anchor="middle">orc</text>
+  <text x="600" y="144" text-anchor="end" class="good">2 candidates</text>
+  <path class="line" d="M50 166v130h33"/>
+  <path class="trace lookup" d="M50 166v130h33" pathLength="1"/>
+  <path d="M50 214H83" class="line"/>
+  <text x="100" y="219" class="head">Orca</text>
+  <text x="100" y="245" class="note">ocean.epub</text>
+  <text x="602" y="229" text-anchor="end" class="bad">Skip</text>
+  <path d="M98 263H604" class="line"/>
+  <text x="100" y="305" class="head">The Orchard</text>
+  <text x="100" y="334" class="note">scan-01.txt</text>
+  <text x="602" y="313" text-anchor="end" class="good">Full match</text>
+  <path class="line" d="M152 312h99"/>
+  <path class="trace match" d="M152 312h99" pathLength="1"/>
+</svg>

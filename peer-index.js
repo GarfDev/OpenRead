@@ -1,3 +1,4 @@
+import { matchesBook } from './library.js'
 import { goodHash } from './swarm.js'
 
 const SLOTS = 64
@@ -35,11 +36,13 @@ export function buildIndex(direct) {
   for (const [provider, peer] of direct) {
     if (!peer.volunteer || !peer.shards) continue
     for (const book of peer.books.values()) {
-      const name = book.name.toLowerCase()
-      const chars = Array.from(name)
       const terms = new Set([book.id])
-      for (let i = 2; i < chars.length; i++) terms.add(chars[i - 2] + chars[i - 1] + chars[i])
-      const entry = { provider, book, name }
+      for (const field of [book.name, book.title]) {
+        if (!field) continue
+        const chars = Array.from(field.toLowerCase())
+        for (let i = 2; i < chars.length; i++) terms.add(chars[i - 2] + chars[i - 1] + chars[i])
+      }
+      const entry = { provider, book }
       for (const term of terms) {
         const bit = hash(term) % (ROUTING_BYTES * 8)
         if (peer.shards[bit % SLOTS] !== '1') continue
@@ -53,8 +56,8 @@ export function buildIndex(direct) {
     coverage,
     find(query, exclude, limit) {
       const hits = new Map()
-      for (const { provider, book, name } of postings.get(key(query)) ?? []) {
-        if (provider === exclude || !(book.id === query || name.includes(query))) continue
+      for (const { provider, book } of postings.get(key(query)) ?? []) {
+        if (provider === exclude || !matchesBook(book, query)) continue
         hits.set(book.id, book)
         if (hits.size === limit) break
       }

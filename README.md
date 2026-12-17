@@ -1,14 +1,14 @@
 # ![OpenRead](docs/banner.svg)
 
-OpenRead downloads books in 256 KiB pieces. A browser can fetch one piece over WebRTC and the next over HTTP from an optional Rust host. Both paths share a scheduler, SHA-256 verification and file screening.
+OpenRead is a peer-to-peer book catalog and downloader. The browser client fits in one HTML file. The optional Rust host serves a directory over HTTP and indexes other libraries while the browser is closed.
 
-[Contributing](CONTRIBUTING.md) · [Protocol](PROTOCOL.md) · [Security](SECURITY.md) · [Host guide](host/README.md) · [User guide](docs/usage.md) · [Tiếng Việt](docs/vi.md) · [Releases](https://github.com/GarfDev/OpenRead/releases/latest)
+[Contributing](CONTRIBUTING.md) · [Wire protocol](PROTOCOL.md) · [Security](SECURITY.md) · [Rust host](host/README.md) · [User guide](docs/usage.md) · [Tiếng Việt](docs/vi.md) · [Releases](https://github.com/GarfDev/OpenRead/releases/latest)
 
-> Opening the app joins a public network. Peers may see your IP, search terms and requested file IDs. Use synthetic fixtures for testing. Check your rights before downloading or sharing books. [Disclaimer](DISCLAIMER.md)
+> Opening the app joins a public network. Relays and peers can see your IP. Search recipients can record your terms. Use synthetic files for tests and check distribution rights before seeding. [Disclaimer](DISCLAIMER.md)
 
-## Build the browser client
+## Build from source
 
-Use Node.js 24 and npm. The repository includes the compiled WebAssembly module, so browser-only changes need no Rust toolchain.
+Use Node.js 24 and npm. The repository includes the compiled WebAssembly scanner.
 
 ```sh
 git clone https://github.com/GarfDev/OpenRead.git
@@ -17,67 +17,70 @@ npm ci --ignore-scripts
 npm run check
 ```
 
-`npm run check` runs Prettier, ESLint, the offline tests and [the esbuild bundle](build.mjs). Edit the sources and commit the rebuilt [OpenRead.html](OpenRead.html). The Rust host embeds that file with `include_str!`, so build the HTML first.
+`npm run check` runs Prettier, ESLint and the offline tests, then [esbuild](build.mjs) bundles the app. Commit the rebuilt [OpenRead.html](OpenRead.html) with browser changes. The Rust binary embeds that exact file at compile time.
 
-## Where to contribute
+For the host, use stable Rust with edition 2024 support on Linux or macOS.
 
-| Change                               | Source                                                                                                                                   | Focused test                                                |
-| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| Interface and translations           | [index.html](index.html), [app.js](app.js), [catalog-view.js](catalog-view.js), [labels.js](labels.js), [preferences.js](preferences.js) | `npm run test:ui` in Chrome                                 |
-| Catalog, filters and sharing consent | [catalog.js](catalog.js), [library.js](library.js)                                                                                       | `node --test tests/catalog.test.mjs`                        |
-| WebRTC and volunteer search          | [peer-network.js](peer-network.js), [peer-index.js](peer-index.js), [discovery.js](discovery.js)                                         | `node --test tests/peer*.test.mjs`                          |
-| HTTP sources and search results      | [webseeds.js](webseeds.js), [search.rs](host/src/search.rs), [replicas.rs](host/src/replicas.rs)                                         | `node --test tests/webseeds.test.mjs tests/search.test.mjs` |
-| Scheduling and integrity             | [swarm.js](swarm.js)                                                                                                                     | `node --test tests/swarm.test.mjs`                          |
-| Checkpoints and tab suspension       | [storage.js](storage.js)                                                                                                                 | [Browser tests](CONTRIBUTING.md#optional-real-network-test) |
-| File screening                       | [screen.js](screen.js), [Rust checks](host/screen/src/lib.rs)                                                                            | `node --test tests/security.test.mjs`                       |
-
-## WebRTC signaling through Nostr
-
-Trystero joins `community` under `openread-p2p-v3`. Nostr relays carry signaling messages over WebSockets. STUN tells each browser which IP and port its NAT exposes. ICE tests candidate pairs. WebRTC then carries SCTP data over DTLS.
-
-![Two browsers exchange SDP through Nostr and test a direct WebRTC path using STUN candidates.](docs/signaling.svg)
-
-OpenRead has no TURN fallback. Two browsers can reach the same relays and still fail to connect.
-
-## Search and peer discovery
-
-The browser filters local rows immediately. After 350 ms it sends a 3–192 character query to configured hosts and up to three volunteers. Volunteers participate by default. **Hosts → Help peers search** saves the preference separately from file sharing.
-
-A browser seeding `Orchard.txt` assigns the trigrams `orc`, `rch`, `cha` and the remaining trigrams to 64 slots. Rendezvous hashing picks up to two directly connected volunteers per slot. Each volunteer builds an inverted index from the shared summaries it already receives. A search for `orchard` looks up `orc` and checks the entire substring against those candidates. A digest gets its own posting.
-
-If A finds C’s book through B, B answers from RAM. C receives a request for the selected digest when A asks to download. B passes C’s room ticket to A. The file travels directly from C to A. A departing neighbor triggers reassignment. Coverage depends on the current connections and replica count.
-
-The Rust host indexes lowercase filename trigrams in a contentless SQLite FTS5 table. Each row ID points into one immutable catalog revision. Exact SHA-256 queries use the ordered book map. The host builds a replacement index outside the write lock only when the revision changes. The browser loads 50 summaries per page and caches up to 12 queries per host revision.
-
-[Rust discovery](host/src/discovery.rs) subscribes to signed Nostr announcements by default. A host advertises only when its operator sets `--public-origin`. The HTTPS catalog must confirm the key in the announcement. The browser still asks before contacting a suggested origin.
-
-[Replicas](host/src/replicas.rs) stream each neighbor’s summaries into a temporary SQLite FTS5 database. The host checks the complete catalog revision before publishing it. There is no fixed peer or title count. Search reads local indexes and returns matching hosts in pages. Disk usage and work per query grow with the libraries indexed. Browser WebRTC and Rust HTTPS discovery still reach different peer sets. [Host configuration](host/README.md#neighbor-indexes)
-
-## WebRTC and HTTP in one scheduler
-
-[Catalog.updateSource()](catalog.js) registers direct peers by ID and HTTP hosts by origin. Only the page origin and user-configured hosts qualify as HTTP destinations. A listing carries enough information to find sources. The browser requests piece hashes when the user confirms a download.
-
-![Trystero and Fetch return bytes for different piece indices to the same verifier.](docs/transport.svg)
-
-`pickPiece()` prioritizes the rarest missing piece. Up to four requests run concurrently through the same adapter interface.
-
-```js
-const data = await source.request(job.id, index, signal)
+```sh
+cargo test --workspace --locked --manifest-path host/Cargo.toml
+npm run test:host
 ```
 
-`acceptPiece()` checks the length and SHA-256 of each `Uint8Array`. Transport errors put a source on cooldown for five seconds. Invalid bytes exclude it for the rest of the transfer.
+The [host integration test](host-test.mjs) starts loopback servers, changes a title during replication and stops a source mid-download. Set `OPENREAD_API_ONLY=1` to skip Chrome.
 
-The tab keeps its manifest and transfer token in `sessionStorage`. IndexedDB stores verified pieces under `[started, token, index]`. On reload within 24 hours, `restoreCheckpoint()` rehashes the saved pieces. [The WebKit test](ipad.mjs) damages piece 0 and omits piece 4, then checks that the browser requests only offsets 0 and 1,048,576.
+## Discovery
 
-## File screening in Rust and WebAssembly
+![Two Nostr paths. Browsers exchange WebRTC signaling. Rust hosts verify signed library addresses over HTTPS.](docs/signaling.svg)
 
-The browser verifies the whole file before saving or seeding it. [screen.js](screen.js) caches the compiled module and creates a fresh instance per file. The native host calls the same Rust `accepts()` function and can also require [ClamAV](host/README.md#clamav).
+**Browser.** [Trystero](peer-network.js) joins room `community` under `openread-p2p-v3`. STUN supplies address candidates. ICE tests the path between browsers. OpenRead has no TURN fallback, so a green relay dot can coexist with zero reachable peers.
 
-![JavaScript writes the UTF-8 filename and file bytes into Wasm memory. Rust splits the buffer at the filename byte length.](docs/screening.svg)
+The [relay panel](relay-panel.js) tracks WebSocket state separately from Nostr replies. An open socket gets a green dot. `EVENT` or `EOSE` confirms a read. An accepted `OK` confirms a write. Hover, focus or tap the network status to inspect the current connections.
 
-Create the typed array **after** `reserve(len)` because allocation can grow Wasm memory. Pass the UTF-8 byte length of the filename to `check(name_len)`. JavaScript string length can differ for non-ASCII names.
+**Rust.** [Discovery](host/src/discovery.rs) listens for signed Nostr events by default. Only hosts configured with `--public-origin` announce an address. A receiver checks the signature and timestamp, then matches the signing key against the HTTPS catalog. Use `--no-discovery` for an isolated host. [Operator options](host/README.md#neighbor-indexes)
 
-For screening changes, keep the browser format list in sync with Rust. Commit both `screen.generated.js` and `OpenRead.html`.
+## Search by title, filename or digest
+
+A record can display **The Orchard** while the download remains `scan-01.txt`. The optional `title` comes from the share form or [openread.json](host/README.md#book-titles). Without it, the browser displays the filename stem. The original `name` determines file type, screening and download name. The SHA-256 of the bytes identifies the book.
+
+The browser filters loaded rows immediately. After 350 ms without typing, it sends a query of 3–192 characters to configured search hosts and at most three volunteer peers. Search coverage depends on the peers currently reachable.
+
+### Browser volunteers
+
+![The query orchard routes by orc to slot 43. A full substring check eliminates Orca and keeps The Orchard.](docs/index.svg)
+
+[peer-index.js](peer-index.js) indexes overlapping three-character sequences from the title and filename, plus the exact digest. Each seeder assigns 64 slots to its connected volunteers using rendezvous hashing. Up to two volunteers hold each slot. A routing bitset helps the requester choose whom to ask.
+
+For `orchard`, a volunteer looks up `orc` and checks the entire query against each candidate. It answers from RAM. When the requester selects a result, [discovery.js](discovery.js) asks the seeder for a temporary room ticket. The requester then connects directly to the seeder.
+
+Volunteering is on by default. Disabling **Help peers search** clears the in-memory index. File sharing has separate consent.
+
+### Rust replicas
+
+![A Rust host stages 126 listings across three pages and checks the revision before making the index searchable.](docs/replicas.svg)
+
+[Axum](host/src/http.rs) serves the local catalog. [SQLite FTS5](host/src/search.rs) indexes title and filename in separate columns. Exact digests go straight to the book map.
+
+[Replicas](host/src/replicas.rs) import 50 summaries per page into temporary SQLite databases. A title edit changes `titleRevision` while older clients can still verify the filename-based `revision`. A failed refresh removes that source. The host has no fixed peer or title count. Disk use and query work grow with the number of indexed libraries.
+
+A search returns up to 50 local matches and five neighboring hosts per page. The browser contacts a suggested host only after the user saves its address. Replicas hold listings. Downloads still need a live source.
+
+## Piece verification and recovery
+
+![Piece zero passes. A bad hash on piece one excludes the WebRTC source. The browser retries just that piece over HTTP.](docs/transport.svg)
+
+[swarm.js](swarm.js) pins a manifest and schedules up to four different 256 KiB pieces at once, rarest first. WebRTC and [HTTP](webseeds.js) implement the same `request(id, index, signal)` interface. A network error puts a source on cooldown for five seconds. A wrong length or hash excludes it for the rest of the transfer.
+
+[storage.js](storage.js) keeps the transfer token and manifest in session storage and verified pieces in IndexedDB. On a same-tab reload within 24 hours, the client rehashes surviving pieces. The [WebKit test](ipad.mjs) corrupts piece 0 and drops piece 4, then checks that only those two are requested again.
+
+## Shared Rust scanner
+
+![The UTF-8 filename Lá.pdf occupies seven bytes. The file begins at offset seven in the WebAssembly input buffer.](docs/screening.svg)
+
+The browser checks the whole-file digest before saving or seeding. [screen.js](screen.js) creates a fresh Wasm instance per file. For files over 20 MiB it transfers the buffer to a worker when available. The file limit is 250 MiB.
+
+Call `reserve()` before creating the typed array because allocation can grow Wasm memory. Pass the UTF-8 filename length to `check()`. For `Lá.pdf`, JavaScript reports six UTF-16 units and the encoded name occupies seven bytes.
+
+The native host calls the same [Rust checks](host/screen/src/lib.rs) and can require [ClamAV](host/README.md#clamav). Screening can miss malware. After changing the scanner, rebuild and commit both `screen.generated.js` and `OpenRead.html`.
 
 ```sh
 rustup target add wasm32-unknown-unknown
@@ -85,17 +88,19 @@ npm run build:screen
 npm run check
 ```
 
-## Rust host
+## Focused tests
 
-Use stable Rust with edition 2024 support on Linux or macOS. [Tokio and Axum](host/src/http.rs) serve the catalog and pieces. [The scanner](host/src/library.rs) checks file identity on every read and releases the handle immediately. Memory use grows with filenames and piece hashes.
+| Area               | Entry points                                                                | Test                                                        |
+| ------------------ | --------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| UI and themes      | [index.html](index.html), [app.js](app.js), [catalog view](catalog-view.js) | `npm run test:ui`                                           |
+| Titles and filters | [library.js](library.js), [catalog.js](catalog.js)                          | `node --test tests/catalog.test.mjs tests/library.test.mjs` |
+| Volunteer routing  | [peer-network.js](peer-network.js), [peer-index.js](peer-index.js)          | `node --test tests/peer*.test.mjs`                          |
+| Host search        | [webseeds.js](webseeds.js), [replicas.rs](host/src/replicas.rs)             | `npm run test:host`                                         |
+| Piece scheduler    | [swarm.js](swarm.js)                                                        | `node --test tests/swarm.test.mjs`                          |
+| File checks        | [screen.js](screen.js)                                                      | `node --test tests/security.test.mjs`                       |
 
-```sh
-cargo test --locked --manifest-path host/Cargo.toml
-npm run test:host
-```
-
-[The host test](host-test.mjs) stops one of two loopback sources during a Chrome download and compares the saved bytes. Use `OPENREAD_API_ONLY=1 npm run test:host` without Chrome. See [CONTRIBUTING.md](CONTRIBUTING.md) for benchmarks, large files and network tests.
+See [Contributing](CONTRIBUTING.md) for network tests, tab suspension, iPad checks and benchmarks.
 
 ## License
 
-[MIT](LICENSE) covers the code, documentation and sample stories. Dependencies retain their licenses. Third-party books retain their own terms.
+[MIT](LICENSE) covers the code, documentation and sample stories. Dependencies and third-party books retain their own terms.

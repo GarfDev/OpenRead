@@ -18,7 +18,9 @@ Hover over the network status, focus it with Tab or tap it to see relay connecti
 
 ## Search and privacy
 
-Search by title or paste a full SHA-256 digest. Filters apply to books already in the browser. **Load more** fetches another page from a host.
+Set **Book title** when sharing a file. A book titled **The Orchard** can download as `scan_001.pdf`. Both names are public. [Rust hosts](../host/README.md#book-titles) can set titles in `openread.json`.
+
+Search by title, filename or a full SHA-256 digest. Filters apply to books already in the browser. **Load more** fetches another page from a host.
 
 After a 350 ms pause, OpenRead sends queries of 3–192 characters to compatible hosts and volunteer peers up to two hops away. They can record your terms. Each host can return 50 matches across its library. Volunteers can add 20 more in total. A missing result may mean the source is offline or outside search range.
 

@@ -160,50 +160,43 @@
       left: 0;
       top: 100%;
       width: min(294px, 94vw);
-      padding: 10px 16px 14px 12px;
-      border-radius: 10px;
-      background: #101417;
-      color: #a8b0b7;
-      box-shadow:
-        0 8px 28px #0003,
-        0 0 0 1px #ffffff12;
+      border-radius: 2px;
       max-height: calc(100dvh - 68px);
       overflow: auto;
       overscroll-behavior: contain;
     }
     #relayHeading {
+      margin: 0;
+      padding: 8px 12px;
       font:
-        bold 21px/26px Arial,
-        sans-serif;
-      letter-spacing: -0.5px;
-      color: #f5f7fa;
-      margin: 0 0 10px;
+        bold 19px/1.25 Georgia,
+        serif;
     }
     #relayList {
-      margin: 0;
       padding: 0;
+      margin: 0;
       list-style: none;
+    }
+    #relayList li,
+    #relayEmpty {
+      padding: 7px 12px;
     }
     #relayList li {
       display: grid;
       grid-template-columns: 8px minmax(0, 1fr) auto;
       align-items: center;
       gap: 10px;
-      min-height: 34px;
       overflow-wrap: anywhere;
     }
     #relayList strong {
-      font-size: 13px;
+      font-size: 12px;
+      color: #645747;
       white-space: nowrap;
     }
     .relayDot {
       width: 8px;
       height: 8px;
-      background: #9ba3af;
       border-radius: 50%;
-    }
-    .relayDot[data-connected='true'] {
-      background: #19af53;
     }
     #network::before {
       content: '';
@@ -212,9 +205,11 @@
       border-radius: 50%;
       background: #b57b19;
     }
+    .relayDot,
     #network[data-state='offline']::before {
       background: #908b82;
     }
+    .relayDot[data-connected='true'],
     #network[data-state='connected']::before {
       background: #37945a;
     }
@@ -239,6 +234,7 @@
       padding: 6px 10px;
       white-space: nowrap;
     }
+    #relayHeading,
     th {
       background: #d5c4ac;
       border-bottom: 1px solid #beaa8c;
@@ -254,9 +250,11 @@
       text-align: left;
       white-space: normal;
     }
+    #relayList li,
     tbody tr {
       background: #f8f6f2;
     }
+    #relayList li:nth-child(even),
     tbody tr:nth-child(even) {
       background: #eee9e1;
     }
@@ -264,6 +262,7 @@
       background: #e9dfce;
     }
     td small {
+      overflow-wrap: anywhere;
       display: block;
       color: #6c6051;
       font-size: 12px;
@@ -346,8 +345,11 @@
     }
     dialog {
       max-width: min(94%, 505px);
-      color: inherit;
       padding: 23px;
+    }
+    #relayPanel,
+    dialog {
+      color: inherit;
       background: #fffcf7;
       border: 1px solid #988165;
       box-shadow: 0 10px 28px #1b100d26;
@@ -432,6 +434,9 @@
     }
     #metadata {
       grid-template-columns: 1fr 1fr;
+    }
+    #metadata label:first-child {
+      grid-column: 1 / -1;
     }
     #range {
       display: flex;
@@ -596,6 +601,7 @@
     [data-theme='dark']
       :is(
         #summary,
+        #relayList strong,
         td small,
         .format,
         footer,
@@ -626,22 +632,22 @@
     [data-theme='dark'] input[type='search'] {
       background: #1e1d1a;
     }
-    [data-theme='dark'] :is(dialog, #empty, #job) {
+    [data-theme='dark'] :is(dialog, #relayPanel, #empty, #job) {
       background: #22211f;
       color: #eee6d8;
       border-color: #726451;
     }
-    [data-theme='dark'] :is(table, th, .links button) {
+    [data-theme='dark'] :is(table, th, #relayHeading, .links button) {
       border-color: #554b40;
     }
-    [data-theme='dark'] th {
+    [data-theme='dark'] :is(th, #relayHeading) {
       background: #483b2d;
       color: #ffe7c3;
     }
-    [data-theme='dark'] tbody tr {
+    [data-theme='dark'] :is(tbody tr, #relayList li) {
       background: #242321;
     }
-    [data-theme='dark'] tbody tr:nth-child(even) {
+    [data-theme='dark'] :is(tbody tr, #relayList li):nth-child(even) {
       background: #2b2926;
     }
     [data-theme='dark'] tbody tr:hover {
@@ -677,6 +683,9 @@
     }
 
     @media (max-width: 420px) {
+      #metadata {
+        grid-template-columns: 1fr;
+      }
       td,
       th {
         padding-inline: 4px;
@@ -830,7 +839,7 @@
         type="search"
         id="query"
         aria-label="Find books"
-        placeholder="Book title or SHA-256"
+        placeholder="Title, filename or SHA-256"
         autocomplete="off"
       /><button class="primary">Search</button>
     </form>
@@ -926,7 +935,7 @@
       <button id="nextPage">Next</button>
     </div>
     <div id="moreHosts" class="links" hidden></div>
-    <footer><span id="version">OpenRead · v0.14.3 · MIT</span></footer>
+    <footer><span id="version">OpenRead · v0.14.4 · MIT</span></footer>
   </main>
   <dialog id="disclaimer" aria-labelledby="disclaimerTitle">
     <h2 id="disclaimerTitle" tabindex="-1" autofocus>Your responsibilities</h2>
@@ -1038,6 +1047,7 @@
     <p id="picked" role="status" hidden></p>
     <input type="file" id="file" aria-label="Choose a book" />
     <div id="metadata">
+      <label>Book title<input type="text" id="bookTitle" maxlength="160" /></label>
       <label
         >Genre<select id="bookGenre">
           <option value="">Uncategorized</option>
@@ -1058,6 +1068,7 @@
   </dialog>
   <dialog id="details">
     <h2 id="bookName"></h2>
+    <p id="fileName"></p>
     <p id="info"></p>
     <small id="hash"></small>
     <p id="copyNotice" hidden>
@@ -1071,6 +1082,7 @@
   </dialog>
   <dialog id="confirm">
     <h2 id="ask"></h2>
+    <p id="downloadName"></p>
     <p>Check that you may download this file. Peers can see its ID even if you never seed.</p>
     <p>A file can pass all checks and still contain malware. Scan it before opening.</p>
     <label

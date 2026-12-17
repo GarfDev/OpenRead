@@ -10,14 +10,19 @@ pub fn phrase(query: &str) -> String {
 }
 
 impl SearchIndex {
-    pub fn build<'a>(names: impl Iterator<Item = &'a str>) -> Result<Self> {
+    pub fn build<'a>(names: impl Iterator<Item = (&'a str, Option<&'a str>)>) -> Result<Self> {
         let mut db = Connection::open_in_memory()?;
-        db.execute_batch("CREATE VIRTUAL TABLE titles USING fts5(name, content='', tokenize='trigram case_sensitive 1')")?;
+        db.execute_batch("CREATE VIRTUAL TABLE titles USING fts5(name, title, content='', tokenize='trigram case_sensitive 1')")?;
         let tx = db.transaction()?;
         {
-            let mut insert = tx.prepare("INSERT INTO titles(rowid,name) VALUES (?1,?2)")?;
-            for (i, name) in names.enumerate() {
-                insert.execute(((i + 1) as i64, name.to_lowercase()))?;
+            let mut insert =
+                tx.prepare("INSERT INTO titles(rowid,name,title) VALUES (?1,?2,?3)")?;
+            for (i, (name, title)) in names.enumerate() {
+                insert.execute((
+                    (i + 1) as i64,
+                    name.to_lowercase(),
+                    title.map(str::to_lowercase),
+                ))?;
             }
         }
         tx.commit()?;
@@ -42,7 +47,9 @@ mod tests {
     #[test]
     fn substring_search_is_literal_bounded_and_unicode_aware() {
         let index = SearchIndex::build(
-            ["Chiếc Lá.pdf", "a OR b.txt", "a \"b\".txt", "another.txt"].into_iter(),
+            ["Chiếc Lá.pdf", "a OR b.txt", "a \"b\".txt", "another.txt"]
+                .into_iter()
+                .map(|s| (s, None)),
         )
         .unwrap();
         assert_eq!(index.find("ếc lá", 50).unwrap(), [0]);
@@ -60,7 +67,7 @@ mod tests {
             .map(|i| format!("Book {i:07} - Selected essays.pdf"))
             .collect();
         let start = Instant::now();
-        let index = SearchIndex::build(titles.iter().map(String::as_str)).unwrap();
+        let index = SearchIndex::build(titles.iter().map(|s| (s.as_str(), None))).unwrap();
         println!("Index build: {:?}", start.elapsed());
         drop(titles);
         let mut timings = Vec::new();

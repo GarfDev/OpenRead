@@ -45,6 +45,7 @@ function postingsChanged(previous, books, shards) {
     if (
       !old ||
       old.name !== book.name ||
+      old.title !== book.title ||
       old.size !== book.size ||
       old.genre !== book.genre ||
       old.published !== book.published

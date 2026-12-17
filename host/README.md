@@ -33,6 +33,21 @@ cd openread-bin
 
 `--check` scans the directory without opening a socket. The last command starts the host in the foreground. Visit <http://127.0.0.1:7331/>. Press Ctrl-C to stop.
 
+## Book titles
+
+To display a title that differs from the filename, put an optional UTF-8 `openread.json` in the shared directory. Use exact filenames as keys.
+
+```json
+{
+  "scan_001.pdf": "The Orchard",
+  "vol-02.epub": "Vườn cây"
+}
+```
+
+The next scan updates the catalog and search index. The browser still saves `scan_001.pdf`. A title is public metadata. The host never serves the mapping file. Use plain strings of up to 160 UTF-16 units without surrounding whitespace, control characters or directional overrides.
+
+If the map is missing or unreadable, the browser shows filenames without their final extension. The host ignores invalid titles and rejects symlinks and hard links to the map.
+
 ## ClamAV
 
 To add antivirus scanning to the [built-in checks](https://github.com/GarfDev/OpenRead/blob/master/SECURITY.md#file-screening), pass the Unix socket of your local [ClamAV daemon](https://docs.clamav.net/manual/Usage/Scanning.html).

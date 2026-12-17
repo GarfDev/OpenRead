@@ -78,8 +78,9 @@ export function sameListing(a, b) {
     !!a && !!b && a.id === b.id && a.size === b.size && (!a.parts || !b.parts || sameContent(a, b))
   )
 }
-export function summary({ name, id, size, genre, published }) {
-  return { name, id, size, ...classification({ genre, published }) }
+export function summary(book) {
+  const { name, id, size } = book
+  return { name, id, size, ...classification(book) }
 }
 export function readSummaries(items) {
   if (!Array.isArray(items) || items.length > MAX_BOOKS) return null
@@ -116,7 +117,7 @@ export async function resolveManifest(book, sources, signal) {
 export function availability(mask, n) {
   return typeof mask === 'string' && mask.length === n && /^[01]+$/.test(mask)
 }
-function publicBook(b) {
+export function publicBook(b) {
   const { name, id, size, parts } = b
   return { name, id, size, parts, ...classification(b) }
 }

@@ -11,7 +11,8 @@ import { chromium } from 'playwright-core'
 const dir = await mkdtemp(join(tmpdir(), 'openread-search-'))
 const instances = []
 const errors = []
-const fixture = 'Two hops through the orchard.txt'
+const fixture = 'scan-01.txt'
+const title = 'Two hops through the orchard'
 const bytes = Buffer.from('Synthetic fixture. '.repeat(34000))
 async function open(limit = false) {
   const browser = await chromium.launch({ channel: 'chrome' })
@@ -65,6 +66,7 @@ try {
   await b.locator('#network').filter({ hasText: '2 peers' }).waitFor()
   await c.click('#add')
   await c.setInputFiles('#file', { name: fixture, mimeType: 'text/plain', buffer: bytes })
+  await c.fill('#bookTitle', title)
   await c.check('#rights')
   await c.click('#publish')
   await b.locator('#rows').filter({ hasText: fixture }).waitFor()
@@ -81,10 +83,13 @@ try {
   await match.waitFor()
   console.log('PASS two-hop search with both volunteers, no direct catalog entry')
   await match.locator('.primary').click()
+  assert.match(await a.textContent('#ask'), /Two hops through the orchard/)
+  assert.equal(await a.textContent('#downloadName'), 'File name · ' + fixture)
   const download = a.waitForEvent('download', { timeout: 65000 })
   await a.click('#download')
   try {
     const file = await download
+    assert.equal(file.suggestedFilename(), fixture)
     assert.deepEqual(await readFile(await file.path()), bytes)
   } catch (e) {
     console.log(await a.textContent('#jobStatus'), errors)

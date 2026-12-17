@@ -1,4 +1,4 @@
-// These labels are stable wire values. Older clients may omit both fields.
+// These labels are stable wire values. Older clients may omit them.
 export const genres = [
   'Tiểu thuyết',
   'Truyện ngắn',
@@ -31,8 +31,29 @@ export function validDate(date) {
   const d = new Date(date)
   return Number.isFinite(+d) && d.toISOString().slice(0, 10) === date
 }
-export function classification({ genre, published }) {
+export function bookTitle({ title, name }) {
+  return title || name.slice(0, name.lastIndexOf('.'))
+}
+export function cleanTitle(value) {
+  if (
+    typeof value !== 'string' ||
+    value.length > 160 ||
+    /[\p{Cc}\p{Bidi_Control}\u2028\u2029]/u.test(value)
+  )
+    return ''
+  return value.trim()
+}
+export function matchesBook(book, query) {
+  return (
+    book.id === query ||
+    book.name.toLowerCase().includes(query) ||
+    !!book.title?.toLowerCase().includes(query)
+  )
+}
+export function classification({ title, genre, published }) {
+  title = cleanTitle(title)
   return {
+    ...(title && { title }),
     genre: genres.includes(genre) ? genre : '',
     published: validDate(published) ? published : '',
   }

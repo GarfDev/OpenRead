@@ -1,4 +1,4 @@
-/* global document, innerWidth */
+/* global document, innerWidth, getComputedStyle */
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 import { readFile } from 'node:fs/promises'
@@ -16,9 +16,21 @@ try {
   await p.goto(url.href)
   await p.waitForSelector('html[data-ready=true]', { timeout: 5000 })
   assert.equal(await p.inputValue('#language'), 'en')
+  await p.emulateMedia({ colorScheme: 'light' })
   await p.hover('#network')
   await p.waitForSelector('#relayPanel:visible')
   assert.equal(await p.textContent('#relayEmpty'), 'No relays connected')
+  for (const colorScheme of ['light', 'dark']) {
+    await p.emulateMedia({ colorScheme })
+    await p.waitForSelector('html[data-theme=' + colorScheme + ']', { state: 'attached' })
+    const background = (id) =>
+      p
+        .locator(id)
+        .first()
+        .evaluate((el) => getComputedStyle(el).backgroundColor)
+    assert.equal(await background('#relayPanel'), await background('dialog'))
+    assert.equal(await background('#relayHeading'), await background('th'))
+  }
   await p.keyboard.press('Escape')
   assert(await p.isHidden('#relayPanel'))
   await p.click('#manageHosts')

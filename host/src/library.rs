@@ -15,6 +15,8 @@ const MAX_BYTES: u64 = openread_screen::MAX_FILE_BYTES as u64;
 #[derive(Serialize, Debug)]
 pub struct Manifest {
     pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
     pub size: u64,
     pub id: String,
     parts: Vec<PieceHash>,
@@ -75,6 +77,7 @@ impl Book {
     fn index(
         path: PathBuf,
         name: String,
+        title: Option<String>,
         original: Stamp,
         clamd: Option<&Path>,
     ) -> io::Result<Self> {
@@ -98,6 +101,7 @@ impl Book {
             path,
             manifest: Manifest {
                 name,
+                title,
                 size: original.size,
                 id: format!("{:x}", Sha256::digest(&bytes)),
                 parts,
@@ -118,10 +122,45 @@ impl Book {
 
 pub type Books = BTreeMap<String, Arc<Book>>;
 
+pub fn valid_title(title: &str) -> bool {
+    !title.is_empty() && title.trim() == title && title.encode_utf16().count() <= 160
+        && !title.chars().any(|c| c.is_control() || matches!(c,
+            '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
+}
+
+fn read_titles(directory: &Path) -> io::Result<HashMap<String, String>> {
+    let path = directory.join("openread.json");
+    let metadata = match path.symlink_metadata() {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(HashMap::new()),
+        result => result?,
+    };
+    let expected = stamp(&metadata).ok_or_else(|| io::Error::other("invalid metadata file"))?;
+    let file = open_checked(&path, &expected)?;
+    Ok(serde_json::from_reader(io::BufReader::new(
+        file.take(expected.size),
+    ))?)
+}
+
+// An extra NUL marks a title. Untitled catalogs retain their original digest.
+pub fn hash_listing(hash: &mut Sha256, id: &str, name: &str, title: Option<&str>) {
+    hash.update(id.as_bytes());
+    hash.update(name.as_bytes());
+    hash.update([0]);
+    if let Some(title) = title {
+        hash.update([0]);
+        hash.update(title.as_bytes());
+        hash.update([0]);
+    }
+}
+
 pub fn scan(directory: &Path, previous: &Books, clamd: Option<&Path>) -> io::Result<Books> {
     if !directory.symlink_metadata()?.is_dir() {
         return Err(io::Error::other("share path must be a directory"));
     }
+    let mut titles = read_titles(directory).unwrap_or_else(|_| {
+        eprintln!("Cannot read openread.json. Using filenames.");
+        HashMap::new()
+    });
     let mut paths = Vec::new();
     for entry in fs::read_dir(directory)? {
         let entry = entry?;
@@ -139,12 +178,13 @@ pub fn scan(directory: &Path, previous: &Books, clamd: Option<&Path>) -> io::Res
         let Some(current) = path.symlink_metadata().ok().as_ref().and_then(stamp) else {
             continue;
         };
+        let title = titles.remove(&name).filter(|s| valid_title(s));
         let book = match by_path
             .get(&path)
-            .filter(|b| clamd.is_none() && b.stamp == current)
+            .filter(|b| clamd.is_none() && b.stamp == current && b.manifest.title == title)
         {
             Some(b) => Arc::clone(b),
-            None => match Book::index(path, name, current, clamd) {
+            None => match Book::index(path, name, title, current, clamd) {
                 Ok(book) => Arc::new(book),
                 Err(error) => {
                     eprintln!("Skipped file: {error}");

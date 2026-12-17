@@ -37,9 +37,14 @@ try {
       mimeType: 'application/octet-stream',
       buffer: bytes,
     })
+    const title = 'Một cuốn sách · ' + ext
+    assert.equal(await p.inputValue('#bookTitle'), 'Bản mẫu')
+    await p.fill('#bookTitle', title)
     await p.check('#rights')
     await p.click('#publish')
-    const row = p.locator('#rows tr').filter({ has: p.getByRole('button', { name, exact: true }) })
+    const row = p
+      .locator('#rows tr')
+      .filter({ has: p.getByRole('button', { name: title, exact: true }) })
     const [download] = await Promise.all([
       p.waitForEvent('download'),
       row.locator('.primary').click(),
@@ -48,7 +53,8 @@ try {
     assert.deepEqual(await readFile(await download.path()), bytes)
     assert(await p.isHidden('#details'))
     await row.locator('.title').click()
-    assert.equal(await p.textContent('#bookName'), name)
+    assert.equal(await p.textContent('#bookName'), title)
+    assert.equal(await p.textContent('#fileName'), 'File name · ' + name)
     assert.equal(await p.textContent('#save'), 'Download')
     assert.equal(await p.locator('#details a').count(), 0)
     assert.equal(p.context().pages().length, 1)

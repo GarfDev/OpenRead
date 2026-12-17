@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="832" height="410.8" viewBox="0 0 640 316" role="img" aria-labelledby="title desc">
+  <title id="title">When a new catalog becomes searchable</title>
+  <desc id="desc">A Rust host imports 126 summaries in three pages. It verifies the complete revision before replacing its searchable SQLite index. A failed refresh withdraws the source.</desc>
+  <style>
+    svg { --page:#fcf9f2; --ink:#27241f; --soft:#665c50; --line:#cdbfae; --paper:#f2eadc; --teal:#095a4b; --mint:#d7eee3; --rust:#954025; --peach:#f9e2d4 }
+    @media (prefers-color-scheme:dark) {
+      svg { --page:#22211f; --ink:#f8eddc; --soft:#d3c5b4; --line:#796d5d; --paper:#38332d; --teal:#94e2c4; --mint:#18453b; --rust:#ffb798; --peach:#532f23 }
+    }
+    text { font:20px Arial,sans-serif; fill:var(--ink) }
+    .head { font:bold 25px Georgia,serif }
+    .code { font:bold 20px ui-monospace,Consolas,monospace }
+    .note { font-size:18px; fill:var(--soft) }
+    .good { fill:var(--teal); font-weight:bold }
+    .bad { fill:var(--rust); font-weight:bold }
+    .line { fill:none; stroke:var(--line); stroke-width:2 }
+    .trace { fill:none; stroke:var(--teal); stroke-width:4; stroke-linecap:round; stroke-dasharray:1; stroke-dashoffset:0 }
+    @media (prefers-reduced-motion:no-preference) {
+      .page1 { animation:page1 8s ease-in-out infinite }
+      @keyframes page1 { 0%,3% { stroke-dashoffset:1 } 19%,90% { stroke-dashoffset:0 } 100% { stroke-dashoffset:-1 } }
+      .page2 { animation:page2 8s ease-in-out infinite }
+      @keyframes page2 { 0%,21% { stroke-dashoffset:1 } 37%,90% { stroke-dashoffset:0 } 100% { stroke-dashoffset:-1 } }
+      .page3 { animation:page3 8s ease-in-out infinite }
+      @keyframes page3 { 0%,39% { stroke-dashoffset:1 } 49%,90% { stroke-dashoffset:0 } 100% { stroke-dashoffset:-1 } }
+      .commit { animation:commit 8s ease-in-out infinite }
+      @keyframes commit { 0%,58% { stroke-dashoffset:1 } 80%,90% { stroke-dashoffset:0 } 100% { stroke-dashoffset:-1 } }
+    }
+  </style>
+  <rect x="1" y="1" width="638" height="314" rx="13" fill="var(--page)" stroke="var(--line)"/>
+  <text x="26" y="45" class="head">One catalog revision</text>
+  <text x="612" y="44" class="note" text-anchor="end">126 listings</text>
+  <g text-anchor="middle">
+    <rect x="26" y="68" width="224" height="63" rx="6" fill="var(--paper)"/>
+    <rect x="260" y="68" width="224" height="63" rx="6" fill="var(--paper)"/>
+    <rect x="494" y="68" width="120" height="63" rx="6" fill="var(--paper)"/>
+    <text x="138" y="107" class="code">1–50</text>
+    <text x="372" y="107" class="code">51–100</text>
+    <text x="554" y="107" class="code">101–126</text>
+  <path class="line" d="M31 130H245"/>
+  <path class="trace page1" d="M31 130H245" pathLength="1"/>
+  <path class="line" d="M265 130H479"/>
+  <path class="trace page2" d="M265 130H479" pathLength="1"/>
+  <path class="line" d="M499 130H609"/>
+  <path class="trace page3" d="M499 130H609" pathLength="1"/>
+    <text x="320" y="182" class="head">Check the SHA-256 revision</text>
+    <path d="M320 196v17H168v26m152-26h152v26" class="line"/>
+  <path class="line" d="M320 196v17H168v26"/>
+  <path class="trace commit" d="M320 196v17H168v26" pathLength="1"/>
+    <rect x="22" y="238" width="292" height="56" rx="6" fill="var(--mint)"/>
+    <rect x="326" y="238" width="292" height="56" rx="6" fill="var(--peach)"/>
+    <text x="168" y="273" class="good">Pass · publish index</text>
+    <text x="472" y="273" class="bad">Fail · drop source</text>
+  </g>
+</svg>

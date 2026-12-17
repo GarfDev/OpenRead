@@ -1,5 +1,6 @@
 import { $, text, show, genreLabel, pubDate, fmt, amount } from './ui.js'
 import { t } from './preferences.js'
+import { bookTitle } from './library.js'
 import { type } from './swarm.js'
 
 function rowStatus(book, connected) {
@@ -116,13 +117,12 @@ export function createCatalogView(
       title = tr.insertCell(),
       ext = type(b.name)
     tr.dataset.id = b.id
-    title.append(button(b.name, () => details(b.id), 'title'))
+    title.append(button(bookTitle(b), () => details(b.id), 'title'))
     const note = document.createElement('small')
 
-    note.textContent = rowStatus(b, connected)
+    note.textContent = (b.title ? b.name + ' · ' : '') + rowStatus(b, connected)
     const { partialCount } = b
-    if (partialCount)
-      note.textContent += ' · ' + partialCount + t(' partial sources', ' peer góp phần')
+    if (partialCount) note.append(' · ' + partialCount + t(' partial sources', ' peer góp phần'))
     const compact = document.createElement('small')
     compact.className = 'compact'
     compact.textContent = ext + ' · ' + fmt(b.size)

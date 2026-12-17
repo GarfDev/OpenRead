@@ -25,6 +25,8 @@ pub struct Replicas {
 struct Listing {
     id: String,
     name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    title: Option<String>,
     size: i64,
 }
 
@@ -34,6 +36,8 @@ struct Page {
     page: usize,
     pages: usize,
     revision: String,
+    #[serde(rename = "titleRevision")]
+    title_revision: Option<String>,
     books: Vec<Listing>,
     identity: Option<Identity>,
 }
@@ -51,13 +55,18 @@ impl Shard {
                 id: r.get(0)?,
                 name: r.get(1)?,
                 size: r.get(2)?,
+                title: r.get(3)?,
             })
         };
         if digest(query) {
-            db.query_row("SELECT id,name,size FROM books WHERE id=?1", [query], row)
-                .optional()
+            db.query_row(
+                "SELECT id,name,size,title FROM books WHERE id=?1",
+                [query],
+                row,
+            )
+            .optional()
         } else {
-            db.query_row("SELECT id,name,size FROM books WHERE rowid=(SELECT rowid FROM titles WHERE titles MATCH ?1 LIMIT 1)",[crate::search::phrase(query)],row).optional()
+            db.query_row("SELECT id,name,size,title FROM books WHERE rowid=(SELECT rowid FROM titles WHERE titles MATCH ?1 LIMIT 1)",[crate::search::phrase(query)],row).optional()
         }
     }
 }
@@ -97,8 +106,8 @@ impl Import {
     fn new(page: &Page) -> Option<Self> {
         let path = tempfile::NamedTempFile::new().ok()?.into_temp_path();
         let db = Connection::open(&path).ok()?;
-        db.execute_batch("CREATE TABLE books(id TEXT UNIQUE, name TEXT, size INTEGER);
-            CREATE VIRTUAL TABLE titles USING fts5(name,content='',tokenize='trigram case_sensitive 1');").ok()?;
+        db.execute_batch("CREATE TABLE books(id TEXT UNIQUE, name TEXT, size INTEGER, title TEXT);
+            CREATE VIRTUAL TABLE titles USING fts5(name,title,content='',tokenize='trigram case_sensitive 1');").ok()?;
         Some(Self {
             shard: Shard {
                 path,
@@ -124,24 +133,37 @@ impl Import {
             .ok()?;
         let tx = db.transaction().ok()?;
         {
-            let mut insert = tx.prepare("INSERT INTO books VALUES (?1,?2,?3)").ok()?;
+            let mut insert = tx.prepare("INSERT INTO books VALUES (?1,?2,?3,?4)").ok()?;
             let mut title = tx
-                .prepare("INSERT INTO titles(rowid,name) VALUES (?1,?2)")
+                .prepare("INSERT INTO titles(rowid,name,title) VALUES (?1,?2,?3)")
                 .ok()?;
             for book in page.books {
                 if !digest(&book.id)
                     || !openread_screen::supported(&book.name)
                     || !(1..=openread_screen::MAX_FILE_BYTES as i64).contains(&book.size)
+                    || book
+                        .title
+                        .as_deref()
+                        .is_some_and(|s| !crate::library::valid_title(s))
                     || self.last_id >= book.id
                 {
                     return None;
                 }
-                self.hash.update(book.id.as_bytes());
-                self.hash.update(book.name.as_bytes());
-                self.hash.update([0]);
-                insert.execute((&book.id, &book.name, book.size)).ok()?;
+                crate::library::hash_listing(
+                    &mut self.hash,
+                    &book.id,
+                    &book.name,
+                    book.title.as_deref(),
+                );
+                insert
+                    .execute((&book.id, &book.name, book.size, &book.title))
+                    .ok()?;
                 title
-                    .execute((tx.last_insert_rowid(), book.name.to_lowercase()))
+                    .execute((
+                        tx.last_insert_rowid(),
+                        book.name.to_lowercase(),
+                        book.title.as_deref().map(str::to_lowercase),
+                    ))
                     .ok()?;
                 self.last_id = book.id;
             }
@@ -161,7 +183,12 @@ fn load(agent: &Agent, url: String, n: usize, identity: Option<&Identity>) -> Op
         .limit(96 * 1024)
         .read_to_vec()
         .ok()?;
-    let page: Page = serde_json::from_slice(&bytes).ok()?;
+    let mut page: Page = serde_json::from_slice(&bytes).ok()?;
+    if let Some(revision) = page.title_revision.take() {
+        page.revision = revision;
+    } else if page.books.iter().any(|b| b.title.is_some()) {
+        return None;
+    }
     if page.version != 2
         || page.page != n
         || page.pages <= n

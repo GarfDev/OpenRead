@@ -118,7 +118,7 @@ try {
     outage(),
     ...others.map(async (p) => {
       const label = p.context().browser().browserType().name()
-      const row = p.locator('#rows tr').filter({ hasText: name })
+      const row = p.locator('#rows tr').filter({ hasText: name.slice(0, -3) })
       try {
         await row.locator('.primary').click({ timeout: 40000 })
         const [download] = await Promise.all([

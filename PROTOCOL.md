@@ -4,13 +4,14 @@ Browsers use Trystero with Nostr signaling, app ID `openread-p2p-v3` and public 
 
 ## Identity and discovery
 
-| Manifest field       | Meaning                                                                                             |
-| -------------------- | --------------------------------------------------------------------------------------------------- |
-| `name`               | Display name. Different filenames can identify the same bytes.                                      |
-| `size`               | File length in bytes                                                                                |
-| `id`                 | Lowercase SHA-256 hex digest of the file                                                            |
-| `parts`              | Lowercase SHA-256 hex digests of consecutive 262,144-byte pieces. The final piece can be shorter.   |
-| `genre`, `published` | Optional contributor labels from [library.js](library.js) and the edition date in YYYY-MM-DD format |
+| Manifest field       | Meaning                                                                                                    |
+| -------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `name`               | Original filename for format checks and downloads. Different filenames can identify the same bytes.        |
+| `title`              | Optional display title, at most 160 UTF-16 units. The fallback is the filename without the last extension. |
+| `size`               | File length in bytes                                                                                       |
+| `id`                 | Lowercase SHA-256 hex digest of the file                                                                   |
+| `parts`              | Lowercase SHA-256 hex digests of consecutive 262,144-byte pieces. The final piece can be shorter.          |
+| `genre`, `published` | Optional contributor labels from [library.js](library.js) and the edition date in YYYY-MM-DD format        |
 
 Complete and partial manifests can include unverified labels. Invalid values become empty. Local labels take priority, followed by the first nonempty value for a matching manifest. Labels do not affect identity or scheduling.
 
@@ -20,13 +21,13 @@ Version 0.6 adds optional fields `extra` and `extraPartial` for formats beyond E
 
 Version 0.13 advertises `largeFiles: true` on the existing catalog action. Until a peer advertises support it receives only entries up to 20 MiB. Capable peers can exchange files up to 250 MiB, with at most 1,000 hashes per manifest and 4 MiB per snapshot. The 50-entry limit applies to the combined browser announcement.
 
-Version 0.14 sends `books: []`, `largeFiles: true`, `wanted` and up to 50 `items` containing name, size, digest and optional classification. A legacy snapshot without `items` triggers a compatible full snapshot. The `manifest` request takes a digest and returns one complete, explicitly shared manifest (96 KiB maximum). A listing is only a source hint. The receiver pins the selected name, size and ID, checks the manifest structure and verifies all pieces and the complete file.
+Version 0.14 sends `books: []`, `largeFiles: true`, `wanted` and up to 50 `items` containing filename, size, digest, optional title and classification. A legacy snapshot without `items` triggers a compatible full snapshot. The `manifest` request takes a digest and returns one complete, explicitly shared manifest (96 KiB maximum). A listing is only a source hint. The receiver pins the selected name, size and ID, checks the manifest structure and verifies all pieces and the complete file.
 
 ### Volunteer discovery
 
 Version 0.14.2 advertises `volunteer: true` and `indexVersion: 1` by default. Disabling participation withdraws both and clears the in-memory index. Seed selection is independent. Each seeder sends its own `shards` bitmap to each capable volunteer. Each of 64 positions goes to the two highest rendezvous scores among its connected volunteers, or one when only one is available. A membership change recomputes the assignments. Older volunteers without an index version receive ordinary summaries and their listings can be indexed locally.
 
-[peer-index.js](peer-index.js) hashes lowercase three-code-point substrings and exact file digests to slots. A holder keeps literal key → (source, listing) entries for its assigned slots. A replacement catalog, withdrawal or disconnect replaces those entries. A `routing` message carries a 1,024-byte bitset. For each retained key, set bit `hash(key) % 8192`, least significant bit first in each byte. Collisions may send a query to a peer with no match. A missing peer, the fanout limit or a stale mask can hide a result.
+[peer-index.js](peer-index.js) hashes lowercase three-code-point substrings of each title and filename, plus exact file digests, to slots. A holder keeps literal key → (source, listing) entries for its assigned slots. A replacement catalog, withdrawal or disconnect replaces those entries. A `routing` message carries a 1,024-byte bitset. For each retained key, set bit `hash(key) % 8192`, least significant bit first in each byte. Collisions may send a query to a peer with no match. A missing peer, the fanout limit or a stale mask can hide a result.
 
 A requester sends `find {query, leaf: false}` to at most three volunteers, preferring holders of the first trigram or digest. An indexed peer checks the literal query against candidates, excludes the requester and answers without forwarding. Older peers may forward once. Legacy `leaf: true` requests search only local seeds. The requester waits up to four seconds, deduplicates by ID and keeps 20 extra results. Responses have at most 20 summaries and 32 KiB. Each requesting peer gets one request per action per 300 ms.
 
@@ -52,9 +53,11 @@ The client applies the same [file checks](SECURITY.md#file-screening) after reco
 
 ## Optional web seed protocol v2
 
-- `GET /openread/v2/catalog` and `GET /openread/v2/catalog/{page}` use v1 page numbering, revision and ETag semantics. Version 2 omits `wanted` and returns only `name`, `id` and `size` for up to 50 entries. The browser loads page zero automatically and one more page per explicit request. A 404 or 405 on the initial v2 probe enables v1 fallback.
-- `POST /openread/v2/search` takes a UTF-8 plain text body, limited to 1,024 bytes and 3–192 characters after trimming and lowercasing. It matches a literal filename substring or an exact 64-character hex digest, returning `{version:2,revision,books}` with up to 50 summaries. No user-supplied FTS syntax runs. At most four searches can be in flight. A busy host returns 503. The browser ignores stale results and clears its 12-query cache on a revision change or disconnect.
+- `GET /openread/v2/catalog` and `GET /openread/v2/catalog/{page}` use v1 page numbering, revision and ETag semantics. Version 2 omits `wanted` and returns `name`, `id`, `size` and optional `title` for up to 50 entries. The browser loads page zero automatically and one more page per explicit request. A 404 or 405 on the initial v2 probe enables v1 fallback.
+- `POST /openread/v2/search` takes a UTF-8 plain text body, limited to 1,024 bytes and 3–192 characters after trimming and lowercasing. It matches a literal title or filename substring or an exact 64-character hex digest, returning `{version:2,revision,books}` with up to 50 summaries. No user-supplied FTS syntax runs. At most four searches can be in flight. A busy host returns 503. The browser ignores stale results and clears its 12-query cache on a revision change or disconnect.
 - `GET /openread/v2/manifest/{id}` returns the full manifest for one selected file. The browser limits each v2 response to 96 KiB. Requests for pieces still use v1. A resumed download can locate its provider by submitting its pinned digest even when the file is outside the loaded pages.
+
+Since 0.14.4, catalog and search responses can also carry `titleRevision`. Both hashes process listings in ascending digest order. For `revision`, hash each lowercase hex ID, its UTF-8 filename and a NUL byte. For `titleRevision`, use those same bytes and append a NUL, the UTF-8 title and another NUL for each titled entry. Omit the second hash if all entries lack titles. New clients use `titleRevision` when present for paging, cache invalidation and replica verification. Older hosts can still verify `revision`.
 
 ### Rust index replicas
 

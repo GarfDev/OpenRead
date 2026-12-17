@@ -1,3 +1,4 @@
+import { matchesBook } from './library.js'
 import {
   CHUNK,
   goodHash,
@@ -120,7 +121,13 @@ function decode(bytes) {
 }
 function listings(data) {
   const books = readSummaries(data?.books)
-  if (data?.version !== 2 || !goodHash(data.revision) || !books) throw Error('Invalid listings')
+  if (
+    data?.version !== 2 ||
+    !goodHash(data.revision) ||
+    !goodHash(data.titleRevision ?? data.revision) ||
+    !books
+  )
+    throw Error('Invalid listings')
   return books
 }
 
@@ -142,7 +149,8 @@ async function nextCatalog(base, signal, last, more) {
     )
   const data = decode(bytes)
   const books = listings(data)
-  const { revision, pages } = data
+  const { pages } = data
+  const revision = data.titleRevision ?? data.revision
   if (
     data.page !== page ||
     !Number.isSafeInteger(pages) ||
@@ -172,9 +180,9 @@ export function hostHints(raw, query) {
   for (const item of raw) {
     if (typeof item?.origin !== 'string' || item.origin.length > 300) continue
     const book = readSummaries([item.book])?.values().next().value
-    if (!book || !(book.id === query || book.name.toLowerCase().includes(query))) continue
+    if (!book || !matchesBook(book, query)) continue
     try {
-      hints.set(hostOrigin(item.origin), book.name)
+      hints.set(hostOrigin(item.origin), book.title || book.name)
     } catch {
       // Discard malformed origins without losing the host's own results.
     }
@@ -205,7 +213,11 @@ export function observeHost(origin, update) {
     )
     abort.throwIfAborted()
     signal.throwIfAborted()
-    if (!last || last !== snapshot || response.revision !== last.revision)
+    if (
+      !last ||
+      last !== snapshot ||
+      (response.titleRevision ?? response.revision) !== last.revision
+    )
       throw Error('Catalog changed')
     return {
       books: listings(response),

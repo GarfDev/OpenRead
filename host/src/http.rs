@@ -19,28 +19,50 @@ const MAX_PIECE_READS: usize = 32;
 const HTML: &str = include_str!("../../OpenRead.html");
 const PAGE_SIZE: usize = 50;
 
+// Older replicas verify only IDs and filenames. Keep that digest on the wire.
+#[derive(Serialize, PartialEq)]
+struct Revision {
+    revision: String,
+    #[serde(rename = "titleRevision", skip_serializing_if = "Option::is_none")]
+    title_revision: Option<String>,
+}
+
+impl Revision {
+    fn new(books: &Books) -> Self {
+        let mut hash = Sha256::new();
+        let mut titled: Option<Sha256> = None;
+        for book in books.values() {
+            let m = &book.manifest;
+            if m.title.is_some() && titled.is_none() {
+                titled = Some(hash.clone());
+            }
+            if let Some(h) = &mut titled {
+                crate::library::hash_listing(h, &m.id, &m.name, m.title.as_deref());
+            }
+            crate::library::hash_listing(&mut hash, &m.id, &m.name, None);
+        }
+        Self {
+            revision: format!("{:x}", hash.finalize()),
+            title_revision: titled.map(|h| format!("{:x}", h.finalize())),
+        }
+    }
+}
+
 struct Catalog {
     books: Arc<Books>,
     ordered: Vec<Arc<Book>>,
-    revision: String,
+    revision: Revision,
     index: Option<Arc<SearchIndex>>,
 }
 
 impl Catalog {
     fn new(books: Books, previous: Option<&Self>) -> rusqlite::Result<Self> {
-        // IDs commit to all file bytes. Include the name so renames invalidate every page.
-        let mut hash = Sha256::new();
-        for book in books.values() {
-            hash.update(book.manifest.id.as_bytes());
-            hash.update(book.manifest.name.as_bytes());
-            hash.update([0]);
-        }
-        let revision = format!("{:x}", hash.finalize());
+        let revision = Revision::new(&books);
         let index = match previous {
             Some(old) if old.revision == revision && old.index.is_some() => old.index.clone(),
-            _ => Some(Arc::new(SearchIndex::build(
-                books.values().map(|b| b.manifest.name.as_str()),
-            )?)),
+            _ => Some(Arc::new(SearchIndex::build(books.values().map(|b| {
+                (b.manifest.name.as_str(), b.manifest.title.as_deref())
+            }))?)),
         };
         Ok(Self {
             index,
@@ -65,7 +87,8 @@ struct CatalogPage<'a, T> {
     books: Vec<T>,
     #[serde(skip_serializing_if = "Option::is_none")]
     wanted: Option<&'static str>,
-    revision: &'a str,
+    #[serde(flatten)]
+    revision: &'a Revision,
     #[serde(rename = "indexRevision", skip_serializing_if = "Option::is_none")]
     index_revision: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -97,7 +120,11 @@ async fn catalog_page(
     let index_revision = compact.then(|| host.replicas.revision());
     let etag = format!(
         "\"{}-{page}-{compact}-{}\"",
-        current.revision,
+        current
+            .revision
+            .title_revision
+            .as_ref()
+            .unwrap_or(&current.revision.revision),
         index_revision.as_deref().unwrap_or_default()
     );
     if headers
@@ -146,12 +173,15 @@ struct SearchResults<'a> {
     more_neighbors: bool,
     version: u8,
     books: Vec<Summary<'a>>,
-    revision: &'a str,
+    #[serde(flatten)]
+    revision: &'a Revision,
 }
 
 #[derive(Serialize)]
 struct Summary<'a> {
     name: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    title: Option<&'a str>,
     id: &'a str,
     size: u64,
 }
@@ -160,6 +190,7 @@ impl<'a> From<&'a Manifest> for Summary<'a> {
     fn from(m: &'a Manifest) -> Self {
         Self {
             name: &m.name,
+            title: m.title.as_deref(),
             id: &m.id,
             size: m.size,
         }
@@ -302,7 +333,7 @@ impl Host {
                 Arc::new(Catalog {
                     books: Arc::new(Books::new()),
                     ordered: Vec::new(),
-                    revision: format!("{:x}", Sha256::digest([])),
+                    revision: Revision::new(&Books::new()),
                     index: None,
                 })
             }

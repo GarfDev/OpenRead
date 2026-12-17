@@ -66,7 +66,7 @@ try {
   await (await a.$('#file')).uploadFile(join(dir, 'fixture.md'))
   await a.click('#rights')
   await a.click('#publish')
-  await wait(b, '#rows', 'fixture.md')
+  await wait(b, '#rows', 'fixture')
   await b.evaluate(() => {
     window.events = []
     for (const e of ['freeze', 'resume', 'visibilitychange'])
@@ -74,7 +74,7 @@ try {
   })
   await b.evaluate(() =>
     Array.from(document.querySelectorAll('#rows tr'))
-      .find((row) => row.textContent.includes('fixture.md'))
+      .find((row) => row.querySelector('.title')?.textContent === 'fixture')
       .querySelector('.primary')
       .click(),
   )

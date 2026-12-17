@@ -1,4 +1,4 @@
-import { byDate, inCategory } from './library.js'
+import { bookTitle, byDate, inCategory } from './library.js'
 import { CHUNK, MAX_BOOKS, goodHash, sameListing, sameContent, snapshot, type } from './swarm.js'
 
 const MAX_PEER_BOOKS = 500
@@ -98,7 +98,12 @@ export class Catalog {
     }
     if (!source) return
     for (const book of source.books.values())
-      this.remember(book, activeId, !!source.origin || !!source.ephemeral)
+      this.remember(
+        book,
+        activeId,
+        !!source.origin || !!source.ephemeral,
+        previous?.books.get(book.id),
+      )
     if (source.partial && !this.books.has(source.partial.book.id))
       this.remember(source.partial.book, activeId)
   }
@@ -111,12 +116,16 @@ export class Catalog {
     return false
   }
 
-  remember(book, activeId, fromHost = false) {
+  remember(book, activeId, fromHost = false, previous) {
     this.#ordered = null
     const { id } = book
     if (this.local.has(id) || activeId === id) return
     const known = this.books.get(id)
     if (sameListing(known, book)) {
+      // A rescan can change only the title, leaving the digest and filename intact.
+      if (previous && known.title === previous.title && known.name === book.name)
+        known.title = book.title
+      else known.title ||= book.title
       known.genre ||= book.genre
       known.published ||= book.published
       return
@@ -191,15 +200,15 @@ export class Catalog {
     const rows = []
     for (const book of this.books.values()) {
       const row = this.describe(book, session)
-      row.searchText = book.name.toLowerCase() + ' ' + book.id
+      row.searchText = [book.title, book.name, book.id].join('\n').toLowerCase()
       rows.push(row)
     }
     const byName = new Intl.Collator(language).compare
     return rows.sort((a, b) => {
-      if (sort === 'name') return direction * byName(a.name, b.name)
+      if (sort === 'name') return direction * byName(bookTitle(a), bookTitle(b))
       const result =
         sort === 'published' ? byDate(a, b, direction) : direction * (a[sort] - b[sort])
-      return result || byName(a.name, b.name)
+      return result || byName(bookTitle(a), bookTitle(b))
     })
   }
 }

@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { assignments, buildIndex, covers, validMask } from '../peer-index.js'
 import { hostHints } from '../webseeds.js'
 
-const book = { name: 'Chiếc Lá 🍂.pdf', size: 200, id: 'a'.repeat(64) }
+const book = { name: 'Chiếc Lá 🍂.pdf', title: 'The Orchard', size: 200, id: 'a'.repeat(64) }
 const candidates = ['p', 'q', 'r', 's', 't']
 test('each shard has two owners and only affected replicas move on leave', () => {
   const before = assignments(candidates)
@@ -24,7 +24,7 @@ test('only assigned owners can return a literal match or digest, including after
     const indexes = [...assignments(ids).values()].map((shards) =>
       buildIndex([['origin', { shards, volunteer: true, books: new Map([[book.id, book]]) }]]),
     )
-    for (const q of ['ếc lá', 'á 🍂', book.id]) {
+    for (const q of ['ếc lá', 'á 🍂', 'orchard', book.id]) {
       const hits = indexes.filter((index) => index.find(q, 'reader', 20).length)
       assert.equal(hits.length, Math.min(2, ids.length))
       for (const index of hits) {
@@ -44,7 +44,8 @@ test('untrusted host hints require a valid matching listing and a safe origin', 
     { ...hint, book: { ...book, size: -1 } },
     null,
   ]
-  assert.deepEqual([...hostHints(input, 'ếc lá')], [[hint.origin, book.name]])
+  assert.deepEqual([...hostHints(input, 'ếc lá')], [[hint.origin, book.title]])
+  assert.equal(hostHints(input, 'orchard').get(hint.origin), book.title)
   assert.equal(hostHints(input, 'oops').size, 0)
   assert.equal(hostHints(Array(6).fill(hint), 'ếc lá').size, 0)
 })

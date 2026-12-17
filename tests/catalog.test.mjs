@@ -113,3 +113,38 @@ test('a paginated host cannot consume the WebRTC discovery budget', () => {
   catalog.updateSource('host:local', null)
   assert.deepEqual([...catalog.books.keys()], [id])
 })
+
+test('sort by display title and find the same book by title or original filename', () => {
+  const catalog = new Catalog()
+  const a = { ...book, name: 'z.pdf', title: 'Apple' }
+  const b = { ...book, id: 'c'.repeat(64), name: 'b.pdf' }
+  catalog.updateSource('peer', {
+    books: new Map([
+      [a.id, a],
+      [b.id, b],
+    ]),
+  })
+  const names = (query) =>
+    catalog.rows({ ...filters, query, sort: 'name', direction: 1 }, connected).map((b) => b.name)
+  assert.deepEqual(names(''), ['z.pdf', 'b.pdf'])
+  assert.deepEqual(names('apple'), ['z.pdf'])
+  assert.deepEqual(names('z.pdf'), ['z.pdf'])
+})
+
+test('title-only rescans update search without changing a local copy', () => {
+  const catalog = new Catalog()
+  const publish = (title) =>
+    catalog.updateSource('host', {
+      origin: 'https://books.invalid',
+      books: new Map([[id, { ...book, title }]]),
+    })
+  publish('First')
+  publish('First')
+  publish('Second')
+  assert.equal(catalog.rows({ ...filters, query: 'second' }, connected).length, 1)
+  publish(undefined)
+  assert.equal(catalog.rows({ ...filters, query: 'second' }, connected).length, 0)
+  catalog.addVerified({ ...book, title: 'Mine' }, file)
+  publish('Third')
+  assert.equal(catalog.books.get(id).title, 'Mine')
+})
