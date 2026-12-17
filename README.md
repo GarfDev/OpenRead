@@ -120,7 +120,9 @@ Run `rustup target add wasm32-unknown-unknown`, then `npm run build:screen` and 
 
 The UI suite uses desktop Chrome. The optional network suites contact public infrastructure and cover WebRTC, browser suspension and WebKit emulation. Physical iPad Safari remains [a separate device check](CONTRIBUTING.md#physical-ipad).
 
-Current limits are one active download per tab, 20 MiB per file, 50 complete books per tab or host, and 10 participants per WebRTC room. The browser allocates a buffer for the whole file. Consider memory use and protocol compatibility before raising these limits.
+The file limit is **250 MiB** (1,000 pieces). A browser tab can download one book at a time, seed up to 50 complete books and join a room of up to 10 participants. The browser still buffers a full download. For files above 20 MiB it transfers the buffer to a worker for screening. WebAssembly and hashing also need memory, so large scans can exceed a mobile device's budget.
+
+The Rust host has **no fixed book count limit**. It indexes metadata and piece hashes, opens a checked file handle for each read and releases it immediately. [Catalog pages](PROTOCOL.md#optional-web-seed-protocol-v1) contain up to 50 manifests. The browser limits automatic fetching and offers a **Load more** button for further batches. Run [the large library test](large-test.mjs) with `npm run test:large` to exercise 1,001 books under a 64-descriptor limit and compare a 250 MiB download against its original SHA-256.
 
 Before opening a PR, run `npm run check` and review the generated HTML diff. Include a regression test for behavior changes. Document wire changes in [PROTOCOL.md](PROTOCOL.md) and change the room namespace for incompatible peer messages. See [CONTRIBUTING.md](CONTRIBUTING.md) for the full checklist.
 

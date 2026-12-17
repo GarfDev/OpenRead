@@ -173,6 +173,20 @@ try {
     ['new.txt'],
   )
   console.log('PASS withdrawal and live rescan')
+  for (let i = 0; i < 55; i++) await writeFile(join(temp, 'file-' + i + '.txt'), 'New title ' + i)
+  let first
+  for (let i = 0; i < 25; i++) {
+    await sleep(250)
+    first = await (await fetch(api + '/catalog')).json()
+    if (first.pages === 2 && (await (await fetch(api + '/catalog/1')).json()).books.length === 6)
+      break
+  }
+  const last = await (await fetch(api + '/catalog/1')).json()
+  assert.equal(first.books.length, 50)
+  assert.equal(last.revision, first.revision)
+  assert.equal(new Set([...first.books, ...last.books].map((b) => b.id)).size, 56)
+  assert.equal((await fetch(api + '/catalog/2')).status, 404)
+  console.log('PASS 56 distinct files across two matching pages')
 } finally {
   await browser?.close()
   await Promise.all(children.map(stop))

@@ -24,6 +24,16 @@ function button(label, action, style = '') {
 export function createCatalogView(library, { session, details, saveFile, ask }) {
   let sort = 'published'
   let direction = -1
+  const pageSize = 100
+  let page = 0,
+    lastFilters
+  function go(delta) {
+    page += delta
+    render()
+    $('summary').scrollIntoView({ block: 'start' })
+  }
+  $('prevPage').onclick = () => go(-1)
+  $('nextPage').onclick = () => go(1)
   function render() {
     const { connected, activeId } = session()
     const filters = {
@@ -86,7 +96,17 @@ export function createCatalogView(library, { session, details, saveFile, ask }) 
     $('rows').replaceChildren()
     show('empty', !rows.length)
 
-    for (const b of rows) renderRow(b, connected, activeId)
+    const key = JSON.stringify(filters)
+    if (key !== lastFilters) page = 0
+    lastFilters = key
+    const pages = Math.max(1, Math.ceil(rows.length / pageSize))
+    page = Math.min(page, pages - 1)
+    show('pageNav', pages > 1)
+    text('pageNumber', page + 1 + ' / ' + pages)
+    $('prevPage').disabled = page === 0
+    $('nextPage').disabled = page === pages - 1
+    for (const b of rows.slice(page * pageSize, (page + 1) * pageSize))
+      renderRow(b, connected, activeId)
   }
   function renderRow(b, connected, activeId) {
     const tr = $('rows').insertRow(),

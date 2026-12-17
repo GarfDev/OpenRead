@@ -1,6 +1,15 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { formats, goodFile, bookMeta, readCatalog, snapshot } from '../swarm.js'
+import {
+  CHUNK,
+  MAX_FILE_BYTES,
+  MAX_CATALOG_BYTES,
+  formats,
+  goodFile,
+  bookMeta,
+  readCatalog,
+  snapshot,
+} from '../swarm.js'
 test('all 14 advertised extensions are case insensitive, unsafe filenames still fail', () => {
   assert.equal(new Set(formats).size, 14)
   for (const ext of formats) {
@@ -35,4 +44,21 @@ test('classics stay visible to older peers and legacy partial catalogs remain re
   assert.equal(readCatalog(legacy).partial.book.id, extra.id)
   assert.equal(readCatalog(legacy).books.size, 1)
   assert.equal(readCatalog({ ...wire, extra: [classic] }), null)
+})
+
+test('the 250 MiB limit fits 1,000 hashes per book and 50 books per catalog', () => {
+  const max = 250 * 1024 * 1024
+  assert.equal(MAX_FILE_BYTES, max)
+  assert.equal(max / CHUNK, 1000)
+  assert(goodFile({ name: 'scan.pdf', size: max }))
+  assert(!goodFile({ name: 'scan.pdf', size: max + 1 }))
+  const books = Array.from({ length: 50 }, (_, n) => ({
+    name: '冊'.repeat(180) + '.pdf',
+    id: n.toString(16).padStart(64, '0'),
+    size: max,
+    parts: Array(1000).fill('a'.repeat(64)),
+  }))
+  const wire = snapshot(books, '')
+  assert.equal(readCatalog(wire).books.size, 50)
+  assert(Buffer.byteLength(JSON.stringify(wire)) <= MAX_CATALOG_BYTES)
 })

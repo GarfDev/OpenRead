@@ -18,6 +18,10 @@ Use Node.js 24. Run `npm ci --ignore-scripts`, `npm run check`, and `npm audit -
 
 After building, run `npm run test:ui` with Chrome installed. This offline check covers narrow screens, first use, byte-for-byte app sharing with a private fixture present, a simulated HTTPS link without query parameters or fragments, theme and language preferences, and byte-for-byte downloads for all 14 supported extensions and refusal of a disguised file.
 
+## Large library test
+
+Run `npm run test:large` with Chrome, Rust and a Unix shell. Add `OPENREAD_WEBKIT=1` for desktop WebKit. This local test generates 1,000 small books and a 250 MiB PDF fixture, starts a loopback host under a 64-descriptor limit, checks 21 pages and compares the downloaded digest. Allow space for a browser profile, checkpoints and a full download. No third-party books are needed.
+
 ## Optional real-network test
 
 With desktop Chrome installed, run `npm run test:network` only if public Nostr and STUN access is acceptable. The test uses three separate Chrome processes on one host with a random test namespace. It uses synthetic bytes, tests automatic connection on startup, recovery from a simulated outage, integrity, filtering, reseeding and withdrawal, then delays one source to verify that an incomplete copy is never redistributed. The synthetic .mobi filename exercises filtering and binary transport only. A screenshot is saved as preview.png. Network availability affects this test.

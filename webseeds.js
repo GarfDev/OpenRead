@@ -1,4 +1,4 @@
-import { CHUNK, readCatalog, MAX_CATALOG_BYTES, REQUEST_TIMEOUT_MS } from './swarm.js'
+import { CHUNK, goodHash, readCatalog, MAX_CATALOG_BYTES, REQUEST_TIMEOUT_MS } from './swarm.js'
 
 // Only the current site and addresses entered by the user are trusted as
 // network destinations. Peer announcements never supply URLs.
@@ -37,18 +37,70 @@ async function fetchBytes(url, limit, signal) {
     throw Error('Unavailable or oversized host response')
   }
   const reader = response.body.getReader()
-  const bytes = new Uint8Array(limit)
+  const chunks = []
   let offset = 0
   for (;;) {
     const { done, value } = await reader.read()
-    if (done) return bytes.subarray(0, offset)
+    if (done) {
+      if (chunks.length === 1) return chunks[0]
+      const bytes = new Uint8Array(offset)
+      let cursor = 0
+      for (const chunk of chunks) {
+        bytes.set(chunk, cursor)
+        cursor += chunk.length
+      }
+      return bytes
+    }
     if (offset + value.length > limit) {
       await reader.cancel()
       throw Error('Host response exceeded its limit')
     }
-    bytes.set(value, offset)
+    chunks.push(value)
     offset += value.length
   }
+}
+
+// Bound automatic work even if an untrusted server claims an endless catalog.
+// Only locally generated page numbers can extend the configured host URL.
+const PAGES_PER_BATCH = 10
+const BATCH_BYTES = 8 * 1024 * 1024
+
+export async function hostBatch(load, previous, more = false) {
+  const books = new Map(more ? previous.books : [])
+  let page = more ? previous.next : 0
+  let revision = more ? previous.revision : null
+  let pages = more ? previous.pages : 1
+  let size = 0
+  for (let i = 0; i < PAGES_PER_BATCH && page < pages && size < BATCH_BYTES; i++, page++) {
+    const bytes = await load(page)
+    size += bytes.length
+    const raw = new TextDecoder().decode(bytes)
+    const data = JSON.parse(raw)
+    const result = readCatalog({ books: data?.books, wanted: '' })
+    if (data?.version !== 1 || !result) throw Error('Invalid host catalog')
+    if (page === 0) {
+      if (data.page === undefined && data.pages === undefined && data.revision === undefined) {
+        return { books: result.books, revision: raw, pages: 1, next: 1 }
+      }
+      pages = data.pages
+      revision = data.revision
+      if (!Number.isSafeInteger(pages) || pages < 1 || !goodHash(revision))
+        throw Error('Invalid host revision')
+    }
+    if (
+      data.page !== page ||
+      data.pages !== pages ||
+      data.revision !== revision ||
+      (pages > 1 && !result.books.size)
+    )
+      throw Error('Host catalog changed')
+    if (page === 0 && previous?.revision === revision) return previous
+    for (const [id, book] of result.books) {
+      if (books.has(id)) throw Error('Duplicate host entry')
+      books.set(id, book)
+    }
+  }
+  return { books, revision, next: page, pages }
 }
 
 export function observeHost(origin, update) {
@@ -59,21 +111,26 @@ export function observeHost(origin, update) {
     busy = false,
     delay = 3000,
     last
-  async function refresh() {
+  async function refresh(more = false) {
     if (busy || signal.aborted || !navigator.onLine) return
     busy = true
     clearTimeout(timer)
     try {
-      const raw = new TextDecoder().decode(
-        await fetchBytes(base + '/catalog', MAX_CATALOG_BYTES, signal),
+      const catalog = await hostBatch(
+        (page) =>
+          fetchBytes(base + '/catalog' + (page ? '/' + page : ''), MAX_CATALOG_BYTES, signal),
+        last,
+        more === true && !!last,
       )
-      if (!signal.aborted && navigator.onLine && raw !== last) {
-        const data = JSON.parse(raw)
-        const catalog = readCatalog({ books: data?.books, wanted: '' })
-        if (data?.version !== 1 || !catalog) throw Error('Invalid host catalog')
-        last = raw
+      if (
+        !signal.aborted &&
+        navigator.onLine &&
+        (more === true || catalog.revision !== last?.revision)
+      ) {
+        last = catalog
         update({
-          ...catalog,
+          books: catalog.books,
+          loadMore: catalog.next < catalog.pages ? () => refresh(true) : null,
           origin,
           request: (id, index, abort) =>
             fetchBytes(

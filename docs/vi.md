@@ -30,6 +30,12 @@ mkdir -p "$HOME/OpenRead-books"
 
 Chỉ đặt sách bạn có quyền phân phối vào thư mục này. Vào [trang cục bộ](http://127.0.0.1:7331/) để xem danh mục. Tiến trình Rust vẫn cấp sách khi bạn đóng tab. Để chia sẻ qua Internet, cần một địa chỉ HTTPS chuyển tiếp tới host. Người nhận mở trực tiếp địa chỉ này hoặc thêm vào mục **Host** trên bản HTML. Host không tự quảng bá qua Nostr. Xem [hướng dẫn vận hành](../host/README.md).
 
+## Dung lượng và số sách
+
+Từ v0.13, mỗi tệp tối đa **250 MiB**. Cả hai bên cần cập nhật để truyền tệp trên 20 MiB. Mỗi tab trình duyệt seed tối đa 50 cuốn cùng lúc. Rust không đặt trần số cuốn và chỉ mở tệp khi cần đọc. Thư viện lớn vẫn cần đủ bộ nhớ để giữ thông tin sách và mã kiểm tra.
+
+Bảng hiển thị 100 kết quả mỗi trang. Dùng **Trang trước** và **Trang sau** để duyệt kết quả đã nạp. Bấm **Xem thêm từ…** dưới bảng để tìm kiếm và lọc thêm sách từ host. Tệp lớn có thể vượt quá bộ nhớ của tab trên điện thoại hoặc iPad.
+
 ## Kiểm tra tệp
 
 OpenRead chỉ lưu bản hoàn chỉnh và bắt đầu seed sau khi kiểm tra toàn bộ tệp. Bản web không có cơ sở dữ liệu virus. Hãy quét tệp trước khi mở. Một số sách hợp lệ có thể bị chặn, gồm CBR, KFX, một số PDF và sách có mã hóa hoặc script. Người vận hành host có thể bật thêm [ClamAV](../host/README.md#clamav).

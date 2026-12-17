@@ -1,4 +1,11 @@
-import { CHUNK, MAX_CATALOG_BYTES, REQUEST_TIMEOUT_MS, availability, readCatalog } from './swarm.js'
+import {
+  CHUNK,
+  LEGACY_FILE_BYTES,
+  MAX_CATALOG_BYTES,
+  REQUEST_TIMEOUT_MS,
+  availability,
+  readCatalog,
+} from './swarm.js'
 
 const INITIAL_RETRY_MS = 1000
 const MAX_RETRY_MS = 30000
@@ -65,7 +72,7 @@ export function createPeerNetwork({
           appId: 'openread-p2p-v3',
           identity: 'none',
           maxUsers: 10,
-          maxReceiveBytes: 2 * 1024 * 1024,
+          maxReceiveBytes: MAX_CATALOG_BYTES + 4 * CHUNK,
         },
         'community',
       )
@@ -89,9 +96,16 @@ export function createPeerNetwork({
   function announce(target) {
     if (!room || !direct.size) return
     const current = room
-    current.list.send(snapshot(), { target }).catch(() => {
-      if (room === current) onSendError()
-    })
+    const all = snapshot()
+    // Clients predating large files reject an entire catalog containing one.
+    const small = (book) => book.size <= LEGACY_FILE_BYTES
+    const legacy = { ...all, books: all.books.filter(small), extra: all.extra.filter(small) }
+    for (const [id, peer] of direct) {
+      if (target && target !== id) continue
+      current.list.send(peer.largeFiles ? all : legacy, { target: id }).catch(() => {
+        if (room === current) onSendError()
+      })
+    }
   }
 
   function listen(session) {
@@ -119,7 +133,14 @@ export function createPeerNetwork({
     list.onMessage((state, { peerId }) => {
       if (!active() || !direct.has(peerId)) return
       const data = readCatalog(state)
-      if (data) update(peerId, data)
+      if (!data) return
+      const largeFiles = state.largeFiles === true
+      const upgraded = largeFiles && !direct.get(peerId).largeFiles
+      update(peerId, { ...data, largeFiles })
+      if (upgraded) {
+        const { books, extra } = snapshot()
+        if ([...books, ...extra].some((book) => book.size > LEGACY_FILE_BYTES)) announce(peerId)
+      }
     })
     have.onReceive(({ byteLength }) => byteLength <= CONTROL_BYTES)
     have.onMessage((update, { peerId }) => {

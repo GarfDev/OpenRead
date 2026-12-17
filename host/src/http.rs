@@ -1,12 +1,13 @@
-use crate::library::Books;
+use crate::library::{Book, Books, Manifest};
 use axum::{
     Router,
-    body::Bytes,
     extract::{Path, State},
     http::{HeaderMap, StatusCode, header},
     response::{Html, IntoResponse, Response},
     routing::get,
 };
+use serde::Serialize;
+use sha2::{Digest, Sha256};
 use std::sync::Arc;
 use tokio::{
     sync::{RwLock, Semaphore},
@@ -15,45 +16,86 @@ use tokio::{
 
 const MAX_PIECE_READS: usize = 32;
 const HTML: &str = include_str!("../../OpenRead.html");
+const PAGE_SIZE: usize = 50;
+
 struct Catalog {
     books: Arc<Books>,
-    body: Bytes,
-    etag: String,
+    ordered: Vec<Arc<Book>>,
+    revision: String,
 }
+
 impl Catalog {
     fn new(books: Books) -> Self {
-        use sha2::{Digest, Sha256};
-        let items: Vec<_> = books.values().map(|b| &b.manifest).collect();
-        let body = serde_json::to_vec(&serde_json::json!({"version":1,"books":items,"wanted":""}))
-            .unwrap();
-        let etag = format!("\"{:x}\"", Sha256::digest(&body));
+        // IDs commit to all file bytes. Include the name so renames invalidate every page.
+        let mut hash = Sha256::new();
+        for book in books.values() {
+            hash.update(book.manifest.id.as_bytes());
+            hash.update(book.manifest.name.as_bytes());
+            hash.update([0]);
+        }
         Self {
+            ordered: books.values().cloned().collect(),
             books: Arc::new(books),
-            body: body.into(),
-            etag,
+            revision: format!("{:x}", hash.finalize()),
         }
     }
 }
+
 #[derive(Clone)]
 pub struct Host {
-    catalog: Arc<RwLock<Catalog>>,
+    catalog: Arc<RwLock<Arc<Catalog>>>,
     slots: Arc<Semaphore>,
 }
 
-async fn catalog(State(host): State<Host>, headers: HeaderMap) -> Response {
-    let current = host.catalog.read().await;
+#[derive(Serialize)]
+struct CatalogPage<'a> {
+    version: u8,
+    books: Vec<&'a Manifest>,
+    wanted: &'static str,
+    revision: &'a str,
+    page: usize,
+    pages: usize,
+}
+
+async fn catalog(
+    State(host): State<Host>,
+    number: Option<Path<usize>>,
+    headers: HeaderMap,
+) -> Response {
+    let page = number.map_or(0, |Path(n)| n);
+    let current = host.catalog.read().await.clone();
+    let pages = current.ordered.len().div_ceil(PAGE_SIZE).max(1);
+    if page >= pages {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    let etag = format!("\"{}-{page}\"", current.revision);
     if headers
         .get(header::IF_NONE_MATCH)
-        .is_some_and(|v| v == current.etag.as_str())
+        .is_some_and(|v| v == etag.as_str())
     {
-        return StatusCode::NOT_MODIFIED.into_response();
+        return (StatusCode::NOT_MODIFIED, [(header::ETAG, etag)]).into_response();
     }
+    let books = current
+        .ordered
+        .iter()
+        .skip(page * PAGE_SIZE)
+        .take(PAGE_SIZE)
+        .map(|book| &book.manifest)
+        .collect();
+    let body = CatalogPage {
+        version: 1,
+        books,
+        wanted: "",
+        revision: &current.revision,
+        page,
+        pages,
+    };
     (
         [
             (header::CONTENT_TYPE, "application/json"),
-            (header::ETAG, &current.etag),
+            (header::ETAG, &etag),
         ],
-        current.body.clone(),
+        serde_json::to_vec(&body).unwrap(),
     )
         .into_response()
 }
@@ -87,7 +129,7 @@ async fn piece(
 impl Host {
     pub fn new(books: Books) -> Self {
         Self {
-            catalog: Arc::new(RwLock::new(Catalog::new(books))),
+            catalog: Arc::new(RwLock::new(Arc::new(Catalog::new(books)))),
             slots: Arc::new(Semaphore::new(MAX_PIECE_READS)),
         }
     }
@@ -97,9 +139,9 @@ impl Host {
     }
 
     pub async fn replace(&self, books: Books) {
-        let updated = Catalog::new(books);
+        let updated = Arc::new(Catalog::new(books));
         let mut current = self.catalog.write().await;
-        if updated.etag != current.etag {
+        if updated.revision != current.revision {
             println!("{} book(s) indexed", updated.books.len());
         }
         *current = updated;
@@ -125,6 +167,7 @@ impl Host {
             )
             .route("/healthz", get(|| async { "ok\n" }))
             .route("/openread/v1/catalog", get(catalog))
+            .route("/openread/v1/catalog/{page}", get(catalog))
             .route("/openread/v1/pieces/{id}/{index}", get(piece))
             .layer(axum::middleware::map_response(
                 |mut response: Response| async move {

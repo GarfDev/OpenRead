@@ -2,10 +2,11 @@ import { screen } from './screen.js'
 import { classification } from './library.js'
 export const CHUNK = 256 * 1024
 export const MAX_BOOKS = 50
-export const MAX_CATALOG_BYTES = 350000
+export const MAX_CATALOG_BYTES = 4 * 1024 * 1024
 export const REQUEST_TIMEOUT_MS = 12000
 const MAX_IN_FLIGHT = 4
-const LIMIT = 20 * 1024 * 1024
+export const MAX_FILE_BYTES = 250 * 1024 * 1024
+export const LEGACY_FILE_BYTES = 20 * 1024 * 1024
 export async function sha(bytes) {
   return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (b) =>
     b.toString(16).padStart(2, '0'),
@@ -38,7 +39,7 @@ export const goodFile = (f) =>
   formats.includes(type(f.name)) &&
   Number.isSafeInteger(f.size) &&
   f.size > 0 &&
-  f.size <= LIMIT
+  f.size <= MAX_FILE_BYTES
 export function valid(b) {
   return (
     goodFile(b) &&
@@ -48,13 +49,16 @@ export function valid(b) {
     b.parts.every(goodHash)
   )
 }
-export async function bookMeta(file) {
+export async function inspectFile(file) {
   if (!goodFile(file)) throw Error('Unsupported file')
-  const bytes = new Uint8Array(await file.arrayBuffer()),
-    parts = []
-  await screen(file.name, bytes)
+  const bytes = await screen(file.name, new Uint8Array(await file.arrayBuffer()))
+  const parts = []
   for (let i = 0; i < bytes.length; i += CHUNK) parts.push(await sha(bytes.subarray(i, i + CHUNK)))
-  return { name: file.name, id: await sha(bytes), size: file.size, parts }
+  const book = { name: file.name, id: await sha(bytes), size: file.size, parts }
+  return { book, bytes }
+}
+export async function bookMeta(file) {
+  return (await inspectFile(file)).book
 }
 export function sameContent(a, b) {
   return (
@@ -75,7 +79,12 @@ function publicBook(b) {
 // Older clients reject a full snapshot if any entry has an unknown extension.
 export function snapshot(items, wanted) {
   const legacy = (b) => ['EPUB', 'PDF', 'TXT'].includes(type(b.name))
-  return { books: items.filter(legacy), extra: items.filter((b) => !legacy(b)), wanted }
+  return {
+    books: items.filter(legacy),
+    extra: items.filter((b) => !legacy(b)),
+    wanted,
+    largeFiles: true,
+  }
 }
 export function readCatalog(state) {
   if (
@@ -263,7 +272,7 @@ export async function receive(
       }
     }
     if ((await sha(bytes)) !== book.id) throw new IntegrityError('SHA-256 mismatch')
-    await screen(book.name, bytes)
+    job.bytes = await screen(book.name, bytes)
     signal.throwIfAborted()
     complete = true
     return { count, sources: used.size }

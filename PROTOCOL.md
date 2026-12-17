@@ -12,6 +12,8 @@ The catalog action sends a complete snapshot on connection, seed changes and dow
 
 Version 0.6 adds optional fields `extra` and `extraPartial` for formats beyond EPUB, PDF and TXT so earlier readers can still accept the legacy list. The combined limit is 50 full entries. The transport and hashing rules are unchanged. Genre values stay stable on the wire, independent of the display language.
 
+Version 0.13 advertises `largeFiles: true` on the existing catalog action. Until a peer advertises support it receives only entries up to 20 MiB. Capable peers can exchange files up to 250 MiB, with at most 1,000 hashes per manifest and 4 MiB per snapshot. The 50-entry limit applies to the combined browser announcement. The file is still requested in 256 KiB pieces.
+
 Legacy peers can send a compact have update with `id` and `mask`, coalescing changes over 120 ms. It only updates a known partial manifest for the same peer and file. Leaving drops that peer's availability. Catalog rows may remain visible without a live source until reload.
 
 ## Piece exchange
@@ -34,7 +36,9 @@ The client applies the same [file checks](SECURITY.md#file-screening) after reco
 
 A web seed is an independent read-only source. Browsers check their own HTTPS origin and up to five manually configured origins. HTTP is supported for loopback testing. No host URLs are learned from peers. There is no registry or mandatory host.
 
-- `GET /openread/v1/catalog` returns JSON of the form `{"version":1,"books":[...],"wanted":""}` with at most 50 full manifests. All supported extensions use `books` here. The response includes an ETag. The browser limits each decoded response to 350,000 bytes.
+- `GET /openread/v1/catalog` returns the first page. `GET /openread/v1/catalog/{page}` accepts a zero-based page number. An out-of-range page returns 404. Pages contain at most 50 full manifests in ascending content ID order. The host has no fixed total count limit.
+- A response has the form `{"version":1,"books":[...],"wanted":"","page":0,"pages":2,"revision":"<sha256>"}`. Each page has its own ETag. All pages share a revision computed from the ordered IDs and filenames. Empty catalogs have one empty page. A v1 host without pagination fields is treated as a single page.
+- The browser accepts at most 4 MiB per decoded page. A batch stops after 10 pages or after a page brings the batch to at least 8 MiB. Further batches require a user action. A changed revision, duplicate ID or inconsistent page sequence during a batch invalidates the batch. Only local page numbers are appended to the configured origin.
 - `GET /openread/v1/pieces/{sha256}/{index}` returns raw bytes for a zero-based index, at most 262,144 bytes. The final piece can be shorter. Unknown, changed and missing pieces return 404. Busy hosts may return 503. The client applies the same pinned piece and whole-file hash checks as for WebRTC.
 - Catalog refreshes normally occur every 30 seconds. Requests omit credentials, refuse redirects and time out after 12 seconds. An unavailable source can return on a later poll. Removing a configured origin cancels its pending requests. The origin that serves the page is checked automatically.
 - `GET /` serves the browser app, `GET /OpenRead.html` downloads the same bytes and `GET /healthz` tests HTTP liveness.

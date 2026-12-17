@@ -122,3 +122,25 @@ test('an upload in progress cannot reply through a closed room', async () => {
   rtc.disconnect()
   await assert.rejects(reply, /closed/)
 })
+
+test('send large manifests only to capable peers and keep small books visible to legacy clients', async () => {
+  const { rtc, catalog, rooms } = setup()
+  catalog.addVerified(book, file, { share: true })
+  const large = {
+    name: 'scan.pdf',
+    size: 250 * 1024 * 1024,
+    id: 'a'.repeat(64),
+    parts: Array(1000).fill('b'.repeat(64)),
+  }
+  catalog.addVerified(large, file, { share: true })
+  await rtc.connect()
+  const [room] = rooms
+  room.join(peer)
+  const list = room.actions.catalog
+  assert.deepEqual(list.sent.data.books, [book])
+  list.message({ books: [], largeFiles: true }, peer)
+  assert.deepEqual(list.sent.data.books, [book, large])
+  room.join({ peerId: 'legacy' })
+  assert.deepEqual(list.sent.data.books, [book])
+  rtc.disconnect()
+})

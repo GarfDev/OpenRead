@@ -1,4 +1,6 @@
 export const vietnamese = {
+  Previous: 'Trang trước',
+  Next: 'Trang sau',
   'You are responsible for what you download and share.':
     'Bạn chịu trách nhiệm về những gì mình tải và chia sẻ.',
   Disclaimer: 'Miễn trừ trách nhiệm',
@@ -124,6 +126,6 @@ export const vietnamese = {
   'Light mode': 'Chế độ sáng',
   'Dark mode': 'Chế độ tối',
   'Supported formats': 'Định dạng hỗ trợ',
-  'Up to 20 MiB per file. Connected peers can see the file name, metadata and checksums and download your book.':
-    'Tối đa 20 MiB mỗi tệp. Peer có thể thấy tên tệp, thông tin sách, mã kiểm tra và tải sách của bạn.',
+  'Up to 250 MiB per file. Connected peers can see the file name, metadata and checksums and download your book.':
+    'Tối đa 250 MiB mỗi tệp. Peer có thể thấy tên tệp, thông tin sách, mã kiểm tra và tải sách của bạn.',
 }

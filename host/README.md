@@ -45,7 +45,7 @@ The built-in format checks are always on. To require antivirus checks too, insta
 ./openread-host --share "$HOME/OpenRead-books" --clamd /run/clamav/clamd.ctl
 ```
 
-Grant the unprivileged host account access to the socket. Keep signatures updated and set ClamAV's stream and file limits to cover at least 20 MiB. The host uses INSTREAM to scan the same bytes it hashes. No book is sent to a cloud service. A detection, timeout, unavailable daemon or unexpected response excludes that file from the next catalog. Check the reported count and stderr even with `--check`.
+Grant the unprivileged host account access to the socket. Keep signatures updated and set ClamAV's stream and file limits to cover at least 250 MiB. The host uses INSTREAM to scan the same bytes it hashes. No book is sent to a cloud service. A detection, timeout, unavailable daemon or unexpected response excludes that file from the next catalog. Check the reported count and stderr even with `--check`.
 
 With `--clamd`, every scan rechecks unchanged files too. The last published catalog stays active until the next scan finishes. Stop the service for immediate withdrawal. Without this flag only the [built-in checks](../SECURITY.md#file-screening) apply. No check can rule out every threat.
 
@@ -59,7 +59,11 @@ With `--clamd`, every scan rechecks unchanged files too. The last published cata
 | `--check`               | Reports the number of indexed books and exits.                                                                                                  |
 | `--help` or `--version` | Shows usage or the installed version.                                                                                                           |
 
-The first 50 distinct supported files in filename order are shared. Files must be nonempty and at most 20 MiB. Duplicate content counts once. The host screens one complete file at a time and serves 256 KiB pieces. Removing or replacing a file stops new requests for the old copy, even before the next rescan. Browser catalog refreshes can add another 30 seconds. Already downloaded copies cannot be revoked.
+The host indexes all distinct supported books in the directory, with no fixed book count limit. Each file must be nonempty and at most **250 MiB**. Identical content counts once. The catalog is ordered by SHA-256 and served in pages of 50. The browser fetches a bounded batch automatically. Choose **Load more** below the table to continue.
+
+The host scans one complete file at a time and retains metadata and piece hashes. It opens a file only to index it or read a requested 256 KiB piece, checks its identity and verifies the piece hash. Up to 32 piece reads can run at once. Available memory, disk speed and scan time still constrain the library. Rescans reuse unchanged entries unless ClamAV is enabled.
+
+Removing or replacing a file stops new requests for the old copy, even before the next rescan. Browser catalog refreshes can add another 30 seconds. Already downloaded copies cannot be revoked.
 
 The host provides no upload endpoint. Add or remove files on disk. For health checks use `curl --fail http://127.0.0.1:7331/healthz`. To inspect what is published use `curl --fail http://127.0.0.1:7331/openread/v1/catalog`.
 

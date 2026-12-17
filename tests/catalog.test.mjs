@@ -99,3 +99,17 @@ test('catalog queries combine date, format, genre and source state without a bro
   assert.deepEqual(names({ view: 'hot', release: 'unknown' }), [other.name])
   assert.deepEqual(names({ view: 'local' }), [])
 })
+
+test('a paginated host cannot consume the WebRTC discovery budget', () => {
+  const catalog = new Catalog()
+  const books = new Map()
+  for (let i = 0; i < 600; i++) {
+    const key = i.toString(16).padStart(64, '0')
+    books.set(key, { ...book, id: key })
+  }
+  catalog.updateSource('host:local', { origin: 'http://localhost', books })
+  catalog.updateSource('peer:a', readCatalog({ books: [book] }))
+  assert.equal(catalog.books.size, 601)
+  catalog.updateSource('host:local', null)
+  assert.deepEqual([...catalog.books.keys()], [id])
+})

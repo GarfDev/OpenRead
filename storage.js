@@ -60,8 +60,10 @@ export const removeBook = (id) => storage((store) => store.delete(id))
 // Stored data may come from an older client. Revalidate each record separately
 // so that one corrupt file cannot prevent recovery of the remaining books.
 export async function* savedBooks() {
-  const records = await storage((store) => store.getAll())
-  for (const record of records) {
+  const ids = await storage((store) => store.getAllKeys())
+  for (const id of ids) {
+    const record = await storage((store) => store.get(id))
+    if (!record) continue
     let saved = null
     try {
       const { file: data, sharing, ...book } = record
@@ -140,8 +142,14 @@ export async function restoreCheckpoint() {
     }
     const job = makeTransfer(book, share === true)
     job.checkpoint = { started, token }
-    const rows = await pieces((store) => store.getAll(range(job.checkpoint), book.parts.length))
-    await Promise.all(rows.map(({ id, bytes }) => acceptPiece(job, id[2], bytes)))
+    // Restore bounded batches instead of allocating a second full book.
+    const batch = 16
+    for (let i = 0; i < book.parts.length; i += batch) {
+      const end = Math.min(i + batch, book.parts.length) - 1
+      const bounds = IDBKeyRange.bound([started, token, i], [started, token, end])
+      const rows = await pieces((store) => store.getAll(bounds, batch))
+      await Promise.all(rows.map(({ id, bytes }) => acceptPiece(job, id[2], bytes)))
+    }
     return job
   } catch {
     // Storage can be disabled, full or cleared between visits.

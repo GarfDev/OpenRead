@@ -20,7 +20,7 @@ import {
   formats,
   MAX_BOOKS,
   goodFile,
-  bookMeta,
+  inspectFile,
   makeTransfer,
   receive,
   IntegrityError,
@@ -109,8 +109,9 @@ async function addLocal(file, sample = false) {
   const meta = sample
     ? { genre: 'Truyện ngắn', published: '2026-12-18' }
     : classification({ genre: $('bookGenre').value, published: $('published').value })
-  file = new File([await file.arrayBuffer()], file.name)
-  const b = { ...(await bookMeta(file)), ...meta }
+  const { book, bytes } = await inspectFile(file)
+  file = new File([bytes], file.name)
+  const b = { ...book, ...meta }
   library.addVerified(b, file, { sample, share: !sample })
   return b
 }
@@ -126,6 +127,7 @@ try {
 
 function showHosts() {
   const rows = []
+  const controls = []
   for (const origin of webSeeds.keys()) {
     const source = peers.get('host:' + origin)
     if (origin === site && !source && !hostList.includes(origin)) continue
@@ -135,8 +137,23 @@ function showHosts() {
       ' · ' +
       (source ? amount(source.books.size, 'book', 'tựa sách') : t('Unavailable', 'Chưa kết nối'))
     rows.push(item)
+    if (source?.loadMore) {
+      const button = document.createElement('button')
+      button.textContent = t('Load more from ', 'Xem thêm từ ') + new URL(origin).host
+      button.onclick = async () => {
+        button.disabled = true
+        try {
+          await source.loadMore()
+        } finally {
+          button.disabled = false
+        }
+      }
+      controls.push(button)
+    }
   }
   $('hostList').replaceChildren(...rows)
+  $('moreHosts').replaceChildren(...controls)
+  show('moreHosts', !!controls.length)
 }
 
 function syncHosts() {
@@ -222,6 +239,7 @@ for (const ext of formats) $('type').add(new Option(ext, ext))
 $('file').accept = formats.map((ext) => '.' + ext.toLowerCase()).join(',')
 text('formats', formats.join(' · '))
 function refreshLanguage() {
+  showHosts()
   for (const id of ['genre', 'bookGenre']) {
     for (const option of $(id).options)
       if (genreNames[option.value]) option.textContent = genreLabel(option.value)
@@ -284,8 +302,8 @@ $('publish').onclick = async () => {
     return text(
       'problem',
       t(
-        'Choose a supported, nonempty file up to 20 MiB.',
-        'Chọn tệp có dữ liệu thuộc định dạng hỗ trợ, tối đa 20 MiB.',
+        'Choose a supported, nonempty file up to 250 MiB.',
+        'Chọn tệp có dữ liệu thuộc định dạng hỗ trợ, tối đa 250 MiB.',
       ),
     )
   if (!$('published').checkValidity())
@@ -413,7 +431,17 @@ $('cancel').onclick = () => job?.controller.abort()
 async function download(id, reseed, restored) {
   if (job || local.has(id)) return
   const b = catalog.get(id)
-  const transfer = restored ?? makeTransfer(b, reseed)
+  let transfer
+  try {
+    transfer = restored ?? makeTransfer(b, reseed)
+  } catch {
+    return warn(
+      t(
+        'Not enough memory for this file. Try another device.',
+        'Không đủ bộ nhớ cho tệp này. Hãy thử thiết bị khác.',
+      ),
+    )
+  }
   job = transfer
   text('jobName', b.name)
   text('jobStatus', t('Connecting to sources…', 'Đang kết nối nguồn…'))

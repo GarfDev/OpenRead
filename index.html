@@ -857,6 +857,12 @@
       </table>
       <p hidden id="empty">No matching books.</p>
     </div>
+    <div id="pageNav" class="links" hidden>
+      <button id="prevPage">Previous</button>
+      <span id="pageNumber" aria-live="polite"></span>
+      <button id="nextPage">Next</button>
+    </div>
+    <div id="moreHosts" class="links" hidden></div>
     <footer>
       <p>
         Seeds have complete copies. Leechers are downloading. Counts include connected peers and
@@ -866,7 +872,7 @@
         <button id="shareApp">Share OpenRead</button><button id="manageHosts">Hosts</button
         ><button id="helpApp">Help</button>
       </div>
-      <span id="version">OpenRead · v0.12.1 · MIT</span>
+      <span id="version">OpenRead · v0.13.0 · MIT</span>
     </footer>
   </main>
   <dialog id="disclaimer" aria-labelledby="disclaimerTitle">
@@ -974,7 +980,7 @@
   <dialog id="upload">
     <h2>Share a book</h2>
     <p>
-      Up to 20 MiB per file. Connected peers can see the file name, metadata and checksums and
+      Up to 250 MiB per file. Connected peers can see the file name, metadata and checksums and
       download your book.
     </p>
     <p>Check the contents before sharing. Once copied, the file cannot be recalled.</p>

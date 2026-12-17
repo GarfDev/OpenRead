@@ -4,6 +4,7 @@ use rawzip::{CompressionMethod, ZipArchive};
 use std::collections::BTreeSet;
 
 const MIB: usize = 1024 * 1024;
+pub const MAX_FILE_BYTES: usize = 250 * MIB;
 pub const EXTENSIONS: &[&str] = &[
     "epub", "pdf", "txt", "md", "fb2", "mobi", "azw", "azw3", "djvu", "djv", "cbz", "rtf", "docx",
     "odt",
@@ -69,14 +70,16 @@ fn text(data: &[u8]) -> bool {
     std::str::from_utf8(data).is_ok() && !data.iter().any(|&b| b < 32 && !matches!(b, 9 | 10 | 13))
 }
 
+fn valid_input(name: &str, data: &[u8]) -> bool {
+    supported(name)
+        && (1..=MAX_FILE_BYTES).contains(&data.len())
+        && !data.starts_with(b"MZ")
+        && !data.starts_with(b"#!")
+        && !data.starts_with(b"\x7fELF")
+}
+
 pub fn accepts(name: &str, data: &[u8]) -> bool {
-    if !supported(name)
-        || data.is_empty()
-        || data.len() > 20 * MIB
-        || data.starts_with(b"MZ")
-        || data.starts_with(b"#!")
-        || data.starts_with(b"\x7fELF")
-    {
+    if !valid_input(name, data) {
         return false;
     }
     let ext = name.rsplit('.').next().unwrap().to_ascii_lowercase();
@@ -125,58 +128,7 @@ pub fn accepts(name: &str, data: &[u8]) -> bool {
                 _ => !s.starts_with("{\\rtf") && !s.starts_with("%pdf-"),
             }
         }
-        "pdf" => {
-            if !matches!(data.get(..7), Some(b"%PDF-1." | b"%PDF-2."))
-                || !data.trim_ascii_end().ends_with(b"%%EOF")
-            {
-                return false;
-            }
-            let mut lower = data.to_ascii_lowercase();
-            // Decode escaped PDF name bytes before checking action dictionaries.
-            let (mut i, mut n) = (0, 0);
-            while i < lower.len() {
-                let mut ch = lower[i];
-                if ch == b'#'
-                    && i + 2 < lower.len()
-                    && let (Some(a), Some(b)) = (
-                        (lower[i + 1] as char).to_digit(16),
-                        (lower[i + 2] as char).to_digit(16),
-                    )
-                {
-                    ch = ((a * 16 + b) as u8).to_ascii_lowercase();
-                    i += 2;
-                }
-                lower[n] = ch;
-                n += 1;
-                i += 1;
-            }
-            let buf = &lower[..n];
-            any(buf, &["/catalog"])
-                && !buf.split(|c| *c == b'/').skip(1).any(|part| {
-                    let word = part
-                        .split(|c| c.is_ascii_whitespace() || b"[]<>()%\0".contains(c))
-                        .next()
-                        .unwrap();
-                    matches!(
-                        word,
-                        b"js"
-                            | b"javascript"
-                            | b"openaction"
-                            | b"aa"
-                            | b"launch"
-                            | b"embeddedfile"
-                            | b"embeddedfiles"
-                            | b"richmedia"
-                            | b"submitform"
-                            | b"importdata"
-                            | b"gotor"
-                            | b"gotoe"
-                            | b"xfa"
-                            | b"encrypt"
-                            | b"objstm"
-                    )
-                })
-        }
+        "pdf" => pdf(&mut data.to_vec()),
         "djv" | "djvu" => {
             data.starts_with(b"AT&TFORM")
                 && matches!(data.get(12..16), Some(b"DJVU" | b"DJVM"))
@@ -195,6 +147,59 @@ pub fn accepts(name: &str, data: &[u8]) -> bool {
         }
         _ => false,
     }
+}
+
+fn pdf(lower: &mut [u8]) -> bool {
+    if !matches!(lower.get(..7), Some(b"%PDF-1." | b"%PDF-2."))
+        || !lower.trim_ascii_end().ends_with(b"%%EOF")
+    {
+        return false;
+    }
+    lower.make_ascii_lowercase();
+    // Decode escaped PDF name bytes before checking action dictionaries.
+    let (mut i, mut n) = (0, 0);
+    while i < lower.len() {
+        let mut ch = lower[i];
+        if ch == b'#'
+            && i + 2 < lower.len()
+            && let (Some(a), Some(b)) = (
+                (lower[i + 1] as char).to_digit(16),
+                (lower[i + 2] as char).to_digit(16),
+            )
+        {
+            ch = ((a * 16 + b) as u8).to_ascii_lowercase();
+            i += 2;
+        }
+        lower[n] = ch;
+        n += 1;
+        i += 1;
+    }
+    let buf = &lower[..n];
+    any(buf, &["/catalog"])
+        && !buf.split(|c| *c == b'/').skip(1).any(|part| {
+            let word = part
+                .split(|c| c.is_ascii_whitespace() || b"[]<>()%\0".contains(c))
+                .next()
+                .unwrap();
+            matches!(
+                word,
+                b"js"
+                    | b"javascript"
+                    | b"openaction"
+                    | b"aa"
+                    | b"launch"
+                    | b"embeddedfile"
+                    | b"embeddedfiles"
+                    | b"richmedia"
+                    | b"submitform"
+                    | b"importdata"
+                    | b"gotor"
+                    | b"gotoe"
+                    | b"xfa"
+                    | b"encrypt"
+                    | b"objstm"
+            )
+        })
 }
 
 fn image(ext: &str, data: &[u8]) -> bool {
@@ -252,9 +257,10 @@ fn archive(kind: &str, data: &[u8]) -> Option<()> {
         }
         spans.push((entry.local_header_offset(), end));
         let size = usize::try_from(entry.uncompressed_size_hint()).ok()?;
+        // Stored scans can approach the file limit. Bound additional expansion separately.
         if size > 16 * MIB
             || size > local.data().len().saturating_mul(200)
-            || total + size > 64 * MIB
+            || total + size > 64 * MIB + data.len()
         {
             return None;
         }
@@ -375,7 +381,7 @@ mod web {
     thread_local! {static INPUT: RefCell<Vec<u8>> = const {RefCell::new(Vec::new())};}
     #[unsafe(no_mangle)]
     pub extern "C" fn reserve(len: usize) -> *mut u8 {
-        if len > 20 * super::MIB + 1024 {
+        if len > super::MAX_FILE_BYTES + 1024 {
             return std::ptr::null_mut();
         }
         INPUT.with_borrow_mut(|buf| {
@@ -385,10 +391,18 @@ mod web {
     }
     #[unsafe(no_mangle)]
     pub extern "C" fn check(name_len: usize) -> bool {
-        INPUT.with_borrow(|buf| {
-            buf.split_at_checked(name_len).is_some_and(|(name, data)| {
-                std::str::from_utf8(name).is_ok_and(|s| super::accepts(s, data))
-            })
+        INPUT.with_borrow_mut(|buf| {
+            buf.split_at_mut_checked(name_len)
+                .is_some_and(|(name, data)| {
+                    std::str::from_utf8(name).is_ok_and(|s| {
+                        // Only this disposable Wasm copy can be normalized in place.
+                        if s.to_ascii_lowercase().ends_with(".pdf") {
+                            super::valid_input(s, data) && super::pdf(data)
+                        } else {
+                            super::accepts(s, data)
+                        }
+                    })
+                })
         })
     }
 }

@@ -2,7 +2,7 @@ use openread_screen::{accepts, supported};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, HashMap},
     fs::{self, File, Metadata, OpenOptions},
     io::{self, Read},
     os::unix::fs::{FileExt, MetadataExt, OpenOptionsExt},
@@ -11,11 +11,10 @@ use std::{
 };
 
 pub const CHUNK: usize = 256 * 1024;
-const MAX_BYTES: u64 = 20 * 1024 * 1024;
-const MAX_BOOKS: usize = 50;
+const MAX_BYTES: u64 = openread_screen::MAX_FILE_BYTES as u64;
 #[derive(Serialize, Debug)]
 pub struct Manifest {
-    name: String,
+    pub name: String,
     size: u64,
     pub id: String,
     parts: Vec<String>,
@@ -46,8 +45,20 @@ fn stamp(meta: &Metadata) -> Option<Stamp> {
 pub struct Book {
     pub manifest: Manifest,
     path: PathBuf,
-    file: File,
     stamp: Stamp,
+}
+
+// Verify the opened handle, not just the path. A scanner or downloader must
+// never follow a replacement symlink or wait on a substituted FIFO.
+fn open_checked(path: &Path, expected: &Stamp) -> io::Result<File> {
+    let file = OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)?;
+    if stamp(&file.metadata()?).as_ref() != Some(expected) {
+        return Err(io::Error::other("file identity changed"));
+    }
+    Ok(file)
 }
 
 impl Book {
@@ -57,13 +68,7 @@ impl Book {
         original: Stamp,
         clamd: Option<&Path>,
     ) -> io::Result<Self> {
-        let mut file = OpenOptions::new()
-            .read(true)
-            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-            .open(&path)?;
-        if stamp(&file.metadata()?).as_ref() != Some(&original) {
-            return Err(io::Error::other("file changed before indexing"));
-        }
+        let mut file = open_checked(&path, &original)?;
         let mut bytes = vec![0; original.size as usize];
         file.read_exact(&mut bytes)?;
         if !accepts(&name, &bytes) {
@@ -81,7 +86,6 @@ impl Book {
         }
         Ok(Self {
             path,
-            file,
             manifest: Manifest {
                 name,
                 size: original.size,
@@ -94,13 +98,10 @@ impl Book {
 
     pub fn piece(&self, index: usize) -> Option<Vec<u8>> {
         let hash = self.manifest.parts.get(index)?;
-        // An unlinked or replaced file must stop serving even before the next scan.
-        if stamp(&self.path.symlink_metadata().ok()?)? != self.stamp {
-            return None;
-        }
+        let file = open_checked(&self.path, &self.stamp).ok()?;
         let offset = index * CHUNK;
         let mut bytes = vec![0; CHUNK.min(self.manifest.size as usize - offset)];
-        self.file.read_exact_at(&mut bytes, offset as u64).ok()?;
+        file.read_exact_at(&mut bytes, offset as u64).ok()?;
         (format!("{:x}", Sha256::digest(&bytes)) == *hash).then_some(bytes)
     }
 }
@@ -122,18 +123,15 @@ pub fn scan(directory: &Path, previous: &Books, clamd: Option<&Path>) -> io::Res
         }
     }
     paths.sort_unstable();
+    let by_path: HashMap<_, _> = previous.values().map(|b| (&b.path, b)).collect();
     let mut books = Books::new();
     for (name, path) in paths {
-        if books.len() == MAX_BOOKS {
-            eprintln!("Catalog full. Only the first {MAX_BOOKS} distinct books are shared.");
-            break;
-        }
         let Some(current) = path.symlink_metadata().ok().as_ref().and_then(stamp) else {
             continue;
         };
-        let book = match previous
-            .values()
-            .find(|b| clamd.is_none() && b.path == path && b.stamp == current)
+        let book = match by_path
+            .get(&path)
+            .filter(|b| clamd.is_none() && b.stamp == current)
         {
             Some(b) => Arc::clone(b),
             None => match Book::index(path, name, current, clamd) {
