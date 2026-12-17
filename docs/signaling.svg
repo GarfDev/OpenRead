@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 488" width="920" height="488" role="img" aria-labelledby="title desc">
+  <title id="title">From joinRoom() to RTCDataChannel</title>
+  <desc id="desc">Trystero uses STUN for address discovery and Nostr relays for WebRTC signaling. ICE checks connectivity. Once DTLS connects, a direct SCTP channel carries OpenRead actions.</desc>
+  <style>
+    text{font:17px system-ui,sans-serif;fill:#203a34}
+    .heading{font:600 28px Georgia,serif;fill:#fffdf5}
+    .tag{font:600 15px ui-monospace,monospace;fill:#acd9c8;letter-spacing:1px}
+    .code,.code text{font:600 17px ui-monospace,monospace}
+    .note,.note text{font:16px system-ui,sans-serif;fill:#45645a}
+    .ink{fill:#0b6250}.rust{fill:#9a441d}
+    .box{fill:#fffefa;stroke:#bdccc2;stroke-width:1.5}
+    .edge,.trace{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+    .edge{stroke:#64867d;marker-end:url(#arrow)}
+    .trace{stroke-width:5;stroke:#007a60;stroke-dasharray:14 110;stroke-dashoffset:15;opacity:0;animation:run 10s linear infinite}
+    .hot{stroke:#c15b24}
+    .focus{opacity:0;animation:light 10s infinite}
+    @keyframes run{0%{opacity:0;stroke-dashoffset:15}2%,16%{opacity:1}19%{opacity:0;stroke-dashoffset:-100}100%{opacity:0;stroke-dashoffset:-100}}
+    @keyframes light{0%,20%,100%{opacity:0}2%,17%{opacity:1}}
+
+    .t1{animation-delay:0s}
+    .t2{animation-delay:2s}
+    .t3{animation-delay:4s}
+    .t4{animation-delay:6s}
+    .t5{animation-delay:8s}
+    .hop{animation-name:hop}
+    .hop.next{animation-name:forward}
+    @keyframes hop{0%{opacity:0;stroke-dashoffset:15}1%,8%{opacity:1}10%,100%{opacity:0;stroke-dashoffset:-100}}
+    @keyframes forward{0%,10%{opacity:0;stroke-dashoffset:15}11%,18%{opacity:1}20%,100%{opacity:0;stroke-dashoffset:-100}}
+    @media(prefers-reduced-motion:reduce){*{animation:none!important}}
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10Z" fill="#64867d"/>
+    </marker>
+  </defs>
+  <rect width="920" height="488" rx="16" fill="#f5f3ea"/>
+  <path d="M0 16Q0 0 16 0H904Q920 0 920 16V87H0Z" fill="#123c33"/>
+  <text x="28" y="29" class="tag">OPENREAD  /  01  ·  SIGNALING</text>
+  <text x="892" y="29" text-anchor="end" class="tag">TRYSTERO  /  NOSTR  /  ICE</text>
+  <text x="28" y="66" class="heading">From joinRoom() to RTCDataChannel</text>
+  <g text-anchor="middle">
+    <path d="M101 154V436M319 154V436M601 154V436M819 154V436" stroke="#a0b3a7" stroke-dasharray="5 5" fill="none"/>
+    <rect class="box" x="22" y="105" width="158" height="52" rx="8"/>
+    <rect class="box" x="228" y="105" width="182" height="52" rx="8"/>
+    <rect class="box" x="510" y="105" width="182" height="52" rx="8"/>
+    <rect class="box" x="740" y="105" width="158" height="52" rx="8"/>
+    <g class="code"><text x="101" y="137">Peer A</text><text x="319" y="137">STUN</text><text x="601" y="137">Nostr relay</text><text x="819" y="137">Peer B</text></g>
+    <path class="edge" marker-start="url(#arrow)" d="M103 194H317"/>
+    <path class="trace t1 hot" pathLength="100" d="M103 194H317"/>
+    <path class="edge" marker-start="url(#arrow)" d="M817 194H321"/>
+    <path class="trace t1 hot" pathLength="100" d="M817 194H321"/>
+    <g transform="translate(210 194)">
+      <rect x="-54" y="-16" width="108" height="32" rx="6" fill="#f5f3ea"/>
+      <rect class="focus t1" x="-54" y="-16" width="108" height="32" rx="6" fill="#ffe2c6"/>
+      <text y="6" class="code">Binding</text>
+    </g>
+    <g transform="translate(575 194)">
+      <rect x="-143.5" y="-16" width="287" height="32" rx="6" fill="#f5f3ea"/>
+      <rect class="focus t1" x="-143.5" y="-16" width="287" height="32" rx="6" fill="#ffe2c6"/>
+      <text y="6" class="code">Binding + mapped address</text>
+    </g>
+    <path class="edge" d="M103 250H599"/>
+    <path class="trace t2 hop" pathLength="100" d="M103 250H599"/>
+    <path class="edge" d="M603 250H817"/>
+    <path class="trace t2 hop next" pathLength="100" d="M603 250H817"/>
+    <g transform="translate(350 250)">
+      <rect x="-156" y="-16" width="312" height="32" rx="6" fill="#f5f3ea"/>
+      <rect class="focus t2" x="-156" y="-16" width="312" height="32" rx="6" fill="#bfe9d8"/>
+      <text y="6" class="code">SDP offer + ICE candidates</text>
+    </g>
+    <g transform="translate(711 250)">
+      <rect x="-33" y="-16" width="66" height="32" rx="6" fill="#f5f3ea"/>
+      <rect class="focus t2" x="-33" y="-16" width="66" height="32" rx="6" fill="#bfe9d8"/>
+      <text y="6" class="code">WSS</text>
+    </g>
+    <path class="edge" d="M817 305H603"/>
+    <path class="trace t3 hop" pathLength="100" d="M817 305H603"/>
+    <path class="edge" d="M599 305H103"/>
+    <path class="trace t3 hop next" pathLength="100" d="M599 305H103"/>
+    <g transform="translate(350 305)">
+      <rect x="-161" y="-16" width="322" height="32" rx="6" fill="#f5f3ea"/>
+      <rect class="focus t3" x="-161" y="-16" width="322" height="32" rx="6" fill="#bfe9d8"/>
+      <text y="6" class="code">SDP answer + ICE candidates</text>
+    </g>
+    <g transform="translate(711 305)">
+      <rect x="-33" y="-16" width="66" height="32" rx="6" fill="#f5f3ea"/>
+      <rect class="focus t3" x="-33" y="-16" width="66" height="32" rx="6" fill="#bfe9d8"/>
+      <text y="6" class="code">WSS</text>
+    </g>
+    <path class="edge" d="M103 361H817"/>
+    <path class="trace t4" pathLength="100" d="M103 361H817"/>
+    <path class="edge" d="M817 369H103"/>
+    <path class="trace t4" pathLength="100" d="M817 369H103"/>
+    <g transform="translate(460 365)">
+      <rect x="-172.5" y="-16" width="345" height="32" rx="6" fill="#f5f3ea"/>
+      <rect class="focus t4" x="-172.5" y="-16" width="345" height="32" rx="6" fill="#bfe9d8"/>
+      <text y="6" class="code">ICE checks → DTLS handshake</text>
+    </g>
+    <path class="edge" d="M103 420H817"/>
+    <path class="trace t5" pathLength="100" d="M103 420H817"/>
+    <g transform="translate(460 420)">
+      <rect x="-219" y="-16" width="438" height="32" rx="6" fill="#f5f3ea"/>
+      <rect class="focus t5" x="-219" y="-16" width="438" height="32" rx="6" fill="#bfe9d8"/>
+      <text y="6" class="code">SCTP / DTLS  ·  catalog + piece RPC</text>
+    </g>
+    <text x="460" y="466" class="note">Nostr carries signaling events. The selected ICE pair carries OpenRead messages.</text>
+  </g>
+</svg>

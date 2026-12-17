@@ -1,6 +1,6 @@
 # OpenRead
 
-OpenRead is a peer-to-peer file transfer system for books. A browser can fetch different pieces of the same file from **WebRTC peers and read-only Rust hosts** in one download. Both paths use the same scheduler, integrity checks and recovery logic. The browser saves the original file without parsing or rendering it.
+OpenRead is a peer-to-peer file transfer system for books. A browser can fetch different pieces of the same file from **WebRTC peers and read-only Rust hosts** in one download. Both paths use the same scheduler, integrity checks and recovery logic. The browser checks the complete file locally before saving or seeding it. It never renders the book.
 
 [Contributing](CONTRIBUTING.md) · [Wire protocol](PROTOCOL.md) · [Security](SECURITY.md) · [Host operations](host/README.md) · [User guide](docs/usage.md) · [Tiếng Việt](docs/vi.md) · [Releases](https://github.com/GarfDev/OpenRead/releases/latest)
 
@@ -21,6 +21,8 @@ npm run check
 
 ## Architecture and tech stack
 
+[WebRTC signaling](#1-webrtc-signaling-through-nostr) · [Request dispatch](#2-webrtc-and-http-in-one-scheduler) · [WebAssembly memory](#3-javascript-to-rust-via-webassembly)
+
 The browser owns the catalog and decides which pieces to request. This keeps a browser-only swarm usable without an OpenRead backend. A Rust host adds an always-on source for operators who want to keep files available after closing a tab. It speaks a small HTTP API so it can run without a WebRTC stack or a browser process.
 
 | Component               | Implementation                                              | Responsibility                                                                                                               |
@@ -34,28 +36,45 @@ The browser owns the catalog and decides which pieces to request. This keeps a b
 
 [build.mjs](build.mjs) bundles `app.js` with esbuild and inlines it into `index.html`. The resulting **[OpenRead.html](OpenRead.html) is a tracked build artifact**. Edit the sources and rebuild it before committing. The Rust binary embeds that exact file with `include_str!`, so rebuild the HTML before compiling the host when changing both.
 
-### One file policy for two runtimes
+## 1. WebRTC signaling through Nostr
 
-[openread-screen](host/screen/src/lib.rs) runs natively on the host and as WebAssembly in the browser through [screen.js](screen.js). The same code checks names, file signatures and selected active content. ZIP-based books have limits on entries, inflated bytes and compression ratios. The checker never writes archive entries to disk. Read the [limitations](SECURITY.md#file-screening) before extending a format.
+[connect()](app.js) calls Trystero’s `joinRoom()` with app ID `openread-p2p-v3` and room `community`. Trystero exchanges signaling events over WebSockets. STUN helps each browser discover a server-reflexive ICE candidate, the address and port seen outside its NAT.
 
-The browser screens local uploads, completed downloads and previously saved files. It sends no file data to an external scanning service. The host can additionally require [local ClamAV scanning](host/README.md#clamav). The public protocol carries no trusted assertion that another peer ran these checks.
+![Sequence diagram of two Trystero peers gathering addresses with STUN, exchanging SDP offers and answers through Nostr, and opening a direct WebRTC data channel.](docs/signaling.svg)
 
-## Trace a download
+This is one successful connection. Candidate gathering can overlap signaling. ICE tests candidate pairs, then DTLS secures the selected path. The browsers carry SCTP data over that path. OpenRead configures no TURN fallback, so two peers can reach the same relays and still fail to connect.
 
-![Two WebRTC peers supply different pieces of a book. The browser verifies the download and can share verified pieces with another peer after opt-in.](docs/flow.svg)
+Once a peer joins, [listen()](app.js) uses Trystero actions for catalog snapshots and piece requests. It also accepts legacy `have` messages. The [wire protocol](PROTOCOL.md) documents message sizes, content IDs and compatibility.
 
-1. **Discover sources.** In [app.js](app.js), `connect()` joins the Trystero room and `listen()` handles `catalog`, `have` and `piece` messages. In parallel, `syncHosts()` adds HTTP sources for the page origin and manually configured hosts. Both paths update the same `peers` map. There is no global catalog.
-2. **Pin the manifest.** [swarm.js](swarm.js) identifies a file by the SHA-256 of its raw bytes. `providers()` requires the same file size and ordered piece hashes. Two filenames can refer to one file. Two conflicting manifests cannot supply the same transfer.
-3. **Schedule requests.** `receive()` calls `pickPiece()` to keep up to four distinct 256 KiB pieces in flight, rarest first. The request callback in `download()` dispatches each request to a WebRTC peer or an HTTP host. A transport failure puts the source on cooldown. Invalid bytes exclude it for the rest of the transfer.
-4. **Verify and resume.** Each piece must pass length and hash checks. On a same-tab reload, `restoreCheckpoint()` rechecks saved bytes. The final digest and content checks must both pass before saving or seeding. Opt-in applies only to a complete copy.
+## 2. WebRTC and HTTP in one scheduler
 
-For compatibility with older senders, the scheduler still accepts partial sources. In an availability mask, each bit represents a piece in file order and `1` means the peer can send it. A peer with mask `101` and another with `011` can finish a three-piece book after the original seed disconnects. Pieces 0 and 1 each have one source, so the scheduler prioritizes them over piece 2. If both peers only have `101`, the transfer waits for piece 1. See the [partial-copy and source-loss tests](tests/swarm.test.mjs).
+[app.js](app.js) maintains a single `Map` keyed by peer ID or `host:` plus origin. A WebRTC catalog arrives through `list.onMessage()`. [observeHost()](webseeds.js) polls the HTTP catalog and adds a `request` function to its source record. Hosts come from the page origin or explicit configuration. Peer catalogs cannot add URLs.
 
-### Network boundaries
+![Catalog and HTTP adapters feed a shared source map. The scheduler picks a source for each index. Trystero and Fetch both return a Uint8Array to the same verifier.](docs/transport.svg)
 
-- **Browser peers** use [OpenRead protocol v3](PROTOCOL.md). STUN helps discover routes. There is no TURN fallback, so some NAT or firewall combinations prevent a direct connection. Suspended tabs can stop sending data.
-- **Rust hosts** implement the [web seed API v1](PROTOCOL.md#optional-web-seed-protocol-v1). A host runs without a browser and never joins the public room. Clients accept HTTPS origins or loopback HTTP and ignore peer-supplied URLs. The API is read-only and unauthenticated.
-- **Integrity** means the bytes match a pinned manifest. It does not authenticate the publisher. Treat filenames, metadata and documents as untrusted. See the [security model](SECURITY.md).
+The diagram shows two concurrent requests for **different indices**. [providers()](swarm.js) checks each source against the pinned manifest, then `pickPiece()` chooses the rarest available piece. The callback in `download()` dispatches it according to the source record.
+
+```js
+const source = peers.get(pid)
+if (source?.request) return source.request(id, index, signal)
+return piece.request({ id, index }, { target: pid, timeoutMs: 12000, signal })
+```
+
+Both paths return a `Uint8Array`. [receive()](swarm.js) checks its length and SHA-256 before marking the index complete. A transport error puts the source on cooldown for five seconds. Invalid bytes exclude it for the rest of the transfer. The [integration test](host-test.mjs) stops one HTTP source mid-request and compares the final bytes.
+
+### Checkpoint recovery
+
+[storage.js](storage.js) keeps the manifest and a random transfer token in `sessionStorage`. IndexedDB stores verified pieces under `[started, token, index]`. On a same-tab reload within 24 hours, `restoreCheckpoint()` rehashes the saved pieces. The [WebKit test](ipad.mjs) corrupts index 0 and leaves index 4 missing, then asserts the only requested offsets are `0` and `1,048,576`.
+
+## 3. JavaScript to Rust via WebAssembly
+
+The [screening crate](host/screen/src/lib.rs) compiles to a native library for the host and a WebAssembly module for the browser. [screen.js](screen.js) caches the compiled module and creates a fresh instance per file. The two exported functions are `reserve(len)` and `check(name_len)`.
+
+![The JavaScript wrapper reserves eight filename bytes plus N file bytes in Wasm memory. Rust splits the buffer at byte eight and calls the same accepts function used by the native host.](docs/screening.svg)
+
+In this example `demo.pdf` occupies eight UTF-8 bytes. `reserve()` resizes a Rust vector and returns its offset in linear memory. JavaScript creates a view **after** the allocation, writes the encoded name followed by the file, and passes the name’s byte length to `check()`. Rust splits the buffer at that offset. A non-ASCII filename can take more bytes than its JavaScript string length.
+
+[Book::index](host/src/library.rs) calls `accepts()` directly and can additionally require [ClamAV over a Unix socket](host/src/clamd.rs). In the browser, a rejection or WebAssembly trap becomes `BlockedFile`. The complete file must pass before saving or seeding, even if every hash matches. See the [screening limits](SECURITY.md#file-screening) and [regression tests](tests/security.test.mjs).
 
 ## Work on the Rust host
 

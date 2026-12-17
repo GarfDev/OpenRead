@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 485" width="920" height="485" role="img" aria-labelledby="title desc">
+  <title id="title">One scheduler, two transport adapters</title>
+  <desc id="desc">A peer catalog and HTTP catalog both populate a Map. The transfer engine pins the manifest and picks a source. The request callback selects Trystero or HTTP. Both return bytes to the same hash check.</desc>
+  <style>
+    text{font:17px system-ui,sans-serif;fill:#203a34}
+    .heading{font:600 28px Georgia,serif;fill:#fffdf5}
+    .tag{font:600 15px ui-monospace,monospace;fill:#acd9c8;letter-spacing:1px}
+    .code,.code text{font:600 17px ui-monospace,monospace}
+    .note,.note text{font:16px system-ui,sans-serif;fill:#45645a}
+    .ink{fill:#0b6250}.rust{fill:#9a441d}
+    .box{fill:#fffefa;stroke:#bdccc2;stroke-width:1.5}
+    .edge,.trace{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+    .edge{stroke:#64867d;marker-end:url(#arrow)}
+    .trace{stroke-width:5;stroke:#007a60;stroke-dasharray:14 110;stroke-dashoffset:15;opacity:0;animation:run 10s linear infinite}
+    .hot{stroke:#c15b24}
+    .focus{opacity:0;animation:light 10s infinite}
+    @keyframes run{0%{opacity:0;stroke-dashoffset:15}2%,16%{opacity:1}19%{opacity:0;stroke-dashoffset:-100}100%{opacity:0;stroke-dashoffset:-100}}
+    @keyframes light{0%,20%,100%{opacity:0}2%,17%{opacity:1}}
+
+    .t1{animation-delay:0s}
+    .t2{animation-delay:2s}
+    .t3{animation-delay:4s}
+    .t4{animation-delay:6s}
+    .t5{animation-delay:8s}
+    @media(prefers-reduced-motion:reduce){*{animation:none!important}}
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10Z" fill="#64867d"/>
+    </marker>
+  </defs>
+  <rect width="920" height="485" rx="16" fill="#f5f3ea"/>
+  <path d="M0 16Q0 0 16 0H904Q920 0 920 16V87H0Z" fill="#123c33"/>
+  <text x="28" y="29" class="tag">OPENREAD  /  02  ·  REQUEST DISPATCH</text>
+  <text x="892" y="29" text-anchor="end" class="tag">APP.JS  /  SWARM.JS  /  WEBSEEDS.JS</text>
+  <text x="28" y="66" class="heading">One scheduler, two transport adapters</text>
+  <g text-anchor="middle">
+    <rect x="24" y="108" width="248" height="83" rx="10" class="box"/>
+    <rect x="648" y="108" width="248" height="83" rx="10" class="box"/>
+    <rect x="339" y="108" width="242" height="83" rx="10" fill="#e0ede4" stroke="#82ad98"/>
+    <text x="148" y="140" class="code ink">list.onMessage()</text>
+    <text x="148" y="168" class="note">catalog · peerId</text>
+    <text x="772" y="140" class="code rust">observeHost()</text>
+    <text x="772" y="168" class="note">GET /openread/v1/catalog</text>
+    <text x="460" y="140" class="code">peers.set(key, src)</text>
+    <text x="460" y="168" class="note">Map · one entry per source</text>
+    <path class="edge" d="M273 149H336"/>
+    <path class="trace t1" pathLength="100" d="M273 149H336"/>
+    <path class="edge" d="M647 149H584"/>
+    <path class="trace t1 hot" pathLength="100" d="M647 149H584"/>
+    <path class="edge" d="M460 192V223"/>
+    <path class="trace t2" pathLength="100" d="M460 192V223"/>
+    <rect x="286" y="226" width="348" height="95" rx="11" class="box"/>
+    <rect class="focus t2" x="295" y="234" width="330" height="36" rx="6" fill="#cdebdc"/>
+    <text x="460" y="258" class="code">providers() → pickPiece()</text>
+    <text x="460" y="289" class="code ink">request(pid, index, signal)</text>
+    <text x="460" y="310" class="note">Up to 4 distinct indices in flight</text>
+    <path class="edge" d="M285 277H244"/>
+    <path class="trace t3" pathLength="100" d="M285 277H244"/>
+    <path class="edge" d="M635 277H676"/>
+    <path class="trace t3 hot" pathLength="100" d="M635 277H676"/>
+    <rect x="24" y="230" width="217" height="94" rx="11" class="box"/>
+    <rect x="679" y="230" width="217" height="94" rx="11" class="box"/>
+    <text x="132" y="264" class="code ink">piece.request()</text>
+    <text x="132" y="295" class="note">RTCDataChannel</text>
+    <text x="788" y="264" class="code rust">source.request()</text>
+    <text x="788" y="295" class="note">Fetch → Axum</text>
+    <path class="edge" d="M132 325V389H253"/>
+    <path class="trace t4" pathLength="100" d="M132 325V389H253"/>
+    <path class="edge" d="M788 325V389H667"/>
+    <path class="trace t4 hot" pathLength="100" d="M788 325V389H667"/>
+    <text x="187" y="374" class="note">Uint8Array</text>
+    <text x="733" y="374" class="note">Uint8Array</text>
+    <rect x="256" y="353" width="408" height="72" rx="10" fill="#dceee5" stroke="#8ab6a3"/>
+    <rect class="focus t5" x="256" y="353" width="408" height="72" rx="10" fill="#c0e7d6" stroke="#08735b" stroke-width="2"/>
+    <text x="460" y="382" class="code ink">sha(data) === book.parts[index]</text>
+    <text x="460" y="407" class="note">Length and digest match → done[index] = 1</text>
+    <text x="460" y="461" class="note">A failed request cools down the source. A bad digest excludes it for this transfer.</text>
+  </g>
+</svg>
