@@ -30,6 +30,7 @@ try {
     await p.selectOption('#language', lang)
     await p.selectOption('#theme', lang === 'vi' ? 'dark' : 'light')
     await p.click('#showDisclaimer')
+    assert.equal(await p.locator('#disclaimer').evaluate((d) => d.scrollTop), 0)
     assert.equal(
       await p.textContent('#disclaimerTitle'),
       lang === 'vi' ? 'Trách nhiệm của bạn' : 'Your responsibilities',

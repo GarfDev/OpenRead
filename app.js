@@ -61,7 +61,11 @@ const sharingParts = (id) =>
     .length
 const leeches = (id) =>
   [...peers.values()].filter((p) => p.wanted === id).length + Number(job?.id === id)
-$('showDisclaimer').onclick = () => $('disclaimer').showModal()
+$('showDisclaimer').onclick = () => {
+  const dialog = $('disclaimer')
+  dialog.showModal()
+  dialog.scrollTop = 0
+}
 $('guide').onclick = $('helpApp').onclick = () => $('gettingStarted').showModal()
 $('invite').onclick = $('shareApp').onclick = () => {
   const hosted = location.protocol === 'https:'
