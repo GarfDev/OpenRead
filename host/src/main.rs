@@ -23,7 +23,8 @@ const HELP: &str =
     "openread-host [--listen 127.0.0.1:7331] [--scan-seconds 30] [--clamd SOCKET] [--check] --share DIRECTORY
 
 Share supported books directly inside DIRECTORY. All clients that can reach
-this endpoint can download them. Share only material you may redistribute.
+this endpoint can download them. You are responsible for the files you serve,
+redistribution rights and network access. File checks cannot rule out malware.
 --clamd requires a clean scan via a local ClamAV Unix socket at each index pass.
 --check indexes the directory and exits without opening a network socket.
 For public access use a reverse proxy with HTTPS. Ctrl-C stops the host.";
@@ -170,6 +171,11 @@ async fn main() -> io::Result<()> {
     let Some(cfg) = config().map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))? else {
         return Ok(());
     };
+    if !cfg.check {
+        eprintln!(
+            "Public read access for anyone who can reach this host. You are responsible for shared files, permissions and network exposure. File checks cannot rule out malware."
+        );
+    }
     let books = scan(&cfg.dir, &Books::new(), cfg.clamd.as_deref())?;
     println!("{} book(s) indexed", books.len());
     if cfg.check {

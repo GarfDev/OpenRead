@@ -1,4 +1,34 @@
 export const vietnamese = {
+  'You are responsible for what you download and share.':
+    'Bạn chịu trách nhiệm về những gì mình tải và chia sẻ.',
+  Disclaimer: 'Miễn trừ trách nhiệm',
+  'Your responsibilities': 'Trách nhiệm của bạn',
+  'Access and downloads': 'Truy cập và tải tệp',
+  'You are responsible for your actions in OpenRead. Follow applicable laws and licenses. Check that you may access each file. Listings can be misleading, and file checks can miss malware. Scan files before opening them.':
+    'Bạn chịu trách nhiệm về mọi thao tác trong OpenRead. Hãy tuân thủ luật và giấy phép áp dụng, kiểm tra quyền truy cập từng tệp và quét virus trước khi mở. Mô tả sách có thể sai và bộ kiểm tra có thể bỏ sót mã độc.',
+  'Sharing and hosting': 'Chia sẻ và vận hành host',
+  'Only share files you may redistribute. Never distribute malware or disclose private material without permission. Peers can copy the file and its metadata. Selected seeds can resume automatically. A host can keep serving files after you close the tab.':
+    'Chỉ chia sẻ tệp bạn có quyền phân phối. Không phát tán mã độc hay tiết lộ dữ liệu riêng tư khi chưa được phép. Peer có thể sao chép tệp và thông tin sách. Sách đã chọn có thể tự seed lại. Host có thể tiếp tục chia sẻ khi bạn đóng tab.',
+  'Network and invitations': 'Kết nối và lời mời',
+  'OpenRead joins a public network automatically. Peers and network services may see your IP address. Peers and hosts can see file requests. An invitation does not create a private room.':
+    'OpenRead tự kết nối với mạng công khai. Peer và dịch vụ mạng có thể thấy IP của bạn. Peer và host có thể thấy yêu cầu tải tệp. Lời mời không tạo phòng riêng.',
+  'Storage and removal': 'Lưu và xóa tệp',
+  'The browser may retain files and resume interrupted transfers. Stopping a seed or removing a browser copy cannot recall copies others received or delete files in Downloads.':
+    'Trình duyệt có thể lưu tệp và tiếp tục lượt tải bị gián đoạn. Dừng seed hoặc xóa bản lưu trong trình duyệt không thu hồi được tệp đã gửi hay xóa tệp trong thư mục tải xuống.',
+  'Warranty and liability': 'Bảo hành và trách nhiệm pháp lý',
+  'OpenRead is provided as is under the MIT license. To the extent permitted by law, the authors and copyright holders disclaim warranties and liability for claims or losses arising from its use. The license grants no rights to third-party books.':
+    'OpenRead được cung cấp nguyên trạng theo giấy phép MIT. Trong phạm vi pháp luật cho phép, tác giả và chủ sở hữu bản quyền từ chối bảo hành và trách nhiệm đối với khiếu nại hoặc thiệt hại phát sinh từ việc sử dụng phần mềm. Giấy phép không cấp quyền đối với sách của bên thứ ba.',
+  'Check your rights before seeding. Removing a local copy cannot recall shared files or delete downloads.':
+    'Kiểm tra quyền phân phối trước khi seed. Xóa bản lưu không thu hồi được bản đã chia sẻ hay xóa tệp trong thư mục tải xuống.',
+  'A host can log your requests. A host serving the app also controls its code.':
+    'Host có thể ghi lại các yêu cầu của bạn. Host cung cấp ứng dụng cũng kiểm soát mã chạy trên trang đó.',
+  'Tell the recipient that this invitation does not create a private room.':
+    'Hãy cho người nhận biết rằng lời mời này không tạo phòng riêng.',
+  'Check the contents before sharing. Once copied, the file cannot be recalled.':
+    'Kiểm tra nội dung trước khi chia sẻ. Bạn không thể thu hồi bản sao mà người khác đã nhận.',
+  'Make sure you have the right to download this file. Peers can see its ID even if you do not seed.':
+    'Hãy chắc chắn bạn có quyền tải tệp này. Peer có thể thấy mã tệp ngay cả khi bạn không seed.',
+
   'OpenRead · P2P Library': 'OpenRead · Thư viện P2P',
   'Find books': 'Tìm sách',
   'Book title or SHA-256': 'Tên sách hoặc SHA-256',

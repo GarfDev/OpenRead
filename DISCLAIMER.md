@@ -1,0 +1,25 @@
+# OpenRead usage disclaimer
+
+**You are responsible for your use of OpenRead.** This includes the files you request, download, open, store, describe, share or seed, the links and invitations you send, and any host you operate. Use the software only where you have the necessary rights and permissions. Follow the laws and license terms that apply to you. Do not distribute malware, private material without permission or unlawful content.
+
+## What each action exposes
+
+| Action                          | What to know before you act                                                                                                                                                                                                                  |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Open the app or reconnect       | The browser automatically contacts public signaling and STUN services. Other participants and network services may see your IP address. Previously selected seeds can resume.                                                                |
+| Browse and search               | Search and filters run locally. Catalog descriptions come from other participants and may be misleading. The project does not endorse or certify listings.                                                                                   |
+| Download or resume              | Peers can see the requested file ID. Hosts can see the pieces requested. A saved transfer can resume in the same tab. A matching hash and a passed file check do not prove authorship, permission or safety. Scan files before opening them. |
+| Save, cancel or remove          | Browser storage can retain files, temporary pieces and sharing preferences. Canceling a transfer or removing a browser copy does not delete files in Downloads or copies held by others.                                                     |
+| Add a book or seed it           | Peers may see the filename, metadata and hashes, then copy the file. Check the contents and your right to redistribute this edition. Permission to download a book does not necessarily permit redistribution.                               |
+| Stop seeding                    | Stop sharing in every active tab and host. Anyone who already received a copy can keep it or share it independently.                                                                                                                         |
+| Connect to a host               | Choose trusted origins. Hosts can log requests. A host that serves the web app controls the code that runs from that origin.                                                                                                                 |
+| Share the app or invite someone | An invitation is not a private room. The recipient joins the public network when they open the app. Confirm the source of any HTML file before running it.                                                                                   |
+| Operate a host                  | You choose the shared directory, contents, network exposure and access controls. The API has no authentication. Anyone who can reach it may copy the files. The host can continue serving after browsers close.                              |
+
+## Software and third-party content
+
+The [MIT license](LICENSE) covers OpenRead, its documentation and bundled samples. It grants no rights to third-party books. The authors and contributors do not review every file or control independent peers, relays or hosts.
+
+OpenRead is provided **as is**, without warranty. To the extent permitted by applicable law, the authors and copyright holders disclaim liability for claims or losses arising from use of the software, including user actions, third-party content, data loss and security incidents. Nothing here excludes rights or obligations that applicable law does not allow parties to exclude.
+
+Read the [security and privacy notes](https://github.com/GarfDev/OpenRead/blob/master/SECURITY.md) and [host operator guide](https://github.com/GarfDev/OpenRead/blob/master/host/README.md) before sharing files.

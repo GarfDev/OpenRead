@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="312" viewBox="0 0 1080 312" role="img" aria-labelledby="title desc">
+  <title id="title">OpenRead</title>
+  <desc id="desc">A peer-to-peer library for books. The project's sailing ship rises from an open book on a network of charted routes.</desc>
+  <defs>
+    <linearGradient id="sea" x2="1" y2=".25">
+      <stop stop-color="#0b332e"/><stop offset=".65" stop-color="#12483f"/><stop offset="1" stop-color="#155449"/>
+    </linearGradient>
+    <pattern id="grid" width="46" height="46" patternUnits="userSpaceOnUse">
+      <path d="M0 46V0H46" fill="none" stroke="#91ceae" stroke-width=".9" opacity=".22"/>
+    </pattern>
+    <pattern id="ripple" width="58" height="14" patternUnits="userSpaceOnUse">
+      <path d="M-1 6Q14 -3 29 6T59 6" stroke="#8fc2a8" stroke-width="1.6" fill="none"/>
+    </pattern>
+    <clipPath id="frame"><rect width="1080" height="312" rx="18"/></clipPath>
+    <g id="node"><circle r="8" fill="#113b31" stroke="#d5b476" stroke-width="1.5"/><circle r="3.5" fill="#f8d48e"/></g>
+    <path id="star" d="M0-11 2-2 9 0 2 2 0 11-2 2-9 0-2-2Z" fill="#f9d590"/>
+  </defs>
+  <g clip-path="url(#frame)">
+    <rect width="1080" height="312" fill="url(#sea)"/>
+    <rect x="545" width="535" height="312" fill="url(#grid)"/>
+    <g fill="none" stroke="#b0d3b7" opacity=".28">
+      <circle cx="810" cy="166" r="177"/><circle cx="810" cy="166" r="163" stroke-dasharray="2 8" stroke-width="7"/>
+      <circle cx="810" cy="166" r="221"/>
+      <path d="M472 290 1070 27M490 34 1078 279M810 0V312M565 166H1080"/>
+    </g>
+    <circle cx="810" cy="156" r="119" fill="#efd099"/>
+    <circle cx="810" cy="156" r="129" fill="none" stroke="#f6dca2" stroke-width="1.1"/>
+    <path d="M470 292Q628 227 729 248T1080 219V312H470Z" fill="#103f38"/>
+    <path d="M410 312Q535 259 688 269T1080 232V312Z" fill="url(#ripple)" opacity=".5"/>
+    <g fill="none" stroke="#e4bb76" stroke-width="1.8" stroke-dasharray="5 7">
+      <path d="M468 253Q580 255 621 115T790 87M621 115Q646 207 744 222M881 171Q1078 189 1012 62M931 214Q978 193 1051 265"/>
+    </g>
+    <use href="#node" x="621" y="115"/><use href="#node" x="1012" y="62"/><use href="#node" x="1051" y="265"/>
+    <use href="#star" x="573" y="61"/><use href="#star" x="984" y="145"/><use href="#star" x="553" y="207"/>
+    <g transform="translate(654 36) scale(1.48)" color="#172e27" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round">
+    <defs>
+    <pattern id="hatch" width="3" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(28)" >
+    <path d="M0 0V3" stroke-width=".75" />
+    </pattern>
+    <pattern id="shade" width="2.6" height="2.6" patternUnits="userSpaceOnUse" patternTransform="rotate(-34)" >
+    <path d="M0 0V3" stroke-width="1" />
+    </pattern>
+    </defs>
+    <g stroke-width="1.4">
+    <path d="M61 96 55 37M103 103V14M141 96l7-65M54 39l49-24 45 19 33 57M25 97l32-60 46-20 39 77M60 95l43-79 47 80M54 38l34 63M147 33l-29 68" />
+    <path fill="currentColor" d="M103 15c-15-10-18 9-33 1 12 13 21-1 33 6zM56 38l-15-1 14 6zM148 32l-16-1 15 7z" />
+    <path d="M77 35l47-5M69 57l63-7M64 81l69-7M36 55l38-4M34 73l43-4M132 49l33 3M132 68l38 1" stroke-width="2.5" />
+    <g fill="#fbf4da">
+    <path d="M79 35q-1 10-7 20 29-11 57-6-6-10-6-19zM71 57q0 10-6 22 34-14 68-6-4-12-3-23zM66 81q0 9-8 18 37-11 75-4-4-11-1-21z" />
+    <path d="M37 55q3 8-2 16 18-8 39-4-4-9-2-16zM35 73q4 10-3 19 20-8 42-4-2-9 2-19zM134 49q-2 9 0 17 15-4 34 1-5-7-4-15zM135 68q-3 10-1 21 17-5 39 2-7-12-5-22z" />
+    </g>
+    <path fill="url(#hatch)" d="M80 36q-1 9-7 18 25-9 55-6l-5-7q-16-6-43-5zM72 57q0 11-6 21 25-11 65-6l-2-6q-35-7-57-9zM67 82l-7 16q33-10 72-4l-2-8q-27-7-63-4zM38 56l-2 14q20-7 37-4l-4-5zM36 74l-3 17q19-8 40-4l-3-5zM135 50v15q14-4 31 1l-5-6zM136 69l-1 19q18-5 36 2l-5-9z" stroke="none" />
+    <path d="M86 37q17-6 32-3M80 59q19-6 43-5M73 83q26-8 52-5M44 77l22-4M140 73l21 1M17 91l52 13M161 96l29-11" stroke-width="1" />
+    <path fill="currentColor" d="M37 91q59 18 132 1l-11 14-17 6-74-1-16-7z" />
+    <path stroke="#fbf4da" stroke-width="1" d="M50 98q48 13 110 0M66 105q42 7 85-2" />
+    <path d="M27 42q6-2 10 4 1-7 8-8M158 22q6-2 9 4 3-6 10-6M171 35q4-2 7 2 2-5 8-5" />
+    </g>
+    <path fill="#fbf4da" stroke-width="2" d="M8 110q58-9 97 9 39-18 97-9l-12 22q-41-4-85 9-44-13-85-9z" />
+    <path fill="url(#shade)" d="M9 112q61-9 96 10 35-19 96-10l-11 17q-43-3-85 10-42-13-85-10z" />
+    <path fill="#fbf4da" stroke-width="1.5" d="M16 102q54-4 89 16 35-20 89-16l-10 18q-43-4-79 16-36-20-79-16z" />
+    <path d="M22 106q52-1 79 15M25 110q43-2 76 15M28 115q39-2 71 13M188 106q-52-1-79 15M185 110q-43-2-76 15M182 115q-39-2-71 13M105 118v17" />
+    </g>
+    <text x="52" y="131" font-family="Georgia,DejaVu Serif,serif" font-weight="bold" font-size="91" letter-spacing="-4" fill="#fcf6e6">OpenRead</text>
+    <text x="57" y="181" font-family="system-ui,sans-serif" font-size="28" fill="#e1eee3">A peer-to-peer library for books</text>
+    <path d="M58 212H444" stroke="#89b2a0" opacity=".6"/>
+    <text x="58" y="249" font-family="ui-monospace,monospace" font-size="19" font-weight="600" letter-spacing="1.2" fill="#f5cf8c">WebRTC  ·  Rust  ·  WebAssembly</text>
+  </g>
+</svg>

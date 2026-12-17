@@ -2,6 +2,10 @@
 
 Run a read-only book source on Linux or macOS. The Rust executable includes the web app. The host can stay online after every browser tab closes. It serves an HTTP catalog and pieces to compatible OpenRead clients. It never signs in, announces itself to a registry or contacts another peer.
 
+## Operator responsibility
+
+You control the directory, distribution rights, network exposure and access restrictions. Anyone who can reach the unauthenticated API can copy the files. OpenRead cannot verify licenses or guarantee malware-free content. Run the host only with files you may redistribute. The software is provided as is under the included MIT license. See the [usage disclaimer](https://github.com/GarfDev/OpenRead/blob/master/DISCLAIMER.md).
+
 ## Install
 
 Check the operating system and CPU with `uname -sm`. Download the matching archive and [SHA256SUMS](https://github.com/GarfDev/OpenRead/releases/latest/download/SHA256SUMS) from [GitHub Releases](https://github.com/GarfDev/OpenRead/releases/latest).

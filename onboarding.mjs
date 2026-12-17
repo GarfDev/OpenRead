@@ -25,6 +25,22 @@ try {
   assert.equal(await p.getAttribute('html', 'lang'), 'vi')
   assert.equal(await p.getAttribute('html', 'data-theme'), 'light')
   assert.equal(await p.textContent('#network'), 'Ngoại tuyến')
+  await p.setViewportSize({ width: 320, height: 568 })
+  for (const lang of ['vi', 'en']) {
+    await p.selectOption('#language', lang)
+    await p.selectOption('#theme', lang === 'vi' ? 'dark' : 'light')
+    await p.click('#showDisclaimer')
+    assert.equal(
+      await p.textContent('#disclaimerTitle'),
+      lang === 'vi' ? 'Trách nhiệm của bạn' : 'Your responsibilities',
+    )
+    assert.equal(await p.locator('#disclaimer h3').count(), 5)
+    assert.match(await p.textContent('#disclaimer'), lang === 'vi' ? /mã độc/ : /malware/)
+    assert(await p.locator('#disclaimer').evaluate((d) => d.scrollWidth <= d.clientWidth))
+    await p.click('#disclaimer [data-close]')
+    assert.equal(await p.isVisible('#disclaimer'), false)
+  }
+  console.log('PASS offline responsibility notice in English and Vietnamese at 320px')
   await p.selectOption('#language', 'en')
   await p.emulateMedia({ colorScheme: 'light' })
   await p.reload()

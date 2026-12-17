@@ -6,6 +6,10 @@
 
 ![Two peers send pieces of an EPUB to a browser over WebRTC. The browser checks the file hash, saves it and can optionally seed it to a third peer.](flow.svg)
 
+> **Before joining**
+>
+> You are responsible for your activity on the public network. Check that you may download a file and that you may share it before turning on seeding. Scan files before opening them. See the [usage disclaimer](../DISCLAIMER.md).
+
 ## Try it with a friend
 
 1. **Open the app.** Download [OpenRead.html](https://github.com/GarfDev/OpenRead/releases/latest/download/OpenRead.html) from GitHub Releases and open the saved file in desktop Chrome. It contains the app and three sample stories. No account, installation or build step is required.
@@ -48,7 +52,7 @@ OpenRead checks the complete file before saving it or seeding it. Scan downloade
 
 Search by title or SHA-256. Combine genre, edition publication date, format and seed status filters. Use the single-seed filter to find books at risk of losing their last full source. English and Vietnamese are available, with light, dark and system themes.
 
-| Limit           | Prototype 0.12.0                                                         |
+| Limit           | Prototype 0.12.1                                                         |
 | --------------- | ------------------------------------------------------------------------ |
 | File size       | Up to 20 MiB                                                             |
 | Sharing         | Up to 50 complete books per tab or Rust host                             |

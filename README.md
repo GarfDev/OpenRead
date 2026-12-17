@@ -1,8 +1,12 @@
-# OpenRead
+# ![OpenRead](docs/banner.svg)
 
 OpenRead is a peer-to-peer file transfer system for books. A browser can fetch different pieces of the same file from **WebRTC peers and read-only Rust hosts** in one download. Both paths use the same scheduler, integrity checks and recovery logic. The browser checks the complete file locally before saving or seeding it. It never renders the book.
 
-[Contributing](CONTRIBUTING.md) · [Wire protocol](PROTOCOL.md) · [Security](SECURITY.md) · [Host operations](host/README.md) · [User guide](docs/usage.md) · [Tiếng Việt](docs/vi.md) · [Releases](https://github.com/GarfDev/OpenRead/releases/latest)
+[Contributing](CONTRIBUTING.md) · [Wire protocol](PROTOCOL.md) · [Security](SECURITY.md) · [Disclaimer](DISCLAIMER.md) · [Host operations](host/README.md) · [User guide](docs/usage.md) · [Tiếng Việt](docs/vi.md) · [Releases](https://github.com/GarfDev/OpenRead/releases/latest)
+
+> **Usage disclaimer**
+>
+> You are responsible for what you download, open, store, share, seed and host. Check your rights before downloading or redistributing files. OpenRead cannot guarantee file safety, privacy or availability. The software is provided as is under the [MIT license](LICENSE). See [user and operator responsibilities](DISCLAIMER.md).
 
 ## Start developing
 

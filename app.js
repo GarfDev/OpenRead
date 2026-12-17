@@ -61,6 +61,7 @@ const sharingParts = (id) =>
     .length
 const leeches = (id) =>
   [...peers.values()].filter((p) => p.wanted === id).length + Number(job?.id === id)
+$('showDisclaimer').onclick = () => $('disclaimer').showModal()
 $('guide').onclick = $('helpApp').onclick = () => $('gettingStarted').showModal()
 $('invite').onclick = $('shareApp').onclick = () => {
   const hosted = location.protocol === 'https:'
@@ -713,6 +714,7 @@ function details(id) {
       t(' downloading', ' đang tải'),
   )
   text('hash', 'SHA-256 · ' + b.id)
+  show('copyNotice', !!file)
   show('save', !!file)
   show('toggle', !!file)
   show('remove', !!file && !samples.has(id))

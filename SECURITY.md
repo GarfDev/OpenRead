@@ -1,5 +1,7 @@
 # Security and privacy
 
+See the [usage disclaimer](DISCLAIMER.md) for the consequences of each browser and host action.
+
 OpenRead is experimental and has not undergone an independent security audit. Treat every remote peer, catalog entry and document as untrusted. Check an independent digest when possible. Never treat a filename or a successful transfer as evidence of safety.
 
 Opening OpenRead automatically contacts public Nostr relays and STUN infrastructure. They may observe network addresses and timing. Direct peers may see your IP address, advertised filenames, file identifiers, available pieces and which ID you request. WebRTC transport encryption does not hide this information from endpoints. There is no anonymity or revocation of remote copies.

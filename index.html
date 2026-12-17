@@ -269,6 +269,20 @@
       padding: 12px;
       overflow-wrap: anywhere;
     }
+    #responsibility {
+      margin: 8px auto 10px;
+      padding: 7px 12px;
+      text-align: center;
+      font-size: 13px;
+      background: #96713d12;
+      border-block: 1px solid #96713d40;
+    }
+    #responsibility button {
+      margin-inline-start: 6px;
+    }
+    #disclaimer p {
+      margin: 4px 0 10px;
+    }
     #notice,
     #problem {
       color: #8e2809;
@@ -802,6 +816,12 @@
     </div>
   </header>
   <main>
+    <aside id="responsibility">
+      <span>You are responsible for what you download and share.</span>
+      <button id="showDisclaimer" class="link" aria-haspopup="dialog" aria-controls="disclaimer">
+        Disclaimer
+      </button>
+    </aside>
     <div id="job" hidden>
       <div class="line">
         <strong id="jobName"></strong><button id="cancel">Cancel download</button>
@@ -846,15 +866,48 @@
         <button id="shareApp">Share OpenRead</button><button id="manageHosts">Hosts</button
         ><button id="helpApp">Help</button>
       </div>
-      <span id="version">OpenRead · v0.12.0 · MIT</span>
+      <span id="version">OpenRead · v0.12.1 · MIT</span>
     </footer>
   </main>
+  <dialog id="disclaimer" aria-labelledby="disclaimerTitle">
+    <h2 id="disclaimerTitle">Your responsibilities</h2>
+    <h3>Access and downloads</h3>
+    <p>
+      You are responsible for your actions in OpenRead. Follow applicable laws and licenses. Check
+      that you may access each file. Listings can be misleading, and file checks can miss malware.
+      Scan files before opening them.
+    </p>
+    <h3>Sharing and hosting</h3>
+    <p>
+      Only share files you may redistribute. Never distribute malware or disclose private material
+      without permission. Peers can copy the file and its metadata. Selected seeds can resume
+      automatically. A host can keep serving files after you close the tab.
+    </p>
+    <h3>Network and invitations</h3>
+    <p>
+      OpenRead joins a public network automatically. Peers and network services may see your IP
+      address. Peers and hosts can see file requests. An invitation does not create a private room.
+    </p>
+    <h3>Storage and removal</h3>
+    <p>
+      The browser may retain files and resume interrupted transfers. Stopping a seed or removing a
+      browser copy cannot recall copies others received or delete files in Downloads.
+    </p>
+    <h3>Warranty and liability</h3>
+    <p>
+      OpenRead is provided as is under the MIT license. To the extent permitted by law, the authors
+      and copyright holders disclaim warranties and liability for claims or losses arising from its
+      use. The license grants no rights to third-party books.
+    </p>
+    <div class="tools"><button data-close>Close</button></div>
+  </dialog>
   <dialog id="hosts">
     <h2>Book hosts</h2>
     <p>
       OpenRead also checks the current site for a catalog. Add up to five trusted hosts. They can
       see your IP address and the pieces you request.
     </p>
+    <p>A host can log your requests. A host serving the app also controls its code.</p>
     <label for="hostAddresses">One HTTPS address per line</label>
     <textarea
       id="hostAddresses"
@@ -897,6 +950,7 @@
   </dialog>
   <dialog id="invitation">
     <h2>Invite a friend to OpenRead</h2>
+    <p>Tell the recipient that this invitation does not create a private room.</p>
     <div id="webInvite" hidden>
       <p>Share this link with a friend who uses Chrome.</p>
       <input type="text" id="address" aria-label="OpenRead URL" readonly /><button id="copyLink">
@@ -923,6 +977,7 @@
       Up to 20 MiB per file. Connected peers can see the file name, metadata and checksums and
       download your book.
     </p>
+    <p>Check the contents before sharing. Once copied, the file cannot be recalled.</p>
     <details>
       <summary>Supported formats</summary>
       <small id="formats"></small>
@@ -954,6 +1009,10 @@
     <h2 id="bookName"></h2>
     <p id="info"></p>
     <small id="hash"></small>
+    <p id="copyNotice" hidden>
+      Check your rights before seeding. Removing a local copy cannot recall shared files or delete
+      downloads.
+    </p>
     <div class="tools">
       <button data-close>Close</button><button id="save" class="primary" hidden>Download</button
       ><button id="toggle" hidden></button><button id="remove" hidden>Remove local copy</button>
@@ -961,6 +1020,10 @@
   </dialog>
   <dialog id="confirm">
     <h2 id="ask"></h2>
+    <p>
+      Make sure you have the right to download this file. Peers can see its ID even if you do not
+      seed.
+    </p>
     <p>
       OpenRead checks file structure and SHA-256. This cannot rule out malware. Scan downloads
       before opening.

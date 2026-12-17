@@ -6,6 +6,10 @@ OpenRead giúp bạn tìm và tải sách trực tiếp từ người đang chia
 
 ![Hai người gửi các phần của một cuốn sách. Trình duyệt kiểm tra từng phần, tải tệp và có thể chia sẻ lại nếu bạn đồng ý.](flow.svg)
 
+> **Trách nhiệm khi sử dụng**
+>
+> Bạn chịu trách nhiệm về mọi thao tác khi dùng OpenRead, bao gồm tải, mở, lưu, chia sẻ, seed và vận hành host. Hãy kiểm tra quyền tải và quyền phân phối riêng cho từng sách. Mạng công khai có thể làm lộ IP. Hãy quét tệp trước khi mở. OpenRead được cung cấp nguyên trạng, không có bảo hành. Xem [tuyên bố miễn trừ trách nhiệm](../DISCLAIMER.md).
+
 ## Thử với hai máy
 
 1. Tải [OpenRead.html](https://github.com/GarfDev/OpenRead/releases/latest/download/OpenRead.html) từ GitHub Releases rồi mở tệp đã tải xuống bằng Chrome trên máy tính. Chọn **Tiếng Việt** ở góc trên bên phải.
