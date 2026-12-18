@@ -210,6 +210,7 @@ export function createCatalogView(
     const note = document.createElement('small')
 
     note.textContent = (b.title ? b.name + ' · ' : '') + rowStatus(b, connected)
+    if (b.rustSources?.length) note.append(' · Rust WebRTC ' + b.rustSources.join(', '))
     if (grouped) note.append(' · SHA-256 ' + b.id.slice(0, 10) + '…')
     const { partialCount } = b
     if (partialCount) note.append(' · ' + partialCount + t(' partial sources', ' peer góp phần'))

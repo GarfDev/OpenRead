@@ -74,7 +74,7 @@ export class Catalog {
     const previous = this.sources.get(key)
     // Keep the active result available when a later search replaces its page.
     if (
-      source?.origin &&
+      (source?.origin || source?.rtcHost) &&
       source.revision &&
       source.revision === previous?.revision &&
       previous.books.has(activeId) &&
@@ -155,12 +155,15 @@ export class Catalog {
     const seeding = this.seeds.has(id)
     const downloading = activeId === id
     let seed = Number(connected && seeding)
+    const rustSources = []
     let leech = Number(downloading)
     const partial = []
     for (const source of this.sources.values()) {
       if (source.wanted === id) leech++
-      if (sameListing(book, source.books.get(id))) seed++
-      else if (sameContent(book, source.partial?.book) && source.partial.have.includes('1'))
+      if (sameListing(book, source.books.get(id))) {
+        seed++
+        if (source.rtcHost) rustSources.push(source.rtcHost.slice(0, 12))
+      } else if (sameContent(book, source.partial?.book) && source.partial.have.includes('1'))
         partial.push(source.partial.have)
     }
     const available =
@@ -174,6 +177,7 @@ export class Catalog {
       downloading,
       available,
       partialCount: partial.length,
+      rustSources,
       local: this.local.has(id),
       sample: this.samples.has(id),
     }

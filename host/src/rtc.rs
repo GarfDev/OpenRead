@@ -1,0 +1,241 @@
+use crate::{http::Host, signaling::Signer};
+use bytes::{BufMut, BytesMut};
+use nostr::prelude::Event;
+use serde::Deserialize;
+use std::{sync::Arc, time::Duration};
+use tokio::{
+    sync::mpsc,
+    time::{Instant, timeout},
+};
+use webrtc::{
+    data_channel::{DataChannel, DataChannelEvent},
+    peer_connection::{
+        PeerConnection, PeerConnectionBuilder, PeerConnectionEventHandler, RTCConfigurationBuilder,
+        RTCIceGatheringState, RTCIceServer, RTCPeerConnectionState, RTCSessionDescription,
+        SettingEngineBuilder,
+    },
+};
+
+const LABEL: &str = "openread-rtc-v1";
+const SETUP: Duration = Duration::from_secs(20);
+
+struct Handler {
+    gathered: mpsc::Sender<()>,
+    channels: mpsc::Sender<Arc<dyn DataChannel>>,
+    closed: mpsc::Sender<()>,
+}
+#[async_trait::async_trait]
+impl PeerConnectionEventHandler for Handler {
+    async fn on_ice_gathering_state_change(&self, state: RTCIceGatheringState) {
+        if state == RTCIceGatheringState::Complete {
+            let _ = self.gathered.try_send(());
+        }
+    }
+    async fn on_data_channel(&self, channel: Arc<dyn DataChannel>) {
+        if self.channels.try_send(channel).is_err() {
+            let _ = self.closed.try_send(());
+        }
+    }
+    async fn on_connection_state_change(&self, state: RTCPeerConnectionState) {
+        if matches!(
+            state,
+            RTCPeerConnectionState::Failed
+                | RTCPeerConnectionState::Closed
+                | RTCPeerConnectionState::Disconnected
+        ) {
+            let _ = self.closed.try_send(());
+        }
+    }
+}
+
+fn description(sdp: &str) -> Option<RTCSessionDescription> {
+    if sdp.len() > 12288
+        || sdp.lines().filter(|l| l.starts_with("m=")).count() != 1
+        || !sdp.lines().any(|l| {
+            l.starts_with("m=application ") && l.ends_with(" UDP/DTLS/SCTP webrtc-datachannel")
+        })
+        || sdp
+            .lines()
+            .filter(|l| l.starts_with("a=candidate:"))
+            .count()
+            > 32
+    {
+        return None;
+    }
+    serde_json::from_value(serde_json::json!({"type":"offer","sdp":sdp})).ok()
+}
+
+pub async fn serve(
+    host: Host,
+    signer: Signer,
+    offer: Event,
+    sdp: String,
+    stun: bool,
+) -> Option<()> {
+    let desc = description(&sdp)?;
+    let (gathered, mut ready) = mpsc::channel(1);
+    let (channels, mut incoming) = mpsc::channel(1);
+    let (closed, mut stop) = mpsc::channel(1);
+    let mut config = RTCConfigurationBuilder::default();
+    if stun {
+        config = config.with_ice_servers(vec![RTCIceServer {
+            urls: vec![
+                "stun:stun.l.google.com:19302".into(),
+                "stun:stun.cloudflare.com:3478".into(),
+            ],
+            ..Default::default()
+        }]);
+    }
+    let pc = timeout(
+        SETUP,
+        PeerConnectionBuilder::new()
+            .with_handler(Arc::new(Handler {
+                gathered,
+                channels,
+                closed,
+            }))
+            .with_configuration(config.build())
+            .with_setting_engine(
+                SettingEngineBuilder::new()
+                    .with_sctp_max_receive_buffer_size(128 * 1024)
+                    .with_sctp_max_inbound_streams(2)
+                    .build(),
+            )
+            .with_data_channel_send_buffer_limit(512 * 1024)
+            .with_udp_addrs(vec!["0.0.0.0:0"])
+            .build(),
+    )
+    .await
+    .ok()?
+    .ok()?;
+    let run = async {
+        let channel = timeout(SETUP, async {
+            pc.set_remote_description(desc).await.ok()?;
+            let answer = pc.create_answer(None).await.ok()?;
+            pc.set_local_description(answer).await.ok()?;
+            ready.recv().await?;
+            let local = pc.local_description().await?;
+            signer.answer(&offer, &local.sdp)?;
+            let channel = incoming.recv().await?;
+            if channel.label().await.ok()? != LABEL {
+                return None;
+            }
+            Some(channel)
+        })
+        .await
+        .ok()??;
+        tokio::select! {
+            _ = incoming.recv() => {},
+            _ = respond(&host, channel.as_ref()) => {}
+        }
+        Some(())
+    };
+    tokio::select! {
+        _ = stop.recv() => {},
+        _ = run => {}
+    }
+    let _ = timeout(Duration::from_secs(3), pc.close()).await;
+    Some(())
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "op", rename_all = "lowercase", deny_unknown_fields)]
+enum Request {
+    Ping { seq: u32 },
+    Search { seq: u32, query: String },
+    Manifest { seq: u32, id: String },
+    Piece { seq: u32, id: String, index: usize },
+}
+
+async fn respond(host: &Host, channel: &dyn DataChannel) -> Option<()> {
+    let mut window = Instant::now();
+    let (mut total, mut searches, mut manifests) = (0, 0, 0);
+    loop {
+        let msg = match timeout(Duration::from_secs(35), channel.poll())
+            .await
+            .ok()??
+        {
+            DataChannelEvent::OnOpen
+            | DataChannelEvent::OnBufferedAmountLow
+            | DataChannelEvent::OnBufferedAmountHigh => continue,
+            DataChannelEvent::OnMessage(msg) => msg,
+            _ => return None,
+        };
+        if window.elapsed() >= Duration::from_secs(1) {
+            window = Instant::now();
+            total = 0;
+            searches = 0;
+            manifests = 0;
+        }
+        total += 1;
+        if total > 256 || msg.data.len() > 2048 {
+            return None;
+        }
+        let request = serde_json::from_slice(&msg.data).ok()?;
+        let (seq, data) = match request {
+            Request::Ping { seq } => (seq, Some(host.revision().await.into_bytes())),
+            Request::Search { seq, query } => {
+                searches += 1;
+                (
+                    seq,
+                    if searches <= 6 {
+                        host.local_search(&query).await
+                    } else {
+                        None
+                    },
+                )
+            }
+            Request::Manifest { seq, id } => {
+                manifests += 1;
+                if manifests > 8 {
+                    return None;
+                }
+                (
+                    seq,
+                    host.books()
+                        .await
+                        .get(&id)
+                        .and_then(|book| serde_json::to_vec(&book.manifest).ok()),
+                )
+            }
+            Request::Piece { seq, id, index } => (seq, host.read_piece(&id, index).await.ok()),
+        };
+        timeout(Duration::from_secs(10), send(channel, seq, data.as_deref()))
+            .await
+            .ok()??;
+    }
+}
+
+// The ordered channel carries one response at a time, even with pipelined requests.
+async fn send(channel: &dyn DataChannel, seq: u32, data: Option<&[u8]>) -> Option<()> {
+    let mut rest = data.unwrap_or_default();
+    loop {
+        let n = rest.len().min(16 * 1024 - 5);
+        let mut frame = BytesMut::with_capacity(5 + n);
+        frame.put_u32(seq);
+        frame.put_u8(if data.is_none() {
+            2
+        } else {
+            u8::from(n == rest.len())
+        });
+        frame.put_slice(&rest[..n]);
+        channel.send(frame).await.ok()?;
+        rest = &rest[n..];
+        if rest.is_empty() {
+            return Some(());
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn only_one_application_section_and_bounded_candidates() {
+        let app = "m=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n";
+        assert!(description(app).is_some());
+        assert!(description(&app.repeat(2)).is_none());
+        assert!(description(&format!("{app}m=video 9 RTP/AVP 0")).is_none());
+        assert!(description(&format!("{app}{}", "a=candidate:1\r\n".repeat(33))).is_none());
+    }
+}

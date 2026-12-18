@@ -43,9 +43,22 @@ const { packages } = JSON.parse(
   ),
 )
 for (const pkg of packages.filter((p) => p.source && bundled.has(p.name))) {
-  const root = dirname(pkg.manifest_path)
+  // These workspace members ship the license only at their repository root.
+  const parent =
+    pkg.name === 'asn1-rs-impl' ? 'asn1-rs' : pkg.name.startsWith('rtc-') ? 'rtc' : null
+  const source = parent
+    ? packages.find(
+        (p) =>
+          p.name === parent &&
+          p.repository === pkg.repository &&
+          p.license.replace(' OR ', '/') === pkg.license.replace(' OR ', '/'),
+      )
+    : pkg
+  if (!source) throw Error('Missing workspace license for ' + pkg.name)
+  let root = dirname(source.manifest_path)
+  if (pkg.name === 'crc-catalog') root = join(root, 'LICENSES')
   const licenses = readdirSync(root, { withFileTypes: true }).filter(
-    (e) => e.isFile() && /^(license|notice|copying)/i.test(e.name),
+    (e) => e.isFile() && /^(license|notice|copying|Apache-2.0\.txt$|MIT\.txt$)/i.test(e.name),
   )
   // Several rust-bitcoin crates declare CC0 without bundling its legal text.
   if (!licenses.length && pkg.license === 'CC0-1.0') {

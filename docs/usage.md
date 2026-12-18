@@ -61,4 +61,8 @@ mkdir -p "$HOME/OpenRead-books"
 ./openread-host --share "$HOME/OpenRead-books"
 ```
 
-Put only books you may redistribute in that folder. Open [the local catalog](http://127.0.0.1:7331/). The host scans every 30 seconds by default and has no fixed book count limit. It discovers and indexes public catalogs by default. Relays and those hosts see your IP. Only `--public-origin` advertises your address. Use `--no-discovery` to disable Nostr. For Internet access, follow the [HTTPS setup](../host/README.md#share-over-the-internet) and share the address.
+Put only books you may redistribute in that folder. Open [the local catalog](http://127.0.0.1:7331/). The host scans every 30 seconds by default and has no fixed book count limit. It discovers and indexes public catalogs by default. Relays and those hosts see your IP. Only `--public-origin` advertises your address. Use `--no-discovery` to disable Nostr. For a fixed URL, see [HTTPS setup](../host/README.md#share-over-the-internet).
+
+### Find a Rust host automatically
+
+Use v0.16.0 or later on both devices. Run `./openread-host --share ./public-books --p2p` to make the entire indexed folder publicly searchable and downloadable. In Chrome, keep **Hosts → Find public WebRTC hosts** enabled and search for at least three characters. A Rust WebRTC label identifies a direct source. Discovery needs a shared relay. Some networks block the direct connection.

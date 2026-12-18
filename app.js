@@ -1,3 +1,4 @@
+import { rtcHosts } from './rtc-hosts.js'
 import { relayPanel } from './relay-panel.js'
 import { sampleStories } from './stories.js'
 import { BlockedFile } from './screen.js'
@@ -145,6 +146,8 @@ async function addLocal(file, sample = false, edition) {
   library.addVerified(b, file, { sample, share: !sample })
   return b
 }
+let findRtc = true
+const nativeHosts = rtcHosts(hostChanged)
 const webSeeds = new Map()
 let hostList = []
 let site
@@ -206,6 +209,12 @@ function showHosts() {
   const rows = []
   const controls = []
   const suggested = new Set()
+  for (const source of peers.values()) {
+    if (!source.rtcHost) continue
+    const item = document.createElement('li')
+    item.textContent = 'Rust · WebRTC · ' + source.rtcHost.slice(0, 12)
+    rows.push(item)
+  }
   for (const origin of webSeeds.keys()) {
     const source = peers.get('host:' + origin)
     if (origin === site && !source && !hostList.includes(origin)) continue
@@ -290,6 +299,19 @@ async function recoverProvider(key, source, transfer) {
   }
 }
 
+function hostChanged(key, source) {
+  const previous = peers.get(key)
+  updateSource(key, source)
+  showHosts()
+  if (
+    source?.search !== previous?.search ||
+    source?.revision !== previous?.revision ||
+    source?.indexRevision !== previous?.indexRevision
+  ) {
+    if (source && job) recoverProvider(key, source, job)
+    searchNetwork()
+  }
+}
 function syncHosts() {
   const desired = new Set(hostList)
   if (site) desired.add(site)
@@ -303,25 +325,14 @@ function syncHosts() {
     const key = 'host:' + origin
     webSeeds.set(
       origin,
-      observeHost(origin, (source) => {
-        const previous = peers.get(key)
-        updateSource(key, source)
-        showHosts()
-        if (
-          source?.search !== previous?.search ||
-          source?.revision !== previous?.revision ||
-          source?.indexRevision !== previous?.indexRevision
-        ) {
-          if (source && job) recoverProvider(key, source, job)
-          searchNetwork()
-        }
-      }),
+      observeHost(origin, (source) => hostChanged(key, source)),
     )
   }
   showHosts()
 }
 
 $('manageHosts').onclick = () => {
+  $('findRtc').checked = findRtc
   $('volunteer').checked = rtc.volunteering
   $('hostAddresses').value = hostList.join('\n')
   text('hostError', '')
@@ -341,9 +352,12 @@ $('saveHosts').onclick = () => {
     )
     return
   }
+  findRtc = $('findRtc').checked
+  nativeHosts.configure(findRtc)
   rtc.setVolunteer($('volunteer').checked)
   try {
     localStorage.setItem('openread.volunteer', String(rtc.volunteering))
+    localStorage.setItem('openread.findRtc', String(findRtc))
     localStorage.setItem('openread.hosts', hostList.join('\n'))
   } catch {
     warn(t('Host settings apply to this tab only.', 'Danh sách host chỉ áp dụng cho tab này.'))
@@ -354,8 +368,19 @@ $('saveHosts').onclick = () => {
 
 const renderRelays = relayPanel(network)
 function network() {
-  const { direct, relays, relayList, reconnecting } = rtc.pollStatus()
+  const { direct, relayList, reconnecting } = rtc.pollStatus()
+  for (const entry of nativeHosts.relays()) {
+    const same = relayList.find((r) => r.host === entry.host)
+    if (!same) relayList.push(entry)
+    else {
+      same.connected ||= entry.connected
+      same.read ||= entry.read
+      same.write ||= entry.write
+    }
+  }
+  const relays = relayList.filter((r) => r.connected).length
   renderRelays(relayList)
+  const rust = [...peers.values()].filter((s) => s.rtcHost).length
   const hosts = [...peers.values()].filter((s) => s.origin).length
   const status = $('network')
   let state, label
@@ -366,6 +391,7 @@ function network() {
     state = 'connected'
     label = [
       direct ? amount(direct, 'peer', 'peer') : '',
+      rust ? rust + ' Rust · WebRTC' : '',
       hosts ? amount(hosts, 'host', 'host') : '',
       amount(relays, 'relay', 'relay'),
     ]
@@ -797,6 +823,7 @@ async function start() {
   }
   render()
   try {
+    findRtc = localStorage.getItem('openread.findRtc') !== 'false'
     rtc.setVolunteer(localStorage.getItem('openread.volunteer') !== 'false')
     hostList = parseHosts(localStorage.getItem('openread.hosts') || '')
   } catch {
@@ -804,6 +831,10 @@ async function start() {
   }
   syncHosts()
 
+  nativeHosts.configure(findRtc)
+  window.addEventListener('pagehide', nativeHosts.pause)
+  window.addEventListener('offline', nativeHosts.pause)
+  window.addEventListener('online', nativeHosts.resume)
   window.addEventListener('offline', rtc.disconnect)
   window.addEventListener('online', rtc.recover)
   const resume = () => {
@@ -811,6 +842,7 @@ async function start() {
       if (rtc.connected) rtc.disconnect()
       return
     }
+    nativeHosts.resume()
     rtc.connect()
     job?.wake?.()
     network()

@@ -256,35 +256,10 @@ async fn search(
     number: Option<Path<usize>>,
     text: String,
 ) -> Result<Response, StatusCode> {
-    let query = text.trim().to_lowercase();
-    if !(3..=192).contains(&query.chars().count()) || query.chars().any(char::is_control) {
-        return Err(StatusCode::BAD_REQUEST);
-    }
-    let current = host.catalog.read().await.clone();
-    let permit = host
-        .searches
-        .try_acquire_owned()
-        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    let (current, query, permit) = host.prepare_search(&text).await?;
     task::spawn_blocking(move || {
         let _permit = permit;
-        let hits: Vec<_> = if query.len() == 64 && query.bytes().all(|c| c.is_ascii_hexdigit()) {
-            current
-                .books
-                .get(&query)
-                .into_iter()
-                .map(|book| Summary::from(&book.manifest))
-                .collect()
-        } else {
-            current
-                .index
-                .as_ref()
-                .ok_or(StatusCode::SERVICE_UNAVAILABLE)?
-                .find(&query, PAGE_SIZE)
-                .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
-                .into_iter()
-                .map(|i| Summary::from(&current.ordered[i].manifest))
-                .collect()
-        };
+        let hits = current.hits(&query)?;
         let (neighbors, more_neighbors) =
             host.replicas.hints(&query, number.map_or(0, |Path(n)| n));
         let mut response = json(&SearchResults {
@@ -307,29 +282,88 @@ async fn piece(
     State(host): State<Host>,
     Path((id, index)): Path<(String, usize)>,
 ) -> Result<impl IntoResponse, StatusCode> {
-    let book = host
-        .catalog
-        .read()
-        .await
-        .books
-        .get(&id)
-        .cloned()
-        .ok_or(StatusCode::NOT_FOUND)?;
-    let permit = host
-        .slots
-        .try_acquire_owned()
-        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
-    let data = task::spawn_blocking(move || {
-        let _permit = permit;
-        book.piece(index)
-    })
-    .await
-    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
-    .ok_or(StatusCode::NOT_FOUND)?;
+    let data = host.read_piece(&id, index).await?;
     Ok(([(header::CONTENT_TYPE, "application/octet-stream")], data))
 }
 
+impl Catalog {
+    fn hits(&self, query: &str) -> Result<Vec<Summary<'_>>, StatusCode> {
+        if query.len() == 64 && query.bytes().all(|c| c.is_ascii_hexdigit()) {
+            return Ok(self
+                .books
+                .get(query)
+                .into_iter()
+                .map(|book| Summary::from(&book.manifest))
+                .collect());
+        }
+        Ok(self
+            .index
+            .as_ref()
+            .ok_or(StatusCode::SERVICE_UNAVAILABLE)?
+            .find(query, PAGE_SIZE)
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+            .into_iter()
+            .map(|i| Summary::from(&self.ordered[i].manifest))
+            .collect())
+    }
+}
 impl Host {
+    async fn prepare_search(
+        &self,
+        text: &str,
+    ) -> Result<(Arc<Catalog>, String, tokio::sync::OwnedSemaphorePermit), StatusCode> {
+        let query = text.trim().to_lowercase();
+        if !(3..=192).contains(&query.chars().count()) || query.chars().any(char::is_control) {
+            return Err(StatusCode::BAD_REQUEST);
+        }
+        let permit = self
+            .searches
+            .clone()
+            .try_acquire_owned()
+            .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+        Ok((self.catalog.read().await.clone(), query, permit))
+    }
+    pub async fn local_search(&self, text: &str) -> Option<Vec<u8>> {
+        let (current, query, permit) = self.prepare_search(text).await.ok()?;
+        task::spawn_blocking(move || {
+            let _permit = permit;
+            serde_json::to_vec(&current.hits(&query).ok()?).ok()
+        })
+        .await
+        .ok()?
+    }
+    pub async fn revision(&self) -> String {
+        let catalog = self.catalog.read().await;
+        let r = &catalog.revision;
+        r.edition_revision
+            .as_ref()
+            .or(r.title_revision.as_ref())
+            .unwrap_or(&r.revision)
+            .clone()
+    }
+    pub async fn read_piece(&self, id: &str, index: usize) -> Result<Vec<u8>, StatusCode> {
+        let book = self
+            .catalog
+            .read()
+            .await
+            .books
+            .get(id)
+            .cloned()
+            .ok_or(StatusCode::NOT_FOUND)?;
+        let permit = self
+            .slots
+            .clone()
+            .try_acquire_owned()
+            .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+        task::spawn_blocking(move || {
+            let _permit = permit;
+            book.piece(index)
+        })
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+        .ok_or(StatusCode::NOT_FOUND)
+    }
+
     pub fn new(
         books: Books,
         identity: Option<crate::discovery::Identity>,

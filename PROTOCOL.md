@@ -54,6 +54,16 @@ On completion or cancellation the client drops its session record and requests d
 
 The client applies the same [file checks](SECURITY.md#file-screening) after recovery. Failed checks prevent download and seeding. Older clients may still transmit unsafe files.
 
+## Rust WebRTC transport v1
+
+This separate protocol preserves Trystero room framing for browser pairs. Both sides use fresh keys per session and the default Rust discovery relays. The browser accepts at most four concurrent host connections. Rust requires `--p2p` and allows 16 pending or connected browsers. Host discovery uses [NIP-01](https://github.com/nostr-protocol/nips/blob/master/01.md) ephemeral events with a 30-second clock tolerance.
+
+1. Every 15 seconds Rust publishes kind `20744`, empty content and a single `["t","openread-rtc-v1"]` tag. The announcement contains no URL or catalog.
+2. Chrome creates an ordered reliable channel labeled `openread-rtc-v1`. Kind `20745` targets the host with a single `p` tag. Its [NIP-44 v2](https://github.com/nostr-protocol/nips/blob/master/44.md) plaintext is the complete offer SDP. Rust checks the signature, recipient, timestamp, duplicate event ID, candidate count and media section before negotiating.
+3. Kind `20746` targets the browser. The encrypted JSON contains `offer` (the initiating event ID) and `sdp` (answer). The browser verifies the host signature and offer binding. Both sides limit verification to 64 events per five seconds. Relays see identifiers and timing. Signatures bind session keys and confer no publisher trust.
+4. The channel accepts JSON requests up to 2 KiB with a uint32 `seq` and an `op`. `ping` returns the effective catalog revision, `search` takes `query` and returns up to 50 local v2 summaries as a JSON array, `manifest` takes `id`, and `piece` takes `id` and zero-based `index`. Only the selected directory is served. No remote index hints, URLs or filenames are accepted as paths.
+5. Each binary frame is at most 16 KiB. A four-byte big-endian sequence and one byte (0 continuation, 1 final, 2 error) precede the payload. Text uses UTF-8. The client limits reassembly to 64 bytes for a revision, 96 KiB for JSON and 256 KiB for a piece. Its 12-second request deadline also applies to the 10-second heartbeat. Rust closes idle channels after 35 seconds and bounds per-peer traffic to 256 requests, six searches and eight manifest requests per second.
+
 ## Optional web seed protocol v2
 
 - `GET /openread/v2/catalog` and `GET /openread/v2/catalog/{page}` use v1 page numbering, revision and ETag semantics. Version 2 omits `wanted` and returns `name`, `id`, `size` and optional `title` and `edition` for up to 50 entries. The browser loads page zero automatically and one more page per explicit request. A 404 or 405 on the initial v2 probe enables v1 fallback.

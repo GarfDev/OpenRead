@@ -34,7 +34,7 @@ use ureq::{
 const TOPIC: &str = "openread-host-v1";
 const KIND: u16 = 20743;
 const LEASE: Duration = Duration::from_secs(180);
-const RELAYS: [&str; 3] = [
+pub(crate) const RELAYS: [&str; 3] = [
     "wss://relay.damus.io",
     "wss://nos.lol",
     "wss://relay.primal.net",

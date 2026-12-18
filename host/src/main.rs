@@ -5,7 +5,9 @@ mod edition;
 mod http;
 mod library;
 mod replicas;
+mod rtc;
 mod search;
+mod signaling;
 
 use config::Config;
 use http::Host;
@@ -39,6 +41,8 @@ async fn rescan(host: Host, cfg: Config) {
 
 #[tokio::main]
 async fn main() -> io::Result<()> {
+    // HTTP and RTC dependencies enable different rustls providers.
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let Some(cfg) = config::parse(env::args().skip(1))
         .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?
     else {
@@ -66,6 +70,12 @@ async fn main() -> io::Result<()> {
     }
     if let Some(p) = &publisher {
         eprintln!("Announcing {} on Nostr", p.identity.origin);
+    }
+    if cfg.p2p {
+        eprintln!(
+            "Public WebRTC sharing enabled. Any peer can search and download indexed files. Peers and STUN servers may see your IP."
+        );
+        signaling::start(host.clone(), &cfg.relays);
     }
     discovery::start(host.replicas.clone(), &cfg, publisher);
     tokio::spawn(rescan(host.clone(), cfg));

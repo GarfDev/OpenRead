@@ -8,7 +8,17 @@ const bundle = await build({
   legalComments: 'inline',
 })
 const html = await readFile('index.html', 'utf8')
-const packages = ['trystero', '@trystero-p2p/core', '@trystero-p2p/nostr', '@noble/secp256k1']
+const packages = [
+  'trystero',
+  '@trystero-p2p/core',
+  '@trystero-p2p/nostr',
+  '@noble/secp256k1',
+  'nostr-tools',
+  '@noble/curves',
+  '@noble/ciphers',
+  '@noble/hashes',
+  '@scure/base',
+]
 const notices = await Promise.all(
   packages.map(
     async (pkg) => pkg + '\n' + (await readFile('node_modules/' + pkg + '/LICENSE', 'utf8')),

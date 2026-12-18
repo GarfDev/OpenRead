@@ -89,6 +89,7 @@ export const vietnamese = {
     'Trang cung cấp OpenRead có thể thay đổi mã chạy trên máy bạn.',
   'Up to 5 trusted HTTPS addresses, one per line':
     'Tối đa 5 địa chỉ HTTPS tin cậy, mỗi dòng một địa chỉ',
+  'Find public WebRTC hosts': 'Tìm host WebRTC công khai',
   'Help peers search': 'Hỗ trợ peer tìm sách',
   'On by default. This tab indexes shared titles in memory and accepts introductions for books you seed. Peers may see your IP.':
     'Mặc định bật. Tab lập chỉ mục tựa sách trong bộ nhớ và nhận kết nối cho sách bạn seed. Peer khác có thể thấy IP của bạn.',

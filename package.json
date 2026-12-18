@@ -14,9 +14,11 @@
     "test:ui": "node onboarding.mjs && node download-check.mjs",
     "test:ipad": "npm run build && node ipad.mjs",
     "test:large": "npm run build && cargo build --release --locked --manifest-path host/Cargo.toml && node large-test.mjs",
-    "test:host": "cargo build --locked --manifest-path host/Cargo.toml && node host-test.mjs"
+    "test:host": "cargo build --locked --manifest-path host/Cargo.toml && node host-test.mjs",
+    "test:rtc": "npm run build && cargo build --locked --manifest-path host/Cargo.toml && node rtc-test.mjs"
   },
   "dependencies": {
+    "nostr-tools": "2.26.1",
     "trystero": "0.27.0"
   },
   "devDependencies": {
@@ -26,9 +28,10 @@
     "globals": "17.15.0",
     "playwright-core": "1.66.0",
     "prettier": "3.10.3",
-    "puppeteer-core": "26.3.0"
+    "puppeteer-core": "26.3.0",
+    "ws": "8.23.3"
   },
-  "version": "0.15.0",
+  "version": "0.16.0",
   "license": "MIT",
   "description": "Browser-based, peer-to-peer library for redistributable books",
   "engines": {

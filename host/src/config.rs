@@ -1,7 +1,7 @@
 use std::{net::SocketAddr, path::PathBuf, time::Duration};
 
 const HELP: &str =
-    "openread-host [--listen 127.0.0.1:7331] [--scan-seconds 30] [--clamd SOCKET] [--index-peer ORIGIN] [--public-origin ORIGIN] [--no-discovery] [--check] --share DIRECTORY
+    "openread-host [--listen 127.0.0.1:7331] [--scan-seconds 30] [--clamd SOCKET] [--index-peer ORIGIN] [--public-origin ORIGIN] [--p2p] [--no-discovery] [--check] --share DIRECTORY
 
 Share supported books directly inside DIRECTORY. All clients that can reach
 this endpoint can download them. You are responsible for the files you serve,
@@ -9,11 +9,12 @@ redistribution rights and network access. File checks cannot rule out malware.
 --clamd requires a clean scan via a local ClamAV Unix socket at each index pass.
 --index-peer ORIGIN replicates public listings and exposes that origin in search results.
 Nostr discovery is on by default. Relays and discovered hosts see your IP.
+--p2p allows Internet peers to search and download this directory over WebRTC, even on loopback.
 --public-origin ORIGIN announces your public HTTPS domain on Nostr.
 --relay URL replaces the default relays. Repeat for multiple WSS relays.
 --no-discovery disables Nostr. Explicit index peers still sync.
 --check indexes the directory and exits without opening a network socket.
-For public access use a reverse proxy with HTTPS. Ctrl-C stops the host.";
+For public HTTP access use a reverse proxy with HTTPS. Ctrl-C stops the host.";
 
 pub struct Config {
     pub dir: PathBuf,
@@ -21,6 +22,7 @@ pub struct Config {
     pub period: Duration,
     pub peers: Vec<String>,
     pub discovery: bool,
+    pub p2p: bool,
     pub public_origin: Option<String>,
     pub relays: Vec<String>,
     pub check: bool,
@@ -30,6 +32,7 @@ pub struct Config {
 pub fn parse(mut args: impl Iterator<Item = String>) -> Result<Option<Config>, String> {
     let mut dir = None;
     let mut peers = std::collections::BTreeSet::new();
+    let mut p2p = false;
     let mut discovery = true;
     let mut public_origin = None;
     let mut relays = Vec::new();
@@ -73,6 +76,7 @@ pub fn parse(mut args: impl Iterator<Item = String>) -> Result<Option<Config>, S
                     return Err("Duplicate index peer".into());
                 }
             }
+            "--p2p" if !p2p => p2p = true,
             "--no-discovery" => discovery = false,
             "--public-origin" if public_origin.is_none() => {
                 public_origin = Some(crate::discovery::public_origin(
@@ -99,7 +103,7 @@ pub fn parse(mut args: impl Iterator<Item = String>) -> Result<Option<Config>, S
     if !(2..=86400).contains(&seconds) {
         return Err("Scan interval must be 2–86400 seconds".into());
     }
-    if !discovery && (public_origin.is_some() || !relays.is_empty()) {
+    if !discovery && (p2p || public_origin.is_some() || !relays.is_empty()) {
         return Err("Discovery options conflict with --no-discovery".into());
     }
     let dir = dir.ok_or("Choose a dedicated directory with --share DIRECTORY")?;
@@ -107,6 +111,7 @@ pub fn parse(mut args: impl Iterator<Item = String>) -> Result<Option<Config>, S
         dir,
         peers: peers.into_iter().collect(),
         discovery,
+        p2p,
         public_origin,
         relays,
         addr,
@@ -132,6 +137,14 @@ mod tests {
         assert_eq!(cfg.period, Duration::from_secs(30));
         assert!(!cfg.check);
         assert!(cfg.discovery);
+        assert!(!cfg.p2p);
+        assert!(parse(args(&["--share", "test", "--p2p", "--no-discovery"])).is_err());
+        assert!(
+            parse(args(&["--share", "test", "--p2p"]))
+                .unwrap()
+                .unwrap()
+                .p2p
+        );
         assert!(cfg.public_origin.is_none());
         assert!(cfg.clamd.is_none());
     }

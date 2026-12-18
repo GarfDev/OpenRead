@@ -4,6 +4,20 @@ The Rust host serves the web app, catalog and book pieces over HTTP on Linux and
 
 > Anyone who can reach the API can download files. It allows cross-origin reads, even on loopback. Run the host as an unprivileged user with read-only access to a dedicated folder. Share only books you may redistribute. [Operator responsibilities](https://github.com/GarfDev/OpenRead/blob/master/DISCLAIMER.md)
 
+## Public WebRTC sharing
+
+Use v0.16.0 or later for both the HTML and the Rust host. Prepare a dedicated directory containing only files you have permission to distribute.
+
+```sh
+./openread-host --share ./public-books --p2p
+```
+
+Anyone who connects can search and download indexed files, including new files added on later scans. Loopback binding protects only the HTTP listener. Leave off `--p2p` to keep the previous behavior. For a private local catalog, run `./openread-host --share ./public-books --no-discovery`. Combining `--p2p` with `--no-discovery` is rejected. `--check` exits before opening sockets. If another process uses port 7331, add `--listen 127.0.0.1:0` for an unused local port.
+
+Open the standalone HTML in Chrome with **Hosts → Find public WebRTC hosts** checked. Look for **Rust · WebRTC** and type at least three characters. The source key prefix appears under each matching book. The browser retries your current search when a host joins or its index changes. No domain, public HTTP address, manual port forwarding or browser on the sharing machine is required.
+
+The host sends signed presence every 15 seconds. Discovery needs a shared Nostr relay and a reasonably accurate clock. Direct UDP must work between the peers. Some firewalls and NAT combinations block it. There is no TURN fallback. The [HTTPS option](#share-over-the-internet) remains available. Ctrl-C stops the process.
+
 ## Install
 
 Check the operating system and CPU with `uname -sm`. Download the matching archive and [SHA256SUMS](https://github.com/GarfDev/OpenRead/releases/latest/download/SHA256SUMS) from [GitHub Releases](https://github.com/GarfDev/OpenRead/releases/latest).
@@ -116,6 +130,8 @@ curl -fsS -H 'Content-Type: text/plain' --data-raw 'sample' "$base/openread/v2/s
 ```
 
 ## Share over the Internet
+
+### HTTPS endpoint
 
 Keep the host on loopback. Point your domain at the machine, allow HTTPS through the firewall and configure a reverse proxy. For Caddy, replace `books.example.org` with your domain.
 

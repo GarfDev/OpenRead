@@ -57,4 +57,14 @@ mkdir -p "$HOME/OpenRead-books"
 ./openread-host --share "$HOME/OpenRead-books"
 ```
 
-Chỉ đặt sách bạn có quyền phân phối vào thư mục này. Xem [danh mục trên máy](http://127.0.0.1:7331/). Mặc định, host quét thư mục mỗi 30 giây, không giới hạn số cuốn hay số nguồn được lập chỉ mục. Host tự tìm thư viện qua Nostr. Relay và các nguồn được kết nối có thể thấy IP của bạn. Chỉ khi đặt `--public-origin` thì host mới công bố địa chỉ. Dùng `--no-discovery` để tắt Nostr. Để chia sẻ qua Internet, hãy [cấu hình HTTPS](../host/README.md#share-over-the-internet) rồi gửi địa chỉ cho người nhận.
+Chỉ đặt sách bạn có quyền phân phối vào thư mục này. Xem [danh mục trên máy](http://127.0.0.1:7331/). Mặc định, host quét thư mục mỗi 30 giây, không giới hạn số cuốn hay số nguồn được lập chỉ mục. Host tự tìm thư viện qua Nostr. Relay và các nguồn được kết nối có thể thấy IP của bạn. Chỉ khi đặt `--public-origin` thì host mới công bố địa chỉ. Dùng `--no-discovery` để tắt Nostr. Nếu cần một đường dẫn cố định, xem [cách cấu hình HTTPS](../host/README.md#share-over-the-internet).
+
+### Tự tìm host Rust
+
+Dùng HTML và Rust từ bản v0.16.0 trở lên. Chỉ chọn thư mục dành riêng cho sách được phép phân phối.
+
+```sh
+./openread-host --share ./public-books --p2p
+```
+
+Bất kỳ peer nào kết nối được đều có thể tìm và tải các tệp đã lập chỉ mục, kể cả tệp thêm sau này. Trên Chrome, bật **Host → Tìm host WebRTC công khai** rồi nhập ít nhất ba ký tự. Dòng **Rust · WebRTC** báo đã kết nối. Mã nguồn bên dưới tên sách giúp đối chiếu với danh sách host. Không cần nhập IP hoặc mở trình duyệt trên máy chạy Rust. Hai bên cần ít nhất một relay chung. Một số mạng chặn kết nối trực tiếp vì không có TURN. Dừng bằng Ctrl-C.

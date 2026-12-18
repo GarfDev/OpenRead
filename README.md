@@ -1,6 +1,6 @@
 # ![OpenRead](docs/banner.svg)
 
-OpenRead is a peer-to-peer book catalog and downloader. The browser client fits in one HTML file. The optional Rust host serves a directory over HTTP and indexes other libraries while the browser is closed.
+OpenRead is a peer-to-peer book catalog and downloader. The browser client fits in one HTML file. The optional Rust host serves a directory over HTTP, indexes other libraries and can join browsers directly over WebRTC.
 
 [Contributing](CONTRIBUTING.md) · [Wire protocol](PROTOCOL.md) · [Security](SECURITY.md) · [Rust host](host/README.md) · [User guide](docs/usage.md) · [Tiếng Việt](docs/vi.md) · [Releases](https://github.com/GarfDev/OpenRead/releases/latest)
 
@@ -24,11 +24,18 @@ For the host, use stable Rust with edition 2024 support on Linux or macOS.
 ```sh
 cargo test --workspace --locked --manifest-path host/Cargo.toml
 npm run test:host
+npm run test:rtc
 ```
 
 The [host integration test](host-test.mjs) starts loopback servers, changes a title during replication and stops a source mid-download. Set `OPENREAD_API_ONLY=1` to skip Chrome.
 
 ## Discovery
+
+**Browser ↔ Rust.** Run `./host/target/release/openread-host --share ./public-books --p2p` with a dedicated directory of redistributable files. This makes the indexed files public even if the HTTP listener is on loopback. Both clients need v0.16.0 or later.
+
+[Browser signaling](rtc-hosts.js) and [Rust signaling](host/src/signaling.rs) use signed Nostr presence and encrypted SDP. The browser opens a reliable [data channel](host/src/rtc.rs) and searches the host’s local SQLite index. The host sends up to 50 matches, then serves the selected manifest and verified pieces on demand. The browser uses the existing transfer scheduler and screening checks. [The Chrome test](rtc-test.mjs) runs with a private relay, STUN disabled and HTTP blocked. It interrupts a download and verifies the completed SHA-256.
+
+### Browser rooms and HTTPS discovery
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/signaling.svg#still" />
