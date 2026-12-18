@@ -39,7 +39,9 @@
     button:focus-visible,
     input:focus-visible,
     select:focus-visible,
-    a:focus-visible {
+    a:focus-visible,
+    textarea:focus-visible,
+    summary:focus-visible {
       outline: 2px solid #936734;
       outline-offset: 3px;
     }
@@ -67,19 +69,21 @@
     }
     .mark {
       color: #443321;
-      display: block;
-      width: 158px;
-      margin: 0 auto -2px;
+      vertical-align: middle;
+      width: 78px;
+      margin-right: 8px;
       height: auto;
     }
     h1 {
+      display: inline-block;
+      vertical-align: middle;
       font:
         bold 45px/1 Georgia,
         'Times New Roman',
         serif;
       letter-spacing: -2px;
       color: #342414;
-      margin: 0 0 9px;
+      margin: 0;
     }
     .links,
     .tools,
@@ -501,11 +505,11 @@
         padding-top: 13px;
       }
       .mark {
-        width: 124px;
+        width: 55px;
       }
       h1 {
         font-size: 37px;
-        margin: 0 0 6px;
+        margin: 0;
       }
       .links button {
         padding: 4px 7px;
@@ -602,13 +606,131 @@
       cursor: pointer;
       text-decoration: underline;
     }
-    @media (max-width: 720px) {
+    #filterToggle {
+      display: none;
+    }
+    input[type='search']::placeholder {
+      color: #665a50;
+    }
+    #network,
+    .sort,
+    #showDisclaimer,
+    td button,
+    #retry,
+    #reset {
+      min-height: 24px;
+    }
+    #networkDetails {
+      padding: 6px 12px;
+    }
+    @media (min-width: 921px) {
+      #network {
+        max-width: 260px;
+        text-align: left;
+      }
+    }
+    #replicaStatus,
+    #searchPrivacy,
+    #searchScope:not(:empty),
+    #moreSearch,
+    #retryStatus {
+      display: block;
+      margin: 6px auto;
+      max-width: 606px;
+    }
+    #replicaOffer {
+      margin-top: 16px;
+      border-top: 1px solid #998673;
+    }
+    #hosts details {
+      margin: 12px 0;
+    }
+    #hosts summary {
+      font-weight: bold;
+    }
+    #hosts small {
+      display: block;
+      margin: 5px 0;
+    }
+    #hosts :is(ul, p):empty,
+    #problem:empty {
+      display: none;
+    }
+    #hosts .tools,
+    #upload .line,
+    #confirm .line {
+      justify-content: flex-end;
+    }
+    #hosts input:not([type='checkbox']) {
+      display: block;
+      margin-top: 4px;
+    }
+    #hosts details button,
+    #example {
+      margin: 4px 0;
+    }
+    #hosts .link,
+    #example {
+      background: none;
+      border: none;
+      text-decoration: underline;
+      padding-inline: 4px;
+    }
+    #searchMore {
+      text-decoration: underline;
+      font-weight: bold;
+      margin-right: 6px;
+    }
+    @media (max-width: 675px) {
+      #filterToggle {
+        display: inline-block;
+        text-decoration: none;
+      }
+      header .links button {
+        padding-inline: 5px;
+      }
+      dialog {
+        padding: 16px;
+      }
+      dialog h2 {
+        font-size: 22px;
+      }
+      dialog p {
+        margin: 9px 0;
+      }
+      th:nth-child(7),
+      td:nth-child(7) {
+        display: none;
+      }
+      td button:not(.title) {
+        min-width: 44px;
+      }
+      header:has(#filterToggle[aria-expanded='false']) :is(#filters, #range) {
+        display: none;
+      }
+      #responsibility {
+        margin: 4px auto 6px;
+        padding: 4px 8px;
+      }
+      #summary {
+        margin-top: 6px;
+      }
+      #rows .variant {
+        padding-left: 12px;
+      }
+      #network {
+        max-width: 94vw;
+        text-align: left;
+      }
+    }
+    @media (max-width: 920px) {
       .topline {
         position: static;
         margin-bottom: 3px;
       }
       #preferences select {
         font-size: 12px;
+        padding-inline: 3px;
       }
     }
     :root[data-theme='dark'] {
@@ -731,9 +853,36 @@
         font-size: 16px;
       }
       .links button,
-      .tools button,
-      td button {
-        min-height: 40px;
+      dialog button,
+      #retry,
+      #cancel,
+      #filterToggle,
+      #network,
+      #reset,
+      #searchMore,
+      #showDisclaimer,
+      summary,
+      .sort,
+      #preferences select,
+      #metadata :is(input, select),
+      #filters select,
+      dialog label:has(input[type='checkbox']),
+      td button,
+      form > * {
+        min-height: 44px;
+        min-width: 44px;
+      }
+      dialog label:has(input[type='checkbox']) {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin-block: 4px;
+      }
+      dialog summary {
+        line-height: 44px;
+      }
+      #preferences select {
+        font-size: 14px;
       }
     }
     #hostAddresses {
@@ -765,6 +914,7 @@
         ></button>
         <section id="relayPanel" aria-labelledby="relayHeading" hidden>
           <h2 id="relayHeading">Connected relays</h2>
+          <div id="networkDetails"></div>
           <ul id="relayList"></ul>
           <div id="relayEmpty"></div>
         </section>
@@ -863,11 +1013,19 @@
         type="search"
         id="query"
         aria-label="Find books"
-        placeholder="Title, author, ISBN, file or SHA-256"
+        placeholder="Title, author, ISBN"
+        aria-describedby="searchPrivacy"
         autocomplete="off"
       /><button class="primary">Search</button>
     </form>
-    <small id="searchScope" role="status" hidden></small>
+    <small id="searchPrivacy" hidden
+      >Hosts and volunteers can see searches of 3–192 characters.</small
+    >
+    <small id="searchScope" role="status"></small>
+    <div id="moreSearch" hidden>
+      <button type="button" id="searchMore" aria-describedby="morePrivacy">Search more</button>
+      <small id="morePrivacy">More hosts and volunteer peers will see your search.</small>
+    </div>
     <div id="filters" role="group" aria-label="Filter books">
       <label
         >Genre<select id="genre">
@@ -906,16 +1064,18 @@
     </div>
 
     <div class="links">
-      <button id="reset" hidden>Clear filters</button><button id="add">Share a book</button
-      ><button id="invite">Invite a friend</button><button id="manageHosts">Hosts</button
-      ><button id="guide">Help</button>
+      <button id="filterToggle" aria-controls="filters range" aria-expanded="false">Filters</button>
+      <button id="add" aria-label="Share a book">Share</button>
+      <button id="invite" aria-label="Invite a friend">Invite</button>
+      <button id="manageHosts">Hosts</button>
+      <button id="guide">Help</button>
     </div>
   </header>
   <main>
     <aside id="responsibility">
-      <span>You are responsible for what you download and share.</span>
+      <span>Only download and share with permission.</span>
       <button id="showDisclaimer" class="link" aria-haspopup="dialog" aria-controls="disclaimer">
-        Disclaimer
+        Details
       </button>
     </aside>
     <div id="job" hidden>
@@ -924,11 +1084,14 @@
       </div>
       <progress max="1" value="0" id="progress" aria-label="Download progress"></progress>
       <div id="jobStatus" role="status"></div>
+      <small id="retryStatus" role="status" hidden></small>
+      <button id="retry" class="primary" hidden>Try again</button>
     </div>
     <p id="notice" role="alert"></p>
     <div id="summary" class="line">
-      <span id="catalogProgress" role="status" hidden></span><span id="total"></span
-      ><span id="stats"></span>
+      <span id="catalogProgress" role="status" hidden></span><span id="total"></span>
+      <button id="reset" class="link" hidden>Clear filters</button>
+      <span id="stats"></span>
     </div>
     <div id="list">
       <table>
@@ -941,12 +1104,12 @@
             <th><button class="sort" data-sort="size">Size ↕</button></th>
             <th>
               <button class="sort seed" data-sort="seed" title="Peers sharing a complete copy">
-                Seed ↑
+                Sources ↑
               </button>
             </th>
             <th>
               <button class="sort leech" data-sort="leech" title="Peers downloading">
-                Leech ↓
+                Downloading ↓
               </button>
             </th>
             <th>Action</th>
@@ -954,7 +1117,9 @@
         </thead>
         <tbody id="rows"></tbody>
       </table>
-      <p hidden id="empty">No matching books.</p>
+      <div hidden id="empty" role="status">
+        <span id="emptyMessage"></span>
+      </div>
     </div>
     <div id="pageNav" class="links" hidden>
       <button id="prevPage">Previous</button>
@@ -962,7 +1127,7 @@
       <button id="nextPage">Next</button>
     </div>
     <div id="moreHosts" class="links" hidden></div>
-    <footer><span id="version">OpenRead · v0.21.0 · MIT</span></footer>
+    <footer><span id="version">OpenRead · v0.22.0 · MIT</span></footer>
   </main>
   <dialog id="disclaimer" aria-labelledby="disclaimerTitle">
     <h2 id="disclaimerTitle" tabindex="-1" autofocus>Your responsibilities</h2>
@@ -998,14 +1163,11 @@
   </dialog>
   <dialog id="hosts">
     <h2>Book hosts</h2>
-    <p>
-      OpenRead looks for a catalog on this site. Hosts can log your IP, searches and file requests.
-    </p>
-    <p>A site that serves OpenRead can change its code.</p>
+    <p>Hosts can log your IP, searches and downloads. The site controls the app code.</p>
     <label for="hostAddresses">Up to 5 trusted HTTPS addresses, one per line</label>
     <textarea
       id="hostAddresses"
-      rows="4"
+      rows="2"
       placeholder="https://books.example.org"
       spellcheck="false"
       autocapitalize="off"
@@ -1017,17 +1179,51 @@
     <label
       ><input type="checkbox" id="volunteer" autocomplete="off" checked /> Help peers search</label
     >
-    <small
-      >On by default. This tab indexes shared titles in memory and accepts introductions for books
-      you seed. Peers may see your IP.</small
-    >
+    <small>Peers can see your IP and find books you share through this tab.</small>
     <ul id="hostList"></ul>
+    <details id="bootstrapSettings">
+      <summary>Community relay</summary>
+      <small
+        >One WSS relay replaces the defaults and pauses web catalogs. Reload restores defaults
+        unless remembered.</small
+      >
+      <label
+        >Relay address<input
+          id="bootstrapUrl"
+          type="text"
+          maxlength="300"
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck="false"
+          placeholder="wss://relay.example.org"
+      /></label>
+      <p id="bootstrapPreview" role="status" style="overflow-wrap: anywhere"></p>
+      <small
+        >Use a dedicated relay with no login or secret URL. It sees your IP and page origin.</small
+      >
+      <label
+        ><input type="checkbox" id="bootstrapConsent" autocomplete="off" /> I trust this
+        relay.</label
+      >
+      <label
+        ><input type="checkbox" id="bootstrapRemember" autocomplete="off" /> Remember this
+        relay</label
+      >
+      <small
+        >Reload clears unsaved files, searches, tab replicas and TURN. Saved seeds may
+        restart.</small
+      >
+      <button id="bootstrapApply">Use relay</button>
+      <button class="link" id="bootstrapClear">Restore defaults</button>
+      <small>Turning off discovery stops transfers and catalog checks across reloads.</small>
+      <button class="link" id="bootstrapOff">Forget relay and turn off discovery</button>
+      <p id="bootstrapStatus" role="status"></p>
+    </details>
     <details id="turnSettings">
       <summary>Optional TURN relay</summary>
       <small
-        >Use a trusted provider and temporary credentials. It can see your IP and charge for
-        traffic. Changes apply immediately to new connections in this tab. Existing connections
-        continue.</small
+        >Use temporary credentials. The provider sees your IP and may charge for traffic. Only new
+        connections in this tab change.</small
       >
       <label
         >TURN address<input
@@ -1067,8 +1263,8 @@
         OpenRead reconnects automatically. Peers, Nostr relays and STUN servers may see your IP.
       </li>
       <li>
-        Seed shows how many sources have a full copy. Leech shows how many people are downloading
-        it. Missing pieces can stall a download.
+        Sources counts advertised full copies. Downloading counts people currently getting the file.
+        Downloads resume automatically when missing pieces become available.
       </li>
       <li>Keep this tab open to seed. Only books you select can resume sharing.</li>
     </ul>
@@ -1100,17 +1296,16 @@
   <dialog id="upload">
     <h2>Share a book</h2>
     <p>
-      Each file can be up to 250 MiB. Peers can download the file and see its name, metadata and
-      hashes.
+      Up to 250 MiB. Peers can keep the file, its name, metadata and hashes. You cannot recall
+      copies.
     </p>
-    <p>Check the contents first. You cannot recall shared copies.</p>
+    <input type="file" id="file" aria-label="Choose a book" />
+    <button id="example">Use the sample collection</button>
+    <p id="picked" role="status" hidden></p>
     <details>
       <summary>Supported formats</summary>
       <small id="formats"></small>
     </details>
-    <button id="example">Use the sample collection</button>
-    <p id="picked" role="status" hidden></p>
-    <input type="file" id="file" aria-label="Choose a book" />
     <div id="metadata">
       <label class="wide">Book title<input type="text" id="bookTitle" maxlength="160" /></label>
       <label class="wide">Author<input type="text" id="bookAuthor" maxlength="160" /></label>
@@ -1147,8 +1342,7 @@
         >Original title for translations<input id="originalTitle" type="text" maxlength="160"
       /></label>
     </details>
-    <small>Use this edition’s date or leave it blank.</small
-    ><label><input type="checkbox" id="rights" /> I have permission to share this copy.</label
+    <label><input type="checkbox" id="rights" /> I have permission to share this copy.</label
     ><label
       ><input type="checkbox" id="remember" /> Save and seed again when I reopen OpenRead.</label
     >
@@ -1162,35 +1356,36 @@
     <p id="fileName"></p>
     <p id="info"></p>
     <small id="hash"></small>
+    <div class="tools">
+      <button data-close>Close</button><button id="save" class="primary" hidden>Download</button>
+      <button id="toggle" hidden></button><button id="remove" hidden>Remove local copy</button>
+    </div>
+    <div id="replicaStatus" role="status" hidden></div>
+    <button id="withdrawReplica" hidden>Withdraw replica</button>
     <section id="replicaOffer" hidden>
       <p>
-        Help keep three copies online. This tab will fetch, verify and publicly share this file in
-        memory until you withdraw it in Hosts or leave the page. The shared quota is 64 MiB.
+        Below three sources, this tab downloads, verifies and publicly shares a copy until you
+        withdraw it or leave. Total limit 64 MiB.
       </p>
       <label
         ><input type="checkbox" autocomplete="off" id="replicaRights" /> I have permission to
         download and redistribute this file.</label
       >
-      <button id="replicaApprove" disabled>Keep a session replica</button>
+      <button id="replicaApprove" disabled>Share in this tab</button>
       <small role="alert" id="replicaError"></small>
     </section>
     <p id="copyNotice" hidden>
       Only seed books you may share. Removing this copy leaves files in Downloads and on other
       devices.
     </p>
-    <div class="tools">
-      <button data-close>Close</button><button id="save" class="primary" hidden>Download</button
-      ><button id="toggle" hidden></button><button id="remove" hidden>Remove local copy</button>
-    </div>
   </dialog>
   <dialog id="confirm">
     <h2 id="ask"></h2>
     <p id="downloadName"></p>
-    <p>Check that you may download this file. Peers can see its ID even if you never seed.</p>
-    <p>A file can pass all checks and still contain malware. Scan it before opening.</p>
+    <p>Check your download rights. Peers can see the file ID. Scan for malware before opening.</p>
     <label
-      ><input type="checkbox" id="reseed" /> I have permission to share this book. Seed after the
-      full file passes checks and again when I reopen OpenRead.</label
+      ><input type="checkbox" id="reseed" /> I have permission to share. Seed after verification and
+      when I reopen OpenRead.</label
     >
     <div class="line">
       <button data-close>Cancel</button

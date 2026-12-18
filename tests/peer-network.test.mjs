@@ -440,3 +440,86 @@ test('cover every eligible volunteer on misses and stop before a later wave on a
   assert.equal(await search(), 0)
   assert.deepEqual(asked, Object.keys(masks))
 })
+
+test('Search more merges every bounded volunteer reply and retains alternate live sources', async (t) => {
+  const { room, asked, reply, controller, discovery, catalog } = await routed(t, {
+    a: true,
+    b: true,
+    c: true,
+    d: 'legacy',
+    e: false,
+    f: false,
+  })
+  const page = (n) =>
+    Array.from({ length: 20 }, (_, i) => ({
+      ...book,
+      id: (20 * n + i).toString(16).padStart(64, '0'),
+      name: 'Test ' + (20 * n + i) + '.txt',
+    }))
+  reply(({ target }) => page({ a: 0, b: 1, c: 0, d: 2, e: 3, f: 4 }[target]))
+  const run = (mode = 'resume') => discovery.search('test', controller.signal, mode)
+  assert.equal(await run(), 40)
+  assert.equal(discovery.hasMore(), true)
+  assert.equal(await run(), 40)
+  assert.deepEqual(asked, ['a', 'b', 'c'])
+  assert.equal(await run('more'), 60)
+  assert.equal(catalog.sources.get('discovery').books.size, 60)
+  room.drop({ peerId: 'a' })
+  assert.equal(await run(), 60)
+  room.actions.catalog.message({ items: [], volunteer: false }, { peerId: 'b' })
+  assert.equal(await run(), 40)
+  assert.ok(catalog.sources.get('discovery').books.has(page(0)[0].id))
+  assert.ok(!catalog.sources.get('discovery').books.has(page(1)[0].id))
+  assert.equal(await run('more'), 80)
+  assert.equal(discovery.hasMore(), false)
+  assert.equal(await run('more'), 80)
+  assert.deepEqual(asked, ['a', 'b', 'c', 'd', 'e', 'f'])
+})
+
+test('losing the last volunteer hit resumes unseen routes and cancellation blocks late Search more replies', async (t) => {
+  const { room, asked, reply, controller, discovery, catalog } = await routed(t, {
+    a: true,
+    b: 'legacy',
+    c: false,
+    d: false,
+  })
+  const run = (mode = 'resume') => discovery.search('test', controller.signal, mode)
+  reply(() => [book])
+  assert.equal(await run(), 1)
+  room.drop({ peerId: 'a' })
+  assert.equal(await run(), 1)
+  assert.deepEqual(asked, ['a', 'b'])
+  const wait = Promise.withResolvers()
+  reply(() => wait.promise)
+  const pending = run('more')
+  controller.abort()
+  wait.resolve([{ ...book, id: 'd'.repeat(64) }])
+  assert.equal(await pending, undefined)
+  assert.deepEqual([...catalog.sources.get('discovery').books.keys()], [book.id])
+  assert.equal(discovery.hasMore(), false)
+  assert.deepEqual(asked, ['a', 'b', 'c', 'd'])
+})
+
+test('withdrawal during Search more removes only the departed route and rejects a late reply after rejoining', async (t) => {
+  const { room, reply, discovery, controller, catalog } = await routed(t, {
+    a: 'legacy',
+    b: 'legacy',
+    c: 'legacy',
+    d: 'legacy',
+  })
+  const run = (mode) => discovery.search('test', controller.signal, mode)
+  reply(({ target }) => (target === 'a' ? [book] : []))
+  assert.equal(await run('resume'), 1)
+  const pending = Promise.withResolvers()
+  reply(() => pending.promise)
+  const more = run('more')
+  const list = room.actions.catalog
+  list.message({ items: [], volunteer: false }, { peerId: 'a' })
+  assert.ok(!catalog.sources.has('discovery'))
+  list.message({ items: [], volunteer: false }, { peerId: 'd' })
+  list.message({ items: [], volunteer: true }, { peerId: 'd' })
+  pending.resolve([book])
+  assert.equal(await more, 0)
+  assert.ok(!catalog.sources.has('discovery'))
+  assert.ok(discovery.hasMore())
+})

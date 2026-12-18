@@ -9,7 +9,7 @@ OpenRead is a peer-to-peer book catalog and downloader. The browser client fits 
 ## Try OpenRead on two computers
 
 1. Download [OpenRead.html](https://github.com/GarfDev/OpenRead/releases/latest/download/OpenRead.html) on both computers and open it in desktop Chrome. No installation or host setup is required.
-2. On the first computer, choose **Share a book → Use the sample collection**. Confirm permission, select **Start seeding** and keep the tab open.
+2. On the first computer, choose **Share → Use the sample collection**. Confirm permission, select **Start seeding** and keep the tab open.
 3. On the second, search for **Three Short Stories** (or **Ba truyện ngắn** if the first computer uses Vietnamese). Select **Download** and leave sharing unchecked.
 
 Closing the first tab stops it from seeding. To finish the download, you need a reachable source for each missing piece. Some networks block direct WebRTC connections, and you can optionally add a trusted TURN relay under **Hosts** for new connections. See [Interrupted downloads](docs/usage.md#interrupted-downloads).
@@ -38,6 +38,8 @@ npm run test:rtc
 The [host integration test](host-test.mjs) starts loopback servers, changes a title during replication and stops a source mid-download. Set `OPENREAD_API_ONLY=1` to skip Chrome.
 
 ## Discovery
+
+See [joining with an invitation](docs/usage.md#join-without-the-default-relays) and the [architecture review and acceptance criteria](docs/architecture-review.md).
 
 **Browser ↔ Rust.** Run `./host/target/release/openread-host --share ./public-books --p2p` with a dedicated directory of redistributable files. This makes the indexed files public even if the HTTP listener is on loopback. Both clients need v0.16.0 or later for search. With v0.16.1 on both ends, the standalone HTML also loads the catalog automatically over WebRTC. If the shared 32 MiB RTC metadata budget is exhausted, use search or add the HTTPS host to browse it in full.
 
@@ -92,7 +94,7 @@ Volunteering is on by default. Disabling **Help peers search** clears the in-mem
 
 [Replicas](host/src/replicas.rs) import 50 summaries per page into temporary SQLite databases. A metadata edit changes `editionRevision`. Older clients can still verify `titleRevision` or the filename-based `revision`. A failed refresh removes that source. The host has no fixed peer or title count. Disk use and query work grow with the number of indexed libraries.
 
-A search returns up to 50 local matches and five neighboring hosts per page. The browser contacts a suggested host only after the user saves its address. Replicas hold listings. Downloads still need a live source.
+A search returns up to 50 local matches and five neighboring hosts per page. The browser contacts a suggested host only after the user saves its address. Index replicas hold listings. Operators can separately [pin individual files on disk](host/README.md#durable-file-copies) to serve them after the origin goes offline.
 
 ## Piece verification and recovery
 

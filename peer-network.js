@@ -269,12 +269,14 @@ export function createPeerNetwork({
         largeFiles,
         compact,
         volunteer: accepts,
+        routeKey: accepts ? (previous.routeKey ?? {}) : undefined,
         indexed,
         shards,
         coverage: accepts ? previous.coverage : undefined,
       })
       if (volunteer && postingsChanged(previous, data.books, shards)) room.reindex()
       if (!!previous.indexed !== indexed) announce()
+      if (previous.volunteer && !accepts) room.discovery.withdraw(peerId)
       if (!!previous.volunteer !== accepts) onVolunteers()
       // v1 ignores items. Reply once with the supported full manifests.
       if (!compact && (previous.compact === undefined || (largeFiles && !previous.largeFiles)))
@@ -317,7 +319,10 @@ export function createPeerNetwork({
       onSource('peer:' + peerId, null)
       if (volunteer && departed?.shards && departed.books.size) room.reindex()
       if (departed?.indexed) announce()
-      if (departed?.volunteer) onVolunteers()
+      if (departed?.volunteer) {
+        room.discovery.withdraw(peerId)
+        onVolunteers()
+      }
     })
   }
   return {

@@ -1,3 +1,4 @@
+import { bootstrapRelay, isolateRelay, relayEndpoint, roomConfig, saveRelay } from './bootstrap.js'
 import { turnServer } from './turn.js'
 import { hostSearch } from './host-search.js'
 import { rtcHosts } from './rtc-hosts.js'
@@ -57,16 +58,36 @@ const replicas = createReplicas({
   changed() {
     rtc.announce()
     showReplicas()
+    render()
   },
 })
 // Both community and introduction rooms read this list when creating a new peer.
 const turnServers = []
+const previewInvitation = location.hash === '#invite'
+const preference = previewInvitation ? null : bootstrapRelay()
+let relay = null
+const tickets = new Set()
 const rtc = createPeerNetwork({
-  joinRoom: (config, id) => joinRoom({ ...config, turnConfig: turnServers }, id),
+  joinRoom(config, id) {
+    const room = joinRoom(roomConfig({ ...config, turnConfig: turnServers }, relay), id)
+    if (id === 'community') return room
+    tickets.add(room)
+    return Object.create(room, {
+      leave: {
+        value() {
+          tickets.delete(room)
+          return room.leave()
+        },
+      },
+    })
+  },
   getRelaySockets,
-  online: () => navigator.onLine,
+  online: () => relay !== null && navigator.onLine,
   onSource: updateSource,
-  onChange: refresh,
+  onChange() {
+    refresh()
+    searchNetwork()
+  },
   onVolunteers: () => {
     if (job?.book && !library.hasFullSource(job.id) && rtc.discovery && !job.recovering) {
       const transfer = job
@@ -89,18 +110,43 @@ function announce() {
   replicas.reconcile()
   rtc.announce()
 }
-const session = () => ({ connected: rtc.connected, activeId: job?.id })
-const render = createCatalogView(library, {
+const session = () => ({ connected: rtc.connected, activeId: job?.id, disabled: relay === null })
+const renderCatalog = createCatalogView(library, {
   session,
+  replicas,
   details,
   saveFile,
   ask,
   onQuery(immediate, composing) {
     composingQuery = !!composing
-    nativeHosts.query('')
     searchNetwork(immediate)
   },
 })
+// Retry only the selected file, even after the original source leaves.
+let retryBook
+function render() {
+  renderCatalog()
+  if (retryBook && local.has(retryBook.id)) retryBook = null
+  show('retry', !!retryBook)
+  show('retryStatus', !!retryBook)
+  if (!retryBook) return
+  const current = catalog.get(retryBook.id)
+  const available =
+    sameListing(current, retryBook) &&
+    current.name === retryBook.name &&
+    library.hasFullSource(retryBook.id)
+  $('retry').disabled = !available
+  text(
+    'retryStatus',
+    available
+      ? t('A source is available.', 'Đã có nguồn tải.')
+      : t('Waiting for a matching source…', 'Đang chờ nguồn có đúng tệp này…'),
+  )
+}
+$('retry').onclick = () => {
+  render()
+  if (retryBook && !$('retry').disabled) ask(retryBook.id)
+}
 function refresh() {
   network()
   render()
@@ -109,7 +155,7 @@ function updateSource(key, source) {
   library.updateSource(key, source, job?.id)
   if (key.startsWith('peer:') && replicas.entries.size) {
     replicas.reconcile()
-    if ($('hosts').open) showReplicas()
+    if ($('hosts').open || $('details').open) showReplicas()
   }
   job?.wake?.()
   refresh()
@@ -186,6 +232,7 @@ const nativeHosts = rtcHosts(
     ![...peers.values()].some((s) => s.origin && s.revision === revision && s.books.size),
   catalogProgress,
   turnServers,
+  () => relay,
 )
 const webSeeds = new Map()
 let hostList = []
@@ -197,58 +244,106 @@ try {
   /* Remote hosts must use HTTPS. */
 }
 
-let searchTimer, pendingSearch, searchRust, composingQuery
+let pendingSearch, composingQuery
+function stopSearch() {
+  pendingSearch?.cancel()
+  nativeHosts.query('')
+  show('moreSearch', false)
+}
+$('searchMore').onclick = () => pendingSearch?.run(true)
+
 function searchNetwork(immediate = false) {
-  searchRust = null
-  clearTimeout(searchTimer)
-  pendingSearch?.abort()
-  const sources = [...peers.values()].filter((source) => source.search)
-  if (rtc.discovery) sources.push(rtc.discovery)
-  else if (peers.has('discovery') && !job) updateSource('discovery', null)
-  show('searchScope', !!sources.length)
-  const { signal } = (pendingSearch = new AbortController())
   const term = $('query').value.trim().toLowerCase()
-  const query = isbn13(term) || term
-  const length = Array.from(query).length
-  const hint = t(
-    'Hosts, including newly connected hosts, and volunteer peers up to two hops away can see queries of 3–192 characters.',
-    'Host, kể cả host mới kết nối, và peer tự nguyện cách tối đa hai bước có thể thấy từ khóa dài 3–192 ký tự.',
-  )
-  text('searchScope', hint)
-  if (composingQuery || length < 3 || length > 192) {
-    nativeHosts.query('')
-    for (const source of sources) source.search('', signal)
+  const normalized = isbn13(term) || term
+  const length = Array.from(normalized).length
+  const query = !composingQuery && length >= 3 && length <= 192 ? normalized : ''
+  show('searchPrivacy', relay !== null && navigator.onLine)
+  if (pendingSearch?.query === query && !(immediate && pendingSearch.signal.aborted)) {
+    if (query) pendingSearch.refresh(immediate)
     return
   }
-  searchTimer = setTimeout(
-    async () => {
-      searchRust = hostSearch(peers, query, signal, (source) => source.search(query, signal))
-      nativeHosts.query(query)
-      if (signal.aborted) return
-      text('searchScope', t('Searching connected sources…', 'Đang tìm trên các nguồn…'))
-      const [rust, results] = await Promise.all([
-        searchRust(),
-        Promise.allSettled(
-          sources.filter((s) => !s.rtcHost).map((source) => source.search(query, signal)),
-        ),
-      ])
-      if (signal.aborted) return
-      const failed = rust.failed || results.some((r) => r.status === 'rejected')
-      const limited = rust.limited || results.some((r) => r.value === 50)
-      text(
-        'searchScope',
-        failed
-          ? t('Some sources did not respond.', 'Một số nguồn chưa trả lời.')
-          : limited
-            ? t(
-                'Some remote sources return only 50 matches. Local results include the full synced catalog.',
-                'Một số nguồn trả tối đa 50 kết quả. Tìm kiếm trên máy bao gồm toàn bộ danh mục đã đồng bộ.',
-              )
-            : hint,
-      )
+  stopSearch()
+  text('searchScope', '')
+  const controller = new AbortController()
+  const { signal } = controller
+  const rust = hostSearch(peers, query, signal, (source) => source.search(query, signal))
+  const sent = new WeakMap()
+  let timer, started, running, changed, failed, limited
+  pendingSearch = {
+    query,
+    signal,
+    run,
+    refresh(now) {
+      if (now || started) run(false)
     },
-    immediate ? 0 : 350,
-  )
+    cancel() {
+      clearTimeout(timer)
+      controller.abort()
+    },
+  }
+  if (!query) {
+    for (const s of peers.values()) s.search?.('', signal)
+    rtc.discovery?.search('', signal)
+    return
+  }
+  timer = setTimeout(() => run(false), immediate ? 0 : 350)
+
+  async function run(more) {
+    if (signal.aborted) return
+    if (running) {
+      changed = true
+      return
+    }
+    clearTimeout(timer)
+    running = true
+    $('searchMore').disabled = true
+    if (!started) {
+      started = true
+      nativeHosts.query(query)
+    }
+    text('searchScope', t('Searching connected sources…', 'Đang tìm trên các nguồn…'))
+    do {
+      changed = false
+      const discovery = rtc.discovery
+      const requests = []
+      if (discovery)
+        requests.push(
+          discovery.search(query, signal, more ? 'more' : 'resume').then(() => undefined),
+        )
+      else if (peers.has('discovery') && !job) updateSource('discovery', null)
+      for (const source of peers.values()) {
+        if (source.rtcHost || !source.search) continue
+        const last = sent.get(source.search)
+        if (
+          last &&
+          last.revision === source.revision &&
+          last.indexRevision === source.indexRevision
+        )
+          continue
+        sent.set(source.search, { revision: source.revision, indexRevision: source.indexRevision })
+        requests.push(source.search(query, signal))
+      }
+      const [hosts, results] = await Promise.all([rust(more), Promise.allSettled(requests)])
+      if (signal.aborted) return
+      failed ||= hosts.failed || results.some((r) => r.status === 'rejected')
+      limited ||= hosts.limited || results.some((r) => r.value === 50)
+      more = false
+    } while (changed)
+    running = false
+    $('searchMore').disabled = false
+    show('moreSearch', rust.hasMore() || !!rtc.discovery?.hasMore())
+    text(
+      'searchScope',
+      failed
+        ? t('Some sources did not respond.', 'Một số nguồn chưa trả lời.')
+        : limited
+          ? t(
+              'Some remote sources return only 50 matches. Local results include the full synced catalog.',
+              'Một số nguồn trả tối đa 50 kết quả. Tìm kiếm trên máy bao gồm toàn bộ danh mục đã đồng bộ.',
+            )
+          : '',
+    )
+  }
 }
 
 function showHosts() {
@@ -344,10 +439,7 @@ function hostChanged(key, source) {
     source?.indexRevision !== previous?.indexRevision
   ) {
     if (source?.origin && job) recoverProvider(key, source, job)
-    if (source?.rtcHost || previous?.rtcHost) {
-      show('searchScope', !!rtc.discovery || [...peers.values()].some((s) => s.search))
-      searchRust?.()
-    } else searchNetwork()
+    searchNetwork()
   }
 }
 const pendingCatalogs = new Map()
@@ -362,8 +454,8 @@ function catalogProgress(origin, next, pages) {
   )
 }
 function syncHosts() {
-  const desired = new Set(hostList)
-  if (site) desired.add(site)
+  const desired = new Set(relay === '' ? hostList : [])
+  if (site && relay === '') desired.add(site)
   for (const [origin, stop] of webSeeds)
     if (!desired.has(origin)) {
       webSeeds.delete(origin)
@@ -398,7 +490,10 @@ function showReplicas() {
     reserved += book.size
     const row = document.createElement('li')
     row.dataset.state = state
-    row.textContent = book.name + ' · ' + states[state] + ' · ' + replicas.copies(book) + '/3 '
+    const status = states[state] + ' · ' + replicas.copies(book) + '/3'
+    row.textContent = book.name + ' · ' + status + ' '
+    if ($('replicaStatus').dataset.id === id)
+      text('replicaStatus', t('Session replica · ', 'Bản sao trong phiên · ') + status)
     const remove = document.createElement('button')
     remove.textContent = t('Withdraw', 'Thu hồi')
     remove.onclick = () => replicas.revoke(id)
@@ -449,7 +544,82 @@ function disableTurn() {
 $('turnClear').onclick = disableTurn
 $('hosts').addEventListener('close', clearTurnFields)
 window.addEventListener('pagehide', disableTurn)
+function resetConsent() {
+  text('bootstrapPreview', relayEndpoint($('bootstrapUrl').value) || '')
+  $('bootstrapConsent').checked = $('bootstrapRemember').checked = false
+}
+$('bootstrapUrl').oninput = resetConsent
+function switchRelay(action) {
+  const busy =
+    !!job ||
+    !!tickets.size ||
+    [...replicas.entries.values()].some((e) => e.state === 'copying') ||
+    [...peers.values()].some(
+      (p) => seeds.has(p.wanted) || replicas.entries.get(p.wanted)?.state === 'ready',
+    )
+  const result = saveRelay(action, {
+    value: $('bootstrapUrl').value,
+    consent: $('bootstrapConsent').checked,
+    remember: $('bootstrapRemember').checked,
+    busy: busy && action !== 'off',
+  })
+  if (action === 'off') {
+    relay = null
+    job?.controller.abort()
+    nativeHosts.configure(false)
+    rtc.disconnect()
+    replicas.clear()
+    syncHosts()
+    network()
+    if (result === 'storage') {
+      text(
+        'bootstrapStatus',
+        t(
+          'Stopped in this tab only. Storage failed. Check before reopening.',
+          'Đã ngắt trong tab này. Không lưu được. Hãy kiểm tra trước khi mở lại.',
+        ),
+      )
+      return
+    }
+  }
+  if (result === 'reload') {
+    $('query').value = ''
+    $('bootstrapUrl').value = ''
+    resetConsent()
+    if (previewInvitation) history.replaceState(null, '', location.href.split('#')[0])
+    location.reload()
+    return
+  }
+  text(
+    'bootstrapStatus',
+    {
+      invalid: t(
+        'Check the WSS address and confirm you trust this relay.',
+        'Kiểm tra địa chỉ WSS và xác nhận bạn tin cậy relay này.',
+      ),
+      storage: t(
+        'Storage unavailable. Relay unchanged.',
+        'Không dùng được bộ nhớ. Relay chưa thay đổi.',
+      ),
+      busy: t(
+        'Wait for transfers to finish before changing relays.',
+        'Hãy chờ truyền tệp xong trước khi đổi relay.',
+      ),
+    }[result],
+  )
+}
+$('bootstrapApply').onclick = () => switchRelay('apply')
+$('bootstrapClear').onclick = () => switchRelay('clear')
+$('bootstrapOff').onclick = () => switchRelay('off')
 $('manageHosts').onclick = () => {
+  $('bootstrapUrl').value = relay || ''
+  resetConsent()
+  text(
+    'bootstrapStatus',
+    relay === null
+      ? t('Peer discovery off', 'Đã tắt tìm peer')
+      : relay || t('Default relays', 'Relay mặc định'),
+  )
   turnStatus()
   showReplicas()
   $('findRtc').checked = findRtc
@@ -472,8 +642,15 @@ $('saveHosts').onclick = () => {
     )
     return
   }
+  if ((findRtc && !$('findRtc').checked) || (rtc.volunteering && !$('volunteer').checked)) {
+    stopSearch()
+    text(
+      'searchScope',
+      t('Search paused. Submit again to resume.', 'Đã tạm dừng. Nhấn Tìm để tiếp tục.'),
+    )
+  }
   findRtc = $('findRtc').checked
-  nativeHosts.configure(findRtc)
+  nativeHosts.configure(findRtc && relay !== null)
   rtc.setVolunteer($('volunteer').checked)
   try {
     localStorage.setItem('openread.volunteer', String(rtc.volunteering))
@@ -513,19 +690,23 @@ function network() {
       direct ? amount(direct, 'peer', 'peer') : '',
       rust ? rust + ' Rust · WebRTC' : '',
       hosts ? amount(hosts, 'host', 'host') : '',
-      amount(relays, 'relay', 'relay'),
     ]
       .filter(Boolean)
       .join(' · ')
+  } else if (relay === null) {
+    state = 'offline'
+    label = t('Peer discovery off', 'Đã tắt tìm peer')
   } else if (relays) {
     state = 'searching'
-    label = t('Finding peers', 'Đang tìm peer') + ' · ' + amount(relays, 'relay', 'relay')
+    label = t('Finding sources…', 'Đang tìm nguồn…')
   } else {
     state = 'connecting'
     label = reconnecting
       ? t('Reconnecting…', 'Đang kết nối lại…')
       : t('Connecting…', 'Đang kết nối…')
   }
+  show('searchPrivacy', relay !== null && navigator.onLine)
+  text('networkDetails', amount(relays, 'relay', 'relay'))
   if (status.dataset.state !== state) status.dataset.state = state
   if (status.textContent !== label) status.textContent = label
 }
@@ -705,7 +886,9 @@ function saveFile(id) {
 function details(id) {
   const b = catalog.get(id),
     file = local.get(id)
-  const { seed, leech } = library.describe(b, session())
+  const { seed, leech, available } = library.describe(b, session())
+  const replica = replicas.entries.get(id)
+  const copies = replicas.copies(b)
   text('bookName', bookTitle(b))
   text('fileName', t('File name · ', 'Tên tệp · ') + b.name)
   text(
@@ -718,13 +901,23 @@ function details(id) {
       ' · ' +
       Math.ceil(b.size / CHUNK) +
       t(' pieces · ', ' phần · ') +
-      seed +
-      t(' seeds · ', ' seed · ') +
+      (seed + Number(replica?.state === 'ready' && rtc.connected)) +
+      t(' sources · ', ' nguồn · ') +
       leech +
       t(' downloading', ' đang tải'),
   )
   text('hash', 'SHA-256 · ' + b.id)
-  show('replicaOffer', !file && !replicas.entries.has(id) && replicas.copies(b) > 0)
+  show('replicaOffer', !file && !replica && copies > 0)
+  show('replicaStatus', !!replica)
+  show('withdrawReplica', !!replica)
+  if (replica) {
+    $('replicaStatus').dataset.id = id
+    showReplicas()
+    $('withdrawReplica').onclick = () => {
+      replicas.revoke(id)
+      $('details').close()
+    }
+  }
   $('replicaRights').checked = false
   $('replicaApprove').disabled = true
   $('replicaRights').onchange = () => {
@@ -744,11 +937,17 @@ function details(id) {
     $('details').close()
   }
   show('copyNotice', !!file)
-  show('save', !!file)
+  show('save', !!file || (available && !job))
+  $('save').onclick = () => {
+    $('details').close()
+    if (catalog.get(id) !== b)
+      return warn(t('Source changed. Select the book again.', 'Nguồn đã đổi. Hãy chọn lại sách.'))
+    if (file) saveFile(id)
+    else ask(id)
+  }
   show('toggle', !!file)
   show('remove', !!file && !samples.has(id))
   if (file) {
-    $('save').onclick = () => saveFile(id)
     text(
       'toggle',
       seeds.has(id)
@@ -797,6 +996,7 @@ function ask(id) {
 $('cancel').onclick = () => job?.controller.abort()
 async function download(id, reseed, restored) {
   if (job || local.has(id)) return
+  retryBook = null
   let b = catalog.get(id)
   if (!b.parts) {
     const controller = new AbortController()
@@ -816,15 +1016,13 @@ async function download(id, reseed, restored) {
       rtc.finishDiscovery()
       job = null
       replicas.reconcile()
+      if (err.name !== 'AbortError') retryBook = b
       show('cancel', false)
       text(
         'jobStatus',
         err.name === 'AbortError'
           ? downloadError(err)
-          : t(
-              'Cannot verify file details. Try again.',
-              'Chưa xác minh được thông tin tệp. Hãy thử lại.',
-            ),
+          : t('Could not verify this file’s details.', 'Chưa xác minh được thông tin tệp.'),
       )
       render()
       return
@@ -882,7 +1080,10 @@ async function download(id, reseed, restored) {
           count +
             '/' +
             b.parts.length +
-            t(' pieces · Waiting for sources…', ' phần · Đang chờ nguồn…'),
+            t(
+              ' pieces · Waiting for sources. This download resumes automatically.',
+              ' phần · Đang chờ nguồn. Tệp sẽ tự tải tiếp.',
+            ),
         )
       },
       progress: (count, numSources, index) => {
@@ -913,6 +1114,7 @@ async function download(id, reseed, restored) {
         (seeds.has(id) ? t('Seeding', 'Đang seed') : t('Downloaded', 'Đã tải về')),
     )
   } catch (err) {
+    if (!(err instanceof BlockedFile) && err.name !== 'AbortError') retryBook = b
     text('jobStatus', downloadError(err))
     show('cancel', false)
   } finally {
@@ -938,6 +1140,14 @@ function downloadError(err) {
   return t('Download failed. Try again.', 'Tải thất bại. Hãy thử lại.')
 }
 async function start() {
+  if (preference && !(await isolateRelay(preference))) {
+    warn(
+      t(
+        'Cannot isolate relay cookies in this browser. Discovery stays off.',
+        'Trình duyệt không tách được cookie của relay. Tìm kiếm mạng vẫn tắt.',
+      ),
+    )
+  } else relay = preference
   for (const [title, content] of sampleStories())
     await addLocal(new File([content], title + '.txt'), true)
   try {
@@ -982,7 +1192,7 @@ async function start() {
   syncHosts()
   render()
 
-  nativeHosts.configure(findRtc)
+  nativeHosts.configure(findRtc && relay !== null)
   window.addEventListener('pagehide', () => replicas.clear())
   window.addEventListener('pagehide', nativeHosts.pause)
   window.addEventListener('pagehide', rtc.disconnect)
@@ -1011,6 +1221,11 @@ async function start() {
   network()
   rtc.connect()
   document.documentElement.dataset.ready = 'true'
+  if (previewInvitation) {
+    $('manageHosts').click()
+    $('bootstrapSettings').open = true
+    $('bootstrapUrl').focus()
+  }
 }
 start().catch(() =>
   warn(

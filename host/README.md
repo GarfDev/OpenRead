@@ -182,3 +182,16 @@ cargo build --release --locked --manifest-path host/Cargo.toml
 ```
 
 MIT. The release archive includes LICENSE and THIRD-PARTY.txt.
+
+## Durable file copies
+
+Discovery and neighbor indexes never authorize file replication. To keep a specific file available after its source goes offline, verify redistribution rights and obtain the exact filename, byte length and lowercase SHA-256 independently. Run the host under a dedicated account. Give it read-only access to the share and write access to a separate, private directory with mode 0700. Keep their parent directories under trusted ownership.
+
+```sh
+openread-host --share "$SHARE" --replica-dir "$CACHE" --replica-bytes 67108864 \
+  --replicate "$TRUSTED_ORIGIN" "$SHA256" "$BYTES" "$FILENAME"
+```
+
+Each additional `--replicate` approves one file for download from that HTTPS origin (HTTP only on loopback) and public distribution through the enabled host transports. Treat the origin as trusted operator input. The source sees requests for that digest. The host checks the manifest, pieces, full digest, local screening and any configured ClamAV scan. A verified file is committed without replacing an existing file. On startup it can be verified and served without the origin. A matching file in the regular share takes priority.
+
+Stop the process and restart without the relevant pin to withdraw it. To disable all copies, omit all three options. An upstream withdrawal does not cancel your local permission. Removing a pin leaves bytes on disk and does not withdraw files independently shared from the main directory. Inspect the cache offline before cleaning it. Stale, corrupt and interrupted files also count against the quota. A corrupt destination blocks replacement until the operator resolves it. The quota covers logical file lengths. Allow extra disk space for filesystem overhead, memory for verification and network capacity for retries. Failed downloads back off from 30 seconds to one hour. A fetch stops starting requests after five minutes.

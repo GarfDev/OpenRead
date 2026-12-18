@@ -1,3 +1,4 @@
+mod cache;
 mod clamd;
 mod config;
 mod discovery;
@@ -12,22 +13,41 @@ mod signaling;
 use config::Config;
 use http::Host;
 use library::{Books, scan};
-use std::{env, io};
+use std::{env, io, sync::Arc};
 use tokio::{net::TcpListener, signal, task};
 
-async fn shutdown() {
+async fn shutdown(cache: Option<Arc<cache::Cache>>) {
     let mut term =
         signal::unix::signal(signal::unix::SignalKind::terminate()).expect("SIGTERM handler");
     tokio::select! {_=signal::ctrl_c()=>{},_=term.recv()=>{}}
+    if let Some(cache) = cache {
+        cache.revoke();
+    }
 }
 
-async fn rescan(host: Host, cfg: Config) {
+async fn rescan(host: Host, cfg: Config, cache: Option<Arc<cache::Cache>>) {
+    let mut worker: Option<std::thread::JoinHandle<()>> = None;
     loop {
+        // Local withdrawals never wait on network I/O. Admit completed files on the next scan.
+        if let Some(cache) = &cache
+            && worker.as_ref().is_none_or(|w| w.is_finished())
+        {
+            let books = host.books().await;
+            worker = cache.refresh(&books, cfg.clamd.clone());
+        }
         tokio::time::sleep(cfg.period).await;
         let dir = cfg.dir.clone();
         let previous = host.books().await;
         let socket = cfg.clamd.clone();
-        let next = task::spawn_blocking(move || scan(&dir, &previous, socket.as_deref())).await;
+        let replicas = cache.clone();
+        let next = task::spawn_blocking(move || {
+            let mut books = scan(&dir, &previous, socket.as_deref())?;
+            if let Some(cache) = replicas {
+                cache.append(&mut books, &previous, socket.as_deref());
+            }
+            Ok::<_, io::Error>(books)
+        })
+        .await;
         let books = match next {
             Ok(Ok(books)) => books,
             _ => {
@@ -43,7 +63,7 @@ async fn rescan(host: Host, cfg: Config) {
 async fn main() -> io::Result<()> {
     // HTTP and RTC dependencies enable different rustls providers.
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
-    let Some(cfg) = config::parse(env::args().skip(1))
+    let Some(mut cfg) = config::parse(env::args().skip(1))
         .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?
     else {
         return Ok(());
@@ -53,7 +73,15 @@ async fn main() -> io::Result<()> {
             "Public read access for anyone who can reach this host. You are responsible for shared files, permissions and network exposure. File checks cannot rule out malware."
         );
     }
-    let books = scan(&cfg.dir, &Books::new(), cfg.clamd.as_deref())?;
+    let mut books = scan(&cfg.dir, &Books::new(), cfg.clamd.as_deref())?;
+    let cache = cfg
+        .cache
+        .take()
+        .map(|plan| plan.open(&cfg.dir))
+        .transpose()?;
+    if let Some(cache) = &cache {
+        cache.append(&mut books, &Books::new(), cfg.clamd.as_deref());
+    }
     println!("{} book(s) indexed", books.len());
     if cfg.check {
         return Ok(());
@@ -85,9 +113,9 @@ async fn main() -> io::Result<()> {
     }
     discovery::start(host.replicas.clone(), &cfg, publisher);
     let app = host.clone().http_router(addr, cfg.public_http);
-    tokio::spawn(rescan(host, cfg));
+    tokio::spawn(rescan(host, cfg, cache.clone()));
     println!("Listening on http://{addr}/");
     axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown())
+        .with_graceful_shutdown(shutdown(cache))
         .await
 }

@@ -16,10 +16,14 @@ Nostr discovery is on by default. Relays and discovered hosts see your IP.
 --public-origin ORIGIN announces your public HTTPS domain on Nostr.
 --relay URL replaces the default relays. Repeat for multiple WSS relays.
 --no-discovery disables Nostr. Explicit index peers still sync.
+--replica-dir DIR --replica-bytes N --replicate ORIGIN SHA256 SIZE NAME
+opts into durable sharing of each explicitly approved file. Repeat --replicate for more.
+Use a private 0700 directory outside the share. Remove a pin to stop serving it on restart.
 --check indexes the directory and exits without opening a network socket.
 For public HTTP access use a reverse proxy with HTTPS. Ctrl-C stops the host.";
 
 pub struct Config {
+    pub cache: Option<crate::cache::Plan>,
     pub dir: PathBuf,
     pub addr: SocketAddr,
     pub public_http: bool,
@@ -34,6 +38,7 @@ pub struct Config {
 }
 
 pub fn parse(mut args: impl Iterator<Item = String>) -> Result<Option<Config>, String> {
+    let mut cache = crate::cache::Options::default();
     let mut dir = None;
     let mut peers = std::collections::BTreeSet::new();
     let mut p2p = false;
@@ -75,6 +80,20 @@ pub fn parse(mut args: impl Iterator<Item = String>) -> Result<Option<Config>, S
             "--clamd" if clamd.is_none() => {
                 clamd = Some(PathBuf::from(args.next().ok_or("Missing ClamAV socket")?))
             }
+            "--replica-dir" if cache.dir.is_none() => {
+                cache.dir = Some(PathBuf::from(
+                    args.next().ok_or("Missing replica directory")?,
+                ))
+            }
+            "--replica-bytes" if cache.bytes.is_none() => {
+                cache.bytes = Some(
+                    args.next()
+                        .ok_or("Missing quota")?
+                        .parse()
+                        .map_err(|_| "Invalid replica quota")?,
+                )
+            }
+            "--replicate" => cache.pin(&mut args)?,
             "--index-peer" => {
                 let base = crate::replicas::origin(&args.next().ok_or("Missing index peer")?)?;
                 if !peers.insert(base) {
@@ -114,6 +133,7 @@ pub fn parse(mut args: impl Iterator<Item = String>) -> Result<Option<Config>, S
     }
     let dir = dir.ok_or("Choose a dedicated directory with --share DIRECTORY")?;
     Ok(Some(Config {
+        cache: cache.finish()?,
         dir,
         peers: peers.into_iter().collect(),
         discovery,

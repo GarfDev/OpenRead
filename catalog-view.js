@@ -25,7 +25,7 @@ function button(label, action, style = '') {
 
 export function createCatalogView(
   library,
-  { session, details, saveFile, ask, onQuery = () => {} },
+  { session, details, saveFile, ask, replicas, onQuery = () => {} },
 ) {
   let expanded,
     filePage = 0
@@ -39,10 +39,14 @@ export function createCatalogView(
     render()
     $('summary').scrollIntoView({ block: 'start' })
   }
+  const toggle = $('filterToggle')
+  toggle.onclick = () => {
+    toggle.ariaExpanded = String(toggle.ariaExpanded !== 'true')
+  }
   $('prevPage').onclick = () => go(-1)
   $('nextPage').onclick = () => go(1)
   function render() {
-    const { connected, activeId } = session()
+    const { connected, activeId, disabled } = session()
     const filters = {
       query: isbn13($('query').value.trim()) || $('query').value.trim().toLowerCase(),
       format: $('type').value,
@@ -69,7 +73,25 @@ export function createCatalogView(
         direction !== -1
       ),
     )
-    const rows = library.rows(filters, { connected, activeId })
+    // Session copies are advertised alongside personal seeds, but never enter local storage.
+    const ready = replicas.books()
+    const includeCopies = ready.length && ['hot', 'rare', 'mine', 'offline'].includes(filters.view)
+    let rows = library.rows(includeCopies ? { ...filters, view: 'all' } : filters, {
+      connected,
+      activeId,
+    })
+    if (ready.length) {
+      const ids = new Set(ready.map((b) => b.id))
+      rows = rows.map((b) =>
+        ids.has(b.id) ? { ...b, replica: true, seed: b.seed + Number(connected) } : b,
+      )
+      if (filters.view === 'hot') rows = rows.filter((b) => b.seed > 1)
+      if (filters.view === 'rare') rows = rows.filter((b) => b.seed === 1)
+      if (filters.view === 'mine') rows = rows.filter((b) => b.seeding || b.replica)
+      if (filters.view === 'offline')
+        rows = rows.filter((b) => !b.local && !b.available && !b.replica)
+      if (sort === 'seed') rows.sort((a, b) => direction * (a.seed - b.seed))
+    }
     for (const btn of document.querySelectorAll('[data-sort]')) {
       const active = btn.dataset.sort === sort
       btn.parentElement.setAttribute(
@@ -82,13 +104,25 @@ export function createCatalogView(
         (active ? (direction === 1 ? '↑' : '↓') : '↕')
     }
     text(
-      'empty',
+      'emptyMessage',
       range && filters.from && filters.until && filters.from > filters.until
         ? t(
             'Start date must be on or before the end date.',
             'Ngày bắt đầu phải trước hoặc trùng ngày kết thúc.',
           )
-        : t('No matching books.', 'Không có sách phù hợp.'),
+        : !navigator.onLine
+          ? t('Offline. No match on this device.', 'Ngoại tuyến. Không có kết quả trên máy.')
+          : disabled && filters.query
+            ? t(
+                'No local match. Discovery is off in Hosts.',
+                'Không có trên máy. Tìm peer đang tắt trong mục Host.',
+              )
+            : filters.query && !library.sources.size
+              ? t(
+                  'No local match. Looking for sources…',
+                  'Không tìm thấy trên máy. Đang tìm nguồn…',
+                )
+              : t('No matching books.', 'Không có sách phù hợp.'),
     )
     const groups = groupBooks(rows)
     text(
@@ -98,12 +132,17 @@ export function createCatalogView(
     )
     text(
       'stats',
-      library.seeds.size +
-        (connected ? t(' seeding · ', ' đang seed · ') : t(' ready to seed · ', ' chờ seed · ')) +
-        library.local.size +
-        t(' local · ', ' trên máy · ') +
-        (activeId ? 1 : 0) +
-        t(' downloading', ' đang tải'),
+      [
+        library.local.size + t(' on device', ' trên máy'),
+        library.seeds.size + ready.length
+          ? library.seeds.size +
+            ready.length +
+            (connected ? t(' sharing', ' đang chia sẻ') : t(' ready to share', ' chờ chia sẻ'))
+          : '',
+        activeId ? t('1 downloading', '1 đang tải') : '',
+      ]
+        .filter(Boolean)
+        .join(' · '),
     )
     $('rows').replaceChildren()
     show('empty', !rows.length)
@@ -196,7 +235,8 @@ export function createCatalogView(
       ext = type(b.name)
     tr.dataset.id = b.id
     if (grouped) title.className = 'variant'
-    title.append(button(bookTitle(b), () => details(b.id), 'title'))
+    const replica = replicas.entries.get(b.id)
+    title.append(button(grouped ? b.name : bookTitle(b), () => details(b.id), 'title'))
     if (!grouped) {
       const label = [b.edition?.author, editionLabel(b), similarLabel(similar)]
         .filter(Boolean)
@@ -209,9 +249,11 @@ export function createCatalogView(
     }
     const note = document.createElement('small')
 
-    note.textContent = (b.title ? b.name + ' · ' : '') + rowStatus(b, connected)
+    note.textContent =
+      (b.title && !grouped ? b.name + ' · ' : '') +
+      (b.replica ? t('Session replica', 'Bản sao trong phiên') : rowStatus(b, connected))
     if (b.rustSources?.length) note.append(' · Rust WebRTC ' + b.rustSources.join(', '))
-    if (grouped) note.append(' · SHA-256 ' + b.id.slice(0, 10) + '…')
+    if (grouped) note.append(' · ' + b.id.slice(0, 10) + '…')
     const { partialCount } = b
     if (partialCount) note.append(' · ' + partialCount + t(' partial sources', ' peer góp phần'))
     const compact = document.createElement('small')
@@ -220,7 +262,8 @@ export function createCatalogView(
     const description = document.createElement('small')
     description.className = 'bookmeta'
     description.textContent = genreLabel(b.genre) + ' · ' + pubDate(publication(b))
-    title.append(note, compact, description)
+    title.append(note, compact)
+    if (!grouped) title.append(description)
     tr.insertCell().textContent = genreLabel(b.genre)
     tr.insertCell().textContent = pubDate(publication(b))
     const badge = document.createElement('span')
@@ -235,6 +278,8 @@ export function createCatalogView(
     }
     const action = tr.insertCell()
     if (b.local) action.append(button(t('↓ Download', '↓ Tải'), () => saveFile(b.id), 'primary'))
+    else if (!b.available && replica)
+      action.append(button(t('Manage', 'Quản lý'), () => details(b.id)))
     else if (!b.available) action.textContent = '—'
     else {
       const dl = button(t('↓ Download', '↓ Tải'), () => ask(b.id), 'primary')
@@ -266,6 +311,7 @@ export function createCatalogView(
     sort = 'published'
     direction = -1
     render()
+    $('query').focus()
   }
   for (const btn of document.querySelectorAll('[data-sort]'))
     btn.onclick = () => {

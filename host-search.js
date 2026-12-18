@@ -37,7 +37,12 @@ export function hostSearch(peers, query, signal, request, recovering = false) {
     return checked.get(source.books)
   }
   let running, changed
-  async function run() {
+  const eligible = (source) =>
+    source.rtcHost &&
+    !source.synced &&
+    source.search &&
+    (!sent.has(source.search) || sent.get(source.search) !== source.revision)
+  async function run(more) {
     let failed = false,
       limited = false
     do {
@@ -45,9 +50,9 @@ export function hostSearch(peers, query, signal, request, recovering = false) {
       const queues = [[], [], []]
       for (const [id, source] of peers) {
         if (!source.rtcHost) continue
-        if (hit(source)) return { failed, limited }
+        if (!more && hit(source)) return { failed, limited }
         if (recovering && source.books.has(query)) continue
-        if (source.synced || sent.get(source.search) === source.revision) continue
+        if (!eligible(source)) continue
         const item = { id, search: source.search, revision: source.revision }
         const mask = source.routing
         if (!bits.length || mask?.length !== 1024) queues[1].push(item)
@@ -57,7 +62,7 @@ export function hostSearch(peers, query, signal, request, recovering = false) {
       groups: for (const queue of queues)
         for (let i = 0; i < queue.length && !signal.aborted; i += 3) {
           // Let the current pass finish before a busy host can rejoin under a new revision.
-          if (changed && [...peers.values()].some(hit)) return { failed, limited }
+          if (!more && changed && [...peers.values()].some(hit)) return { failed, limited }
           const batch = queue.slice(i, i + 3)
           const results = await Promise.allSettled(
             batch.map(async ({ id, search, revision }) => {
@@ -77,17 +82,22 @@ export function hostSearch(peers, query, signal, request, recovering = false) {
           )
           if (results.some((r) => r.status === 'rejected')) failed = true
           if (results.some((r) => r.value === 50)) limited = true
-          if (results.some((r) => r.value > 0)) break groups
+          if (results.some((r) => r.value > 0)) {
+            more = false
+            break groups
+          }
         }
     } while (changed && !signal.aborted)
     return { failed, limited }
   }
-  return () => {
+  function resume(more = false) {
     changed = true
     return (running ??= Promise.resolve()
-      .then(run)
+      .then(() => run(more))
       .finally(() => {
         running = null
       }))
   }
+  resume.hasMore = () => !signal.aborted && [...peers.values()].some(eligible)
+  return resume
 }

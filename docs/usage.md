@@ -8,8 +8,8 @@ Open the saved HTML file in desktop Chrome. It includes three sample stories you
 
 ## Try it with a friend
 
-1. Use **Invite a friend** to send the app to a second device. The HTML copy excludes your books, settings and history. Both devices join the public network.
-2. On the first device, choose **Share a book → Use the sample collection**. Confirm permission, select **Start seeding** and keep the tab open.
+1. Use **Invite** to send the app to a second device. The HTML copy excludes your books, settings and history. Both devices join the public network.
+2. On the first device, choose **Share → Use the sample collection**. Confirm permission, select **Start seeding** and keep the tab open.
 3. On the second device, search for **Three Short Stories** and select **Download**. Leave the sharing box unchecked for a download only. If the sender used Vietnamese, search for **Ba truyện ngắn**.
 
 ![A browser downloads pieces from two peers, verifies the EPUB and offers to share the complete file.](flow.svg)
@@ -24,7 +24,7 @@ Add **Author** to group files under a title. For a translation, enter the origin
 
 Search by title, original title, author, ISBN, filename or a full SHA-256 digest. OpenRead automatically loads the full catalog of each configured web host. You can search and filter all loaded listings. The table displays 100 groups per page. Downloading a book is a separate action.
 
-After a 350 ms pause, OpenRead sends queries of 3–192 characters to compatible hosts and volunteer peers up to two hops away. They can record your terms. Each remote search can return 50 matches per host. This limit does not apply to local filtering. Volunteers can add 20 more in total. A missing result may mean the source is offline or outside search range. Rust hosts without synced catalogs and volunteer peers are queried in separate batches of three. On a miss all eligible peers may see your query. Changing or clearing it cancels further batches.
+After a 350 ms pause, OpenRead sends queries of 3–192 characters to compatible hosts and volunteer peers up to two hops away. They can record your terms. Each remote search can return 50 matches per host. This limit does not apply to local filtering. Each volunteer can return up to 20 listings per response. A missing result may mean the source is offline or outside search range. Rust hosts without synced catalogs and volunteer peers are queried in separate batches of three. On a miss all eligible peers may see your query. Changing or clearing it cancels further batches.
 
 **Hosts → Help peers search** is on by default. Your tab indexes shared titles in memory and accepts introductions for books you seed. Turn it off and save to clear the index and close incoming introductions. File sharing has separate controls.
 
@@ -69,7 +69,7 @@ Use v0.16.0 or later on both devices. Run `./openread-host --share ./public-book
 
 ## Session replicas
 
-Open a book's title and check the filename, size and SHA-256 digest. For a book offered by a directly connected browser, confirm that you may download and redistribute it, then choose **Keep a session replica**. The tab collects and verifies its own copy if fewer than three matching complete copies are advertised, including the original. If three sources are already available, your approval reserves space on standby. When a source leaves, the tab waits briefly and checks again before copying. Withdraw the approval to cancel future repairs. Advertisements are estimates. They cannot prove that peers are independent or will stay available.
+Open a book's title and check the filename, size and SHA-256 digest. For a book offered by a directly connected browser, confirm that you may download and redistribute it, then choose **Share in this tab**. The tab collects and verifies its own copy if fewer than three matching complete copies are advertised, including the original. If three sources are already available, your approval reserves space on standby. When a source leaves, the tab waits briefly and checks again before copying. Withdraw the approval to cancel future repairs. Advertisements are estimates. They cannot prove that peers are independent or will stay available.
 
 **Hosts** shows the reserved space and each file's status. **Withdraw** removes a single approval and its bytes. **Withdraw all replicas** clears the tab's list immediately, even if you later cancel the Hosts dialog. Leaving the page also clears it. No replica is restored on reload or saved to Downloads. Other recipients may retain copies.
 
@@ -80,3 +80,15 @@ The quota is 64 MiB of approved file contents per tab. Personal seeds take prior
 Under **Hosts → Optional TURN relay**, enter a trusted TURN URI such as `turns:relay.example.org:5349`, a temporary username and a password. Choose **Enable TURN**. The change is immediate for new browser connections in this tab. Disabling it keeps active transfers running. Close the page to end those connections. OpenRead clears the settings on page exit. The provider can see IP addresses and may charge for ICE allocation or traffic even if a direct path succeeds.
 
 From v0.20, fetching a Rust catalog from a file URL or another site requires the operator to choose `--public-http`. The default local interface remains available on the host's own address.
+
+## Join without the default relays
+
+A standalone copy of OpenRead works without the download site. To join another community without trying the defaults, open the local file with `#invite` at the end of its address, for example `file:///path/OpenRead.html#invite`. Do this before opening the app online. Get the WSS address separately from someone you trust.
+
+1. Compare the full address in **Hosts → Community relay** with the invitation. Use a dedicated relay without a login or secret URL. The operator can see your IP, page origin and activity timing.
+2. Confirm your choice and select **Use relay**. This reloads the page. Save any files first. To use the same relay after future reloads, select **Remember this relay**. Otherwise the next manual reload returns to the defaults.
+3. Search for the book and compare editions. **Search more** asks additional sources and exposes the query to them. If the selected source goes offline, keep your search and use **Try again** when a matching source returns.
+
+A lost relay can leave an existing transfer running. New connections need a reachable shared relay and an available copy. If the first relay disappears, manually approve another trusted address that the other readers or hosts also use. OpenRead never chooses a backup from peer messages. NAT and firewall restrictions may still block direct transfer.
+
+**Forget relay and turn off discovery** interrupts transfers and stops both automatic peer connections and web catalog checks across reloads. **Restore defaults** turns discovery back on. Turning off Rust discovery or volunteering alone leaves the community connection active. A custom relay also pauses web catalogs. Saved sharing choices may resume on a later connected session. Check that you still want to distribute those files.

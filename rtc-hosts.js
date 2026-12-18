@@ -408,7 +408,7 @@ function connect(
 }
 
 // Independent of Trystero's private room framing. No address from an event is fetched.
-export function rtcHosts(onSource, shouldSync, progress, turnServers = []) {
+export function rtcHosts(onSource, shouldSync, progress, turnServers = [], getRelay = () => '') {
   const sockets = new Map(),
     peers = new Map(),
     candidates = new Map(),
@@ -576,7 +576,9 @@ export function rtcHosts(onSource, shouldSync, progress, turnServers = []) {
       secret = generateSecretKey()
       recipient = getPublicKey(secret)
     }
-    for (const url of urls) {
+    const relay = getRelay()
+    if (relay === null) return
+    for (const url of relay ? [relay] : urls) {
       const current = sockets.get(url)
       if (current && current.socket.readyState < 2 && Date.now() - current.since < 60000) continue
       current?.socket.close()

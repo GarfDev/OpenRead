@@ -29,9 +29,9 @@ try {
   await p.reload()
   await p.waitForSelector('html[data-ready=true]')
   await p
-    .locator('#network')
+    .locator('#networkDetails')
     .filter({ hasText: /[1-9]\d* relays?/ })
-    .waitFor()
+    .waitFor({ state: 'attached' })
   await p.click('#manageHosts')
   assert(!(await p.isChecked('#findRtc')))
   assert.equal(await p.evaluate(() => globalThis.queries.length), 0)

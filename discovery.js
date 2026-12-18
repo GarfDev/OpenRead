@@ -81,13 +81,17 @@ export function createDiscovery({
     recent.set(source.request, times)
     return true
   }
-  async function ask(query, signal) {
+  // A repeated announcement keeps the same request function and coverage object.
+  // New coverage or a new connection is eligible again.
+  const revision = (peer) => peer.coverage ?? peer.routeKey ?? peer.request ?? peer
+  let pass
+  async function ask(query, signal, cursor) {
     const routes = new Map()
     const positive = [],
       unknown = [],
       stale = []
     for (const [id, peer] of direct) {
-      if (!peer.volunteer) continue
+      if (!peer.volunteer || cursor?.seen.has(revision(peer))) continue
       if (!peer.indexed || !peer.coverage) unknown.push(id)
       else if (covers(peer.coverage, query)) positive.push(id)
       else stale.push(id)
@@ -98,31 +102,48 @@ export function createDiscovery({
       const results = await Promise.allSettled(
         targets.map(async (target) => {
           const timeoutMs = Math.floor(until - performance.now())
-          if (closed || signal.aborted || timeoutMs < 1 || !direct.get(target)?.volunteer) return
+          const peer = direct.get(target)
+          if (closed || signal.aborted || timeoutMs < 1 || !peer?.volunteer) return
+          const key = revision(peer)
+          cursor?.seen.add(key)
           const raw = await find.request({ query, leaf: false }, { target, signal, timeoutMs })
           if (performance.now() > until || !Array.isArray(raw) || raw.length > LIMIT) return
-          return readSummaries(raw)
+          const books = readSummaries(raw)
+          if (books) return { key, books }
         }),
       )
       if (closed || signal.aborted) return
       const peers = [...direct.values()]
       for (const [i, result] of results.entries()) {
         const target = targets[i]
-        if (result.status !== 'fulfilled' || !result.value || !direct.get(target)?.volunteer)
+        const peer = direct.get(target)
+        if (
+          result.status !== 'fulfilled' ||
+          !result.value ||
+          !peer?.volunteer ||
+          revision(peer) !== result.value.key
+        )
           continue
-        for (const [id, book] of result.value) {
-          if (routes.has(id) || (digest ? id !== query : !matchesBook(book, query))) continue
-          if (!digest && peers.some((peer) => peer.books.has(id))) continue
-          routes.set(id, { target, book })
-          if (routes.size === LIMIT) return
+        const { key, books } = result.value
+        for (const [id, book] of books) {
+          if (
+            (digest ? id !== query : !matchesBook(book, query)) ||
+            ((!digest || cursor) && peers.some((peer) => peer.books.has(id)))
+          ) {
+            books.delete(id)
+            continue
+          }
+          if (!routes.has(id)) routes.set(id, { target, book })
         }
+        // LIMIT bounds each response. Keep other respondents as independent routes.
+        if (cursor && books.size) cursor.replies.set(target, { key, books })
       }
     }
     // A stale bitmap changes priority, never eligibility. Stop disclosing the
     // query once a wave yields a usable result.
     for (const group of [positive, unknown, stale]) {
       for (let i = 0; i < group.length; i += SEARCH_BATCH) {
-        if (closed || signal.aborted || routes.size) return routes
+        if (closed || signal.aborted || (cursor && cursor !== pass) || routes.size) return routes
         await probe(group.slice(i, i + SEARCH_BATCH))
       }
     }
@@ -246,17 +267,50 @@ export function createDiscovery({
     }
     onSource('discovery', books.size ? source : null)
   }
-  async function search(query, signal) {
-    const results = query ? await ask(query, signal) : new Map()
-    if (closed || signal.aborted) return
-    for (const id of results.keys())
-      if ([...direct.values()].some((s) => s.books.has(id))) results.delete(id)
-    matches = results
-    publish()
+  function collect(cursor) {
+    const live = new Map()
+    for (const [target, { key, books }] of cursor.replies) {
+      const peer = direct.get(target)
+      if (!peer?.volunteer || revision(peer) !== key) {
+        cursor.replies.delete(target)
+        continue
+      }
+      for (const [id, book] of books) if (!live.has(id)) live.set(id, { target, book })
+    }
+    if (
+      matches.size !== live.size ||
+      [...matches].some(
+        ([id, route]) => live.get(id)?.target !== route.target || live.get(id)?.book !== route.book,
+      )
+    ) {
+      matches = live
+      publish()
+    }
     return matches.size
+  }
+  async function search(query, signal, mode = 'new') {
+    if (closed || signal.aborted) return
+    if (mode === 'new' || pass?.signal !== signal || pass.query !== query) {
+      pass = { query, signal, seen: new WeakSet(), replies: new Map() }
+    }
+    const current = pass
+    const count = collect(current)
+    if (!query || (mode !== 'more' && count)) return count
+    await ask(query, signal, current)
+    if (closed || signal.aborted || current !== pass) return
+    return collect(current)
   }
   return {
     search,
+    withdraw(target) {
+      if (pass?.replies.delete(target)) collect(pass)
+    },
+    hasMore() {
+      if (closed || !pass?.query || pass.signal.aborted) return false
+      for (const peer of direct.values())
+        if (peer.volunteer && !pass.seen.has(revision(peer))) return true
+      return false
+    },
     clearIncoming,
     async recover(id, signal) {
       const result = await ask(id, signal)

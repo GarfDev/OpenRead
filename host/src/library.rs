@@ -61,6 +61,7 @@ pub struct Book {
     pub manifest: Manifest,
     path: PathBuf,
     stamp: Stamp,
+    cache: Option<std::sync::Weak<crate::cache::Cache>>,
 }
 
 // Verify the opened handle, not just the path. A scanner or downloader must
@@ -112,10 +113,40 @@ impl Book {
                 parts,
             },
             stamp: original,
+            cache: None,
         })
     }
 
+    pub fn cached(
+        cache: std::sync::Weak<crate::cache::Cache>,
+        path: PathBuf,
+        name: &str,
+        size: u64,
+        previous: Option<&Arc<Self>>,
+        clamd: Option<&Path>,
+    ) -> Option<Arc<Self>> {
+        let current = stamp(&path.symlink_metadata().ok()?)?;
+        if current.size != size {
+            return None;
+        }
+        if let Some(book) = previous.filter(|b| {
+            clamd.is_none()
+                && b.cache.as_ref().is_some_and(|owner| owner.ptr_eq(&cache))
+                && b.path == path
+                && b.stamp == current
+                && b.manifest.name == name
+        }) {
+            return Some(book.clone());
+        }
+        let mut book = Self::index(path, name.to_owned(), None, None, current, clamd).ok()?;
+        book.cache = Some(cache);
+        Some(Arc::new(book))
+    }
+
     pub fn piece(&self, index: usize) -> Option<Vec<u8>> {
+        if let Some(owner) = &self.cache {
+            owner.upgrade()?.check().ok()?;
+        }
         let hash = self.manifest.parts.get(index)?;
         let file = open_checked(&self.path, &self.stamp).ok()?;
         let offset = index * CHUNK;

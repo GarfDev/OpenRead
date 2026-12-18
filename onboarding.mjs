@@ -114,6 +114,7 @@ try {
   await p.check('#rights')
   await p.click('#publish')
   await p.waitForSelector('#upload', { state: 'hidden' })
+  await p.click('#filterToggle')
   await p.selectOption('#release', 'unknown')
   await p.selectOption('#genre', 'unknown')
   assert.equal(await p.locator('tbody tr').count(), 1)

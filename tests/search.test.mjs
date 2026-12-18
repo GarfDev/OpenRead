@@ -209,3 +209,80 @@ test('changing a positive revision cannot starve a waiting legacy source', async
   await run()
   assert.deepEqual(calls, ['A', 'B'])
 })
+
+test('Search more keeps earlier editions, drains unasked hosts by wave and respects abort', async () => {
+  const { hostSearch } = await import('../host-search.js')
+  const peers = new Map()
+  const add = (n) =>
+    peers.set(n, {
+      rtcHost: String(n),
+      books: new Map(),
+      revision: 'r1',
+      search() {},
+    })
+  for (let n = 0; n < 11; n++) add(n)
+  const calls = []
+  const controller = new AbortController()
+  const run = hostSearch(peers, 'test', controller.signal, async (s) => {
+    calls.push(s.rtcHost)
+    const n = Number(s.rtcHost)
+    if (![1, 6, 10].includes(n)) return 0
+    const book = { ...summary, id: String(n).padStart(64, '0'), name: 'Test edition ' + n + '.pdf' }
+    s.books = new Map([[book.id, book]])
+    return 1
+  })
+  await run()
+  assert.equal(calls.length, 3)
+  assert.ok(run.hasMore())
+  await run()
+  assert.equal(calls.length, 3)
+  await run(true)
+  assert.equal(calls.length, 9)
+  assert.ok(peers.get(1).books.size && peers.get(6).books.size)
+  peers.delete(1)
+  await run()
+  assert.equal(calls.length, 9)
+  await run(true)
+  assert.equal(calls.length, 11)
+  assert.equal(new Set(calls).size, 11)
+  assert.equal(run.hasMore(), false)
+  peers.get(2).revision = 'r2'
+  assert.ok(run.hasMore())
+  await run(true)
+  assert.equal(calls.at(-1), '2')
+  assert.equal(calls.length, 12)
+  controller.abort()
+  add(12)
+  await run(true)
+  assert.equal(calls.length, 12)
+  assert.equal(run.hasMore(), false)
+})
+
+test('Search more skips departed and synced hosts and discards late hits from a previous revision', async () => {
+  const { hostSearch } = await import('../host-search.js')
+  const peers = new Map()
+  for (let i = 0; i < 9; i++)
+    peers.set(i, { rtcHost: String(i), books: new Map(), revision: 'a', search() {} })
+  peers.get(0).synced = true
+  peers.get(0).books.set(id, summary)
+  const calls = []
+  const run = hostSearch(peers, 'test', new AbortController().signal, async (s) => {
+    calls.push(s.rtcHost)
+    if (s.rtcHost === '1') {
+      peers.delete(4)
+      s.revision = 'b'
+      return 1
+    }
+    if (s.rtcHost === '6') {
+      s.books = new Map([[id, summary]])
+      return 1
+    }
+    return 0
+  })
+  await run()
+  assert.deepEqual(calls, [])
+  await run(true)
+  assert.deepEqual(calls, ['1', '2', '3', '5', '6'])
+  await run(true)
+  assert.deepEqual(calls.slice(5), ['1', '7', '8'])
+})

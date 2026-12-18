@@ -9,7 +9,7 @@ Mở tệp HTML bằng Chrome trên máy tính rồi chọn **Tiếng Việt**. 
 ## Thử với hai máy
 
 1. Chọn **Mời bạn** để gửi ứng dụng sang máy thứ hai. Tệp HTML không kèm sách riêng, lịch sử hay cài đặt của bạn. Cả hai máy cùng tham gia mạng công khai.
-2. Trên máy thứ nhất, chọn **Chia sẻ sách → Dùng tuyển tập 3 truyện mẫu**, xác nhận quyền chia sẻ rồi bấm **Bắt đầu seed**. Giữ tab này mở.
+2. Trên máy thứ nhất, chọn **Chia sẻ → Dùng tuyển tập 3 truyện mẫu**, xác nhận quyền chia sẻ rồi bấm **Bắt đầu seed**. Giữ tab này mở.
 3. Trên máy thứ hai, tìm **Ba truyện ngắn** rồi bấm **Tải**. Nếu máy thứ nhất dùng tiếng Anh, tìm **Three Short Stories**. Để trống ô chia sẻ nếu bạn chỉ muốn tải về.
 
 ![Trình duyệt nhận từng phần từ hai peer, kiểm tra tệp EPUB rồi chia sẻ lại nếu bạn đồng ý.](flow.svg)
@@ -24,7 +24,7 @@ Khi chia sẻ, bạn có thể đặt **Tên sách** là **Vườn cây** cho t�
 
 Nhập tên sách, tên gốc, tác giả, ISBN, tên tệp hoặc mã SHA-256 đầy đủ. OpenRead tự tải toàn bộ danh mục từ các host web đã cấu hình. Bạn có thể tìm và lọc trên toàn bộ danh mục đã nhận. Mỗi trang hiển thị 100 nhóm sách. Chỉ khi bạn chọn tải, trình duyệt mới nhận tệp sách.
 
-Khi bạn ngừng gõ 350 ms, OpenRead gửi từ khóa dài 3–192 ký tự đến các host hỗ trợ tìm kiếm và peer tự nguyện trong phạm vi hai bước. Họ có thể ghi lại từ khóa. Một truy vấn từ xa trả về tối đa 50 kết quả mỗi host. Bộ lọc trên máy không có giới hạn này. Các peer tự nguyện bổ sung tổng cộng tối đa 20 kết quả. Nếu chưa tìm thấy sách, nguồn có thể đang ngoại tuyến hoặc nằm ngoài phạm vi tìm kiếm.
+Khi bạn ngừng gõ 350 ms, OpenRead gửi từ khóa dài 3–192 ký tự đến các host hỗ trợ tìm kiếm và peer tự nguyện trong phạm vi hai bước. Họ có thể ghi lại từ khóa. Một truy vấn từ xa trả về tối đa 50 kết quả mỗi host. Bộ lọc trên máy không có giới hạn này. Mỗi peer tự nguyện có thể trả tối đa 20 kết quả mỗi lần. Nếu chưa tìm thấy sách, nguồn có thể đang ngoại tuyến hoặc nằm ngoài phạm vi tìm kiếm.
 
 **Host → Hỗ trợ peer tìm sách** được bật mặc định. Tab lập chỉ mục tựa sách trong bộ nhớ và nhận kết nối cho sách bạn đang seed. Tắt tùy chọn rồi lưu để xóa chỉ mục và đóng các kết nối được giới thiệu đến bạn. Việc seed từng cuốn có cài đặt riêng.
 
@@ -71,7 +71,7 @@ Bất kỳ peer nào kết nối được đều có thể tìm và tải các t
 
 ## Bản sao trong phiên
 
-Bấm tên sách do trình duyệt kết nối trực tiếp chia sẻ. Kiểm tra tên tệp, dung lượng và mã SHA-256 rồi xác nhận quyền tải và phân phối lại từng tệp. Chọn **Giữ bản sao trong phiên** để tab xác minh và chia sẻ công khai. Mục tiêu là ba bản tính cả nguồn gốc. Khi đã có đủ ba bản, tab giữ chỗ dự phòng. Nếu một nguồn rời mạng, tab chờ vài giây rồi kiểm tra lại trước khi sao chép. Thu hồi quyền để dừng việc này. Số bản dựa trên thông báo của peer, không chứng minh có ba thiết bị độc lập.
+Bấm tên sách do trình duyệt kết nối trực tiếp chia sẻ. Kiểm tra tên tệp, dung lượng và mã SHA-256 rồi xác nhận quyền tải và phân phối lại từng tệp. Chọn **Chia sẻ trong tab này** để tab xác minh và chia sẻ công khai. Mục tiêu là ba bản tính cả nguồn gốc. Khi đã có đủ ba bản, tab giữ chỗ dự phòng. Nếu một nguồn rời mạng, tab chờ vài giây rồi kiểm tra lại trước khi sao chép. Thu hồi quyền để dừng việc này. Số bản dựa trên thông báo của peer, không chứng minh có ba thiết bị độc lập.
 
 Vào **Host** để xem hạn mức 64 MiB, thu hồi từng bản hoặc **Thu hồi mọi bản sao**. Thu hồi có hiệu lực ngay. Rời trang cũng xóa bản sao và quyền đã chọn trong tab. Tệp không tự lưu vào thư viện cá nhân hay thư mục tải xuống. Người khác có thể đã giữ một bản. Tệp vượt qua kiểm tra vẫn có thể chứa mã độc.
 
@@ -80,3 +80,13 @@ Vào **Host** để xem hạn mức 64 MiB, thu hồi từng bản hoặc **Thu 
 Mở **Host → Relay TURN tùy chọn**, nhập địa chỉ dịch vụ tin cậy như `turns:relay.example.org:5349`, tên đăng nhập và mật khẩu tạm thời. Chọn **Bật TURN** để áp dụng ngay cho kết nối mới trong tab. Tắt TURN vẫn giữ các lượt tải đang chạy. Đóng trang để kết thúc các kết nối và xóa cấu hình. Dịch vụ có thể thấy IP và tính phí cả khi kết nối trực tiếp thành công.
 
 Từ v0.20, để đọc danh mục Rust từ tệp HTML hoặc từ trang khác, người vận hành cần chủ động bật `--public-http`. Khi dùng mặc định, hãy mở giao diện tại địa chỉ của host.
+
+## Tham gia khi các relay mặc định không hoạt động
+
+Để dùng bản HTML đã nhận mà không thử relay mặc định, hãy mở ngay địa chỉ tệp có đuôi `#invite`, ví dụ `file:///duong-dan/OpenRead.html#invite`. Nhận địa chỉ WSS riêng từ người bạn tin tưởng. Đối chiếu toàn bộ địa chỉ trước khi xác nhận. Relay có thể thấy IP, nguồn trang và thời điểm bạn kết nối. Tránh địa chỉ có thông tin đăng nhập hay mã bí mật.
+
+- Chọn **Dùng relay** để tải lại trang. Hãy lưu tệp trước. Nếu không chọn **Ghi nhớ relay này**, lần tải lại thủ công tiếp theo sẽ dùng mặc định. Khi relay mất kết nối, bạn có thể tự chọn một địa chỉ tin cậy khác mà bên giữ sách cũng dùng.
+- So sánh các ấn bản. **Tìm thêm** sẽ gửi từ khóa cho các nguồn khác. Nếu nguồn biến mất, hãy giữ truy vấn và chọn **Thử lại** khi có nguồn đúng tệp. Tải đang chạy có thể tiếp tục khi relay ngắt. Kết nối mới cần có nơi gặp nhau và nguồn giữ sách còn trực tuyến. NAT hoặc tường lửa vẫn có thể chặn kết nối.
+- **Quên relay và tắt tìm peer** dừng truyền tệp, tự tìm peer và tự kiểm tra danh mục web, kể cả sau khi tải lại. Tắt riêng tìm host Rust hoặc hỗ trợ tìm kiếm vẫn giữ kết nối cộng đồng. Khi dùng relay riêng, danh mục web cũng tạm dừng. Kiểm tra lại những tệp đã đồng ý chia sẻ vì chúng có thể được chia sẻ lại khi kết nối.
+
+Bản sao trong tab mất khi đóng trang. Host Rust chỉ giữ bản sao trên đĩa khi người quản trị [cấp quyền cho từng tệp](../host/README.md#durable-file-copies). Con số ba nguồn trực tuyến không chứng minh có ba bản sao bền trên ba máy độc lập.
