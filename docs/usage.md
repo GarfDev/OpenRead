@@ -69,7 +69,7 @@ Use v0.16.0 or later on both devices. Run `./openread-host --share ./public-book
 
 ## Session replicas
 
-Open a book's title and check the filename, size and SHA-256 digest. For a book offered by a directly connected browser, confirm that you may download and redistribute it, then choose **Keep a session replica**. The tab collects and verifies its own copy if fewer than three matching complete copies are advertised, including the original. Advertisements are estimates. They cannot prove that peers are independent or will stay available.
+Open a book's title and check the filename, size and SHA-256 digest. For a book offered by a directly connected browser, confirm that you may download and redistribute it, then choose **Keep a session replica**. The tab collects and verifies its own copy if fewer than three matching complete copies are advertised, including the original. If three sources are already available, your approval reserves space on standby. When a source leaves, the tab waits briefly and checks again before copying. Withdraw the approval to cancel future repairs. Advertisements are estimates. They cannot prove that peers are independent or will stay available.
 
 **Hosts** shows the reserved space and each file's status. **Withdraw** removes a single approval and its bytes. **Withdraw all replicas** clears the tab's list immediately, even if you later cancel the Hosts dialog. Leaving the page also clears it. No replica is restored on reload or saved to Downloads. Other recipients may retain copies.
 

@@ -145,6 +145,7 @@ pub async fn serve(
 #[serde(tag = "op", rename_all = "lowercase", deny_unknown_fields)]
 enum Request {
     Ping { seq: u32 },
+    Routing { seq: u32 },
     Presence { seq: u32 },
     Catalog { seq: u32, page: usize },
     Search { seq: u32, query: String },
@@ -190,6 +191,7 @@ async fn respond(host: &Host, signer: &Signer, channel: &dyn DataChannel) -> Opt
                 (seq, data)
             }
             Request::Ping { seq } => (seq, Some(host.revision().await.into_bytes())),
+            Request::Routing { seq } => (seq, Some(host.routing().await)),
             Request::Catalog { seq, page } => (seq, host.rtc_page(page).await),
             Request::Search { seq, query } => {
                 searches += 1;
@@ -247,6 +249,21 @@ async fn send(channel: &dyn DataChannel, seq: u32, data: Option<&[u8]>) -> Optio
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn routing_is_an_optional_separate_request() {
+        assert!(matches!(
+            serde_json::from_str::<Request>(r#"{"op":"routing","seq":7}"#),
+            Ok(Request::Routing { seq: 7 })
+        ));
+        assert!(
+            serde_json::from_str::<Request>(r#"{"op":"routing","seq":7,"query":"abc"}"#).is_err()
+        );
+        assert!(matches!(
+            serde_json::from_str::<Request>(r#"{"op":"ping","seq":8}"#),
+            Ok(Request::Ping { seq: 8 })
+        ));
+    }
+
     #[test]
     fn only_one_application_section_and_bounded_candidates() {
         let app = "m=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n";

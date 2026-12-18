@@ -148,3 +148,64 @@ test('a corrupt advertised source cannot suppress digest recovery from a late se
   assert.deepEqual(calls, ['new'])
   assert.equal(new TextDecoder().decode(job.bytes), 'good')
 })
+
+test('RTC summaries prioritize a late match, then fall back through legacy and negative hosts', async () => {
+  const { hostSearch, routingBits } = await import('../host-search.js')
+  const mask = new Uint8Array(1024)
+  for (const bit of routingBits('test.pdf')) mask[bit >>> 3] |= 1 << (bit & 7)
+  const peers = new Map()
+  for (let i = 0; i < 80; i++)
+    peers.set(i, {
+      rtcHost: String(i),
+      books: new Map(),
+      revision: 'a',
+      search: () => {},
+      routing: i === 79 ? mask : i === 42 ? undefined : new Uint8Array(1024),
+    })
+  for (const [hit, n] of [
+    [79, 1],
+    [42, 2],
+    [78, 80],
+    [-1, 80],
+  ]) {
+    const calls = []
+    await hostSearch(peers, 'test', new AbortController().signal, async (s) => {
+      calls.push(s.rtcHost)
+      return Number(s.rtcHost) === hit ? 1 : 0
+    })()
+    assert.equal(calls.length, n)
+    assert.equal(calls[0], '79')
+    if (n > 1) assert.equal(calls[1], '42')
+  }
+  assert.equal(routingBits('ABC')[0], 2315)
+})
+
+test('changing a positive revision cannot starve a waiting legacy source', async () => {
+  const { hostSearch } = await import('../host-search.js')
+  const peers = new Map([
+    [
+      'A',
+      {
+        rtcHost: 'A',
+        revision: 'a',
+        routing: new Uint8Array(1024).fill(255),
+        books: new Map(),
+        search() {},
+      },
+    ],
+    ['B', { rtcHost: 'B', revision: 'b', books: new Map(), search() {} }],
+  ])
+  const calls = []
+  const run = hostSearch(peers, 'test', new AbortController().signal, async (s) => {
+    calls.push(s.rtcHost)
+    if (s.rtcHost === 'A' && calls.length < 4) {
+      s.revision += 'a'
+      run()
+      return 0
+    }
+    s.books = new Map([[id, summary]])
+    return 1
+  })
+  await run()
+  assert.deepEqual(calls, ['A', 'B'])
+})

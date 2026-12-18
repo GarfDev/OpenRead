@@ -31,6 +31,13 @@ struct Revision {
 }
 
 impl Revision {
+    fn effective(&self) -> &str {
+        self.edition_revision
+            .as_deref()
+            .or(self.title_revision.as_deref())
+            .unwrap_or(&self.revision)
+    }
+
     fn new(books: &Books) -> Self {
         let mut hash = Sha256::new();
         let mut titled: Option<Sha256> = None;
@@ -62,11 +69,35 @@ impl Revision {
     }
 }
 
+const ROUTING_BYTES: usize = 1024;
+
+// Hash UTF-8 bytes, but slide by Unicode code point, exactly as the browser does.
+fn add_trigrams(bits: &mut [u8; ROUTING_BYTES], text: &str, remaining: &mut usize) {
+    for ((start, _), (end, ch)) in text.char_indices().zip(text.char_indices().skip(2)) {
+        let hash = text[start..end + ch.len_utf8()]
+            .bytes()
+            .fold(2166136261_u32, |h, byte| {
+                (h ^ u32::from(byte)).wrapping_mul(16777619)
+            });
+        let bit = hash as usize & (ROUTING_BYTES * 8 - 1);
+        let byte = &mut bits[bit / 8];
+        let mask = 1 << (bit % 8);
+        if *byte & mask == 0 {
+            *byte |= mask;
+            *remaining -= 1;
+            if *remaining == 0 {
+                return;
+            }
+        }
+    }
+}
+
 struct Catalog {
     books: Arc<Books>,
     ordered: Vec<Arc<Book>>,
     revision: Revision,
     index: Option<Arc<SearchIndex>>,
+    routing: [u8; ROUTING_BYTES],
 }
 
 impl Catalog {
@@ -98,20 +129,30 @@ impl Catalog {
 
     fn new(books: Books, previous: Option<&Self>) -> rusqlite::Result<Self> {
         let revision = Revision::new(&books);
-        let index = match previous {
-            Some(old) if old.revision == revision && old.index.is_some() => old.index.clone(),
-            _ => Some(Arc::new(SearchIndex::build(books.values().map(|b| {
-                (
-                    b.manifest.name.as_str(),
-                    crate::edition::index_text(
-                        b.manifest.title.as_deref(),
-                        b.manifest.edition.as_deref(),
-                    ),
-                )
-            }))?)),
+        let (index, routing) = match previous {
+            Some(old) if old.revision == revision && old.index.is_some() => {
+                (old.index.clone(), old.routing)
+            }
+            _ => {
+                let mut routing = [0; ROUTING_BYTES];
+                let mut remaining = ROUTING_BYTES * 8;
+                let index = SearchIndex::build(books.values().map(|b| {
+                    let m = &b.manifest;
+                    let text = crate::edition::index_text(m.title.as_deref(), m.edition.as_deref());
+                    if remaining > 0 {
+                        add_trigrams(&mut routing, &m.name.to_lowercase(), &mut remaining);
+                        for field in text.as_deref().unwrap_or_default().lines() {
+                            add_trigrams(&mut routing, field, &mut remaining);
+                        }
+                    }
+                    (m.name.as_str(), text)
+                }))?;
+                (Some(Arc::new(index)), routing)
+            }
         };
         Ok(Self {
             index,
+            routing,
             ordered: books.values().cloned().collect(),
             books: Arc::new(books),
             revision,
@@ -430,14 +471,18 @@ impl Host {
     }
 
     pub async fn revision(&self) -> String {
-        let catalog = self.catalog.read().await;
-        let r = &catalog.revision;
-        r.edition_revision
-            .as_ref()
-            .or(r.title_revision.as_ref())
-            .unwrap_or(&r.revision)
-            .clone()
+        self.catalog.read().await.revision.effective().to_owned()
     }
+
+    pub async fn routing(&self) -> Vec<u8> {
+        // A rescan must never pair a new revision with the previous bitmap.
+        let catalog = self.catalog.read().await;
+        let mut response = Vec::with_capacity(64 + ROUTING_BYTES);
+        response.extend_from_slice(catalog.revision.effective().as_bytes());
+        response.extend_from_slice(&catalog.routing);
+        response
+    }
+
     pub async fn read_piece(&self, id: &str, index: usize) -> Result<Vec<u8>, StatusCode> {
         let book = self
             .catalog
@@ -489,6 +534,7 @@ impl Host {
                     ordered: Vec::new(),
                     revision: Revision::new(&Books::new()),
                     index: None,
+                    routing: [0; ROUTING_BYTES],
                 })
             }
         };
@@ -567,6 +613,67 @@ impl Host {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn routing_matches_browser_utf8_trigrams_and_tracks_the_ping_revision() {
+        let dir = tempfile::tempdir().unwrap();
+        let scan = || crate::library::scan(dir.path(), &Books::new(), None).unwrap();
+        let host = Host::new(scan(), None).unwrap();
+        let empty = host.routing().await;
+        assert_eq!(empty.len(), 1088);
+        assert_eq!(&empty[..64], host.revision().await.as_bytes());
+        assert_eq!(&empty[64..], &[0; 1024]);
+
+        std::fs::write(dir.path().join("ABC.TXT"), "Hello").unwrap();
+        let metadata = dir.path().join("openread.json");
+        std::fs::write(&metadata, r#"{"ABC.TXT":{"title":"ĐẢO","author":"A🍂B","originalTitle":"É😀B","isbn":"0-306-40615-2"}}"#).unwrap();
+        host.replace(scan()).await;
+        let answer = host.routing().await;
+        assert_ne!(&answer[..64], &empty[..64]);
+        assert_eq!(&answer[..64], host.revision().await.as_bytes());
+        // Array.from(lowercase), TextEncoder and Math.imul, including canonical ISBN-13.
+        let mut expected = [0_u8; 1024];
+        for bit in [
+            2315, 1364, 2496, 6245, 2543, 7487, 7872, 2794, 5779, 1806, 7826, 6444, 1984, 4157,
+            6165, 4685, 2142, 5927, 1780,
+        ] {
+            expected[bit / 8] |= 1 << (bit % 8);
+        }
+        assert_eq!(&answer[64..], &expected);
+        host.replace(scan()).await;
+        assert_eq!(answer, host.routing().await);
+        std::fs::write(metadata, r#"{"ABC.TXT":"ĐẢO"}"#).unwrap();
+        host.replace(scan()).await;
+        let changed = host.routing().await;
+        assert_eq!(&changed[..64], host.revision().await.as_bytes());
+        assert_ne!(&answer[..64], &changed[..64]);
+        assert_eq!(changed[64 + 7872 / 8] & 1, 0);
+    }
+
+    #[test]
+    fn saturation_keeps_every_bit_and_duplicates_do_not_count_twice() {
+        let mut bits = [0; ROUTING_BYTES];
+        let mut remaining = ROUTING_BYTES * 8;
+        add_trigrams(&mut bits, "aaaaa", &mut remaining);
+        assert_eq!(remaining, 8191);
+        'fill: for a in 32..127 {
+            for b in 32..127 {
+                for c in 32..127 {
+                    add_trigrams(
+                        &mut bits,
+                        std::str::from_utf8(&[a, b, c]).unwrap(),
+                        &mut remaining,
+                    );
+                    if remaining == 0 {
+                        break 'fill;
+                    }
+                }
+            }
+        }
+        assert_eq!(bits, [255; ROUTING_BYTES]);
+        add_trigrams(&mut bits, "a🍂b", &mut remaining);
+        assert_eq!(remaining, 0);
+    }
 
     fn allowed(addr: &str, host: &str, origin: Option<&str>) -> bool {
         let mut headers = HeaderMap::new();

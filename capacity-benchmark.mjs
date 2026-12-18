@@ -1,11 +1,16 @@
 // Offline Node 24. Run each size in a fresh process:
 // node capacity-benchmark.mjs hosts 40
+// node capacity-benchmark.mjs hosts 80 --routing [--saturated | --stale] [--miss]
 // node capacity-benchmark.mjs volunteers 8
+// For v0.20 (277f5fe) run from its source tree:
+// node --input-type=module - hosts 80 < /path/to/capacity-benchmark.mjs
 // For b711684 run from its source tree with this file on stdin:
 // node --input-type=module - hosts 40 --baseline < /path/to/capacity-benchmark.mjs
 // Real client logic and signatures, simulated 20 ms RTT. CPU and RSS include the mock hosts.
-// Bytes count application messages both ways, excluding transport headers and ICE.
-// Only the last host has a hit. The last volunteer also has a false-negative routing mask.
+// cold/warm bytes count search RPCs only. Total includes signaling, routing and
+// heartbeats over 60 s plus the warm query, excluding transport headers and ICE.
+// Only the last host has a hit unless --miss. --stale sends mismatched routing revisions.
+// The last volunteer has a false-negative routing mask.
 import assert from 'node:assert/strict'
 import { mock } from 'node:test'
 import { setImmediate } from 'node:timers/promises'
@@ -15,10 +20,19 @@ import { createDiscovery } from './discovery.js'
 import { rtcHosts } from './rtc-hosts.js'
 import { ROUTING_BYTES } from './peer-index.js'
 
-const [mode, size] = process.argv.slice(2)
-const baseline = process.argv.includes('--baseline')
-const hostSearch =
-  baseline || mode !== 'hosts' ? null : (await import('./host-search.js')).hostSearch
+const [mode, size, ...flags] = process.argv.slice(2)
+const baseline = flags.includes('--baseline')
+const saturated = flags.includes('--saturated')
+const stale = flags.includes('--stale')
+const routing = flags.includes('--routing') || saturated || stale
+const miss = flags.includes('--miss')
+assert(
+  flags.every((f) => ['--baseline', '--routing', '--saturated', '--stale', '--miss'].includes(f)),
+)
+assert(!(stale && saturated), 'Choose either --stale or --saturated')
+if (routing || miss) assert(mode === 'hosts' && !baseline)
+const { hostSearch, routingBits } =
+  baseline || mode !== 'hosts' ? {} : await import('./host-search.js')
 const count = Number(size)
 assert(['hosts', 'volunteers'].includes(mode) && Number.isSafeInteger(count) && count > 0)
 const query = 'orchard'
@@ -55,12 +69,46 @@ async function advance(ms) {
   }
 }
 
+// One shared synthetic catalog of 100³ distinct three-character titles. Like Rust,
+// skip hashing the rest once every bit is set. This models routing, not index build cost.
+function saturatedMask() {
+  const mask = Buffer.alloc(1024)
+  const bits = new Set()
+  for (let i = 0; i < 1_000_000; i++) {
+    const title = String.fromCharCode(
+      0x4e00 + Math.floor(i / 10000),
+      0x4e00 + (Math.floor(i / 100) % 100),
+      0x4e00 + (i % 100),
+    )
+    for (const bit of routingBits(title)) {
+      bits.add(bit)
+      mask[bit >>> 3] |= 1 << (bit & 7)
+    }
+    if (bits.size === mask.length * 8) {
+      stats.saturatedAt = i + 1
+      break
+    }
+  }
+  assert(mask.every((byte) => byte === 255))
+  return mask
+}
+
 async function hosts() {
   const topic = 'openread-rtc-v1'
   const sockets = []
   const keys = new Map()
   const pcs = []
   const second = { name: 'second.txt', id: 'c'.repeat(64), size: 1 }
+  const otherMask = saturated ? saturatedMask() : Buffer.alloc(1024)
+  const hitMask = Buffer.from(otherMask)
+  if (routing) {
+    for (const name of [book.name, second.name])
+      for (const bit of routingBits(name)) hitMask[bit >>> 3] |= 1 << (bit & 7)
+  }
+  stats.routing = { enabled: routing, stale, requests: 0, bytes: 0 }
+  stats.miss = miss
+  let searchBytes = 0,
+    lastReplyMs = null
   let pending = 0,
     peak = 0
   const deliver = (event) => {
@@ -86,11 +134,15 @@ async function hosts() {
       const key = v2.utils.getConversationKey(host.secret, offer.pubkey)
       const pc = pcs[Number(v2.decrypt(offer.content, key))]
       pc.hit = host.hit
+      pc.revision = host.revision
       const sdp = 'm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n'
       const answer = sign(host.secret, {
         kind: 20746,
         tags: [['p', offer.pubkey]],
-        content: v2.encrypt(JSON.stringify({ offer: offer.id, sdp }), key),
+        content: v2.encrypt(
+          JSON.stringify({ offer: offer.id, sdp, routing: routing ? 1 : undefined }),
+          key,
+        ),
       })
       setTimeout(() => deliver(answer), 20)
     }
@@ -115,20 +167,34 @@ async function hosts() {
         readyState: 'open',
         send: (raw) => {
           const { op, seq, query: term } = JSON.parse(raw)
-          assert(['ping', 'search'].includes(op))
+          assert(['ping', 'search', 'routing'].includes(op))
           if (op === 'search') {
             stats.searches++
             peak = Math.max(peak, ++pending)
           }
           const result = term === query ? book : second
-          const body = op === 'ping' ? 'a'.repeat(64) : JSON.stringify(this.hit ? [result] : [])
+          let body
+          if (op === 'routing') {
+            const revision = stale ? '0'.repeat(64) : this.revision
+            body = Buffer.concat([Buffer.from(revision), this.hit ? hitMask : otherMask])
+          } else if (op === 'ping') body = Buffer.from(this.revision)
+          else body = Buffer.from(JSON.stringify(this.hit ? [result] : []))
           const data = new ArrayBuffer(5 + body.length)
           new DataView(data).setUint32(0, seq)
           new Uint8Array(data)[4] = 1
-          new Uint8Array(data, 5).set(Buffer.from(body))
-          stats.data += Buffer.byteLength(raw) + data.byteLength
+          new Uint8Array(data, 5).set(body)
+          const bytes = Buffer.byteLength(raw) + data.byteLength
+          stats.data += bytes
+          if (op === 'routing') {
+            stats.routing.requests++
+            stats.routing.bytes += bytes
+          }
+          if (op === 'search') searchBytes += bytes
           setTimeout(() => {
-            if (op === 'search') pending--
+            if (op === 'search') {
+              pending--
+              lastReplyMs = elapsed()
+            }
             this.dc.onmessage({ data })
           }, 20)
         },
@@ -161,7 +227,8 @@ async function hosts() {
   search?.()
   for (let i = 0; i < count; i++) {
     const secret = generateSecretKey()
-    keys.set(getPublicKey(secret), { secret, hit: i === count - 1 })
+    const revision = (i + 1).toString(16).padStart(64, '0')
+    keys.set(getPublicKey(secret), { secret, revision, hit: !miss && i === count - 1 })
   }
   const announce = () => {
     for (const { secret } of keys.values())
@@ -175,6 +242,9 @@ async function hosts() {
   // Repeat on already connected hosts with a new query and an uncached result.
   const before = elapsed()
   const searches = stats.searches
+  stats.cold = { requests: searches, peak, lastReplyMs, bytes: searchBytes }
+  stats.routing.accepted = [...peers.values()].filter((s) => s.routing).length
+  assert.equal(stats.routing.accepted, routing && !stale ? peers.size : 0)
   peak = 0
   search = pass('second')
   client.query('second')
@@ -189,9 +259,16 @@ async function hosts() {
   assert(done)
   stats.warm = {
     requests: stats.searches - searches,
+    bytes: searchBytes - stats.cold.bytes,
     peak,
     ms: elapsed() - before,
     hit: [...peers.values()].some((s) => s.books.has(second.id)),
+  }
+  if (!baseline && peers.size === count) {
+    assert.equal(stats.hitMs !== null, !miss)
+    assert.equal(stats.warm.hit, !miss)
+    if (miss || saturated || stale) assert.equal(stats.warm.requests, count)
+    else if (routing) assert.equal(stats.warm.requests, 1)
   }
   client.configure(false)
   assert.equal(active, 0)
@@ -253,6 +330,7 @@ for (const [i, ms] of starts.entries()) {
 }
 console.log({
   ...stats,
+  totalBytes: stats.signaling + stats.data,
   distinct: reached.size,
   peakPerSecond,
   minGapMs,

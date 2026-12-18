@@ -72,6 +72,7 @@ function setup(t) {
             h.calls.push(op)
             let body
             if (op === 'ping') body = h.revision || revision
+            if (op === 'routing') body = h.mask
             if (op === 'presence') body = JSON.stringify(h.hints)
             if (op === 'catalog') body = JSON.stringify(h.catalog(page))
             if (op === 'search' && !h.hang)
@@ -120,7 +121,13 @@ function setup(t) {
     const key = v2.utils.getConversationKey(h.secret, offer.pubkey)
     const pc = connections[Number(v2.decrypt(offer.content, key))]
     pc.host = h
-    const body = { offer: offer.id, sdp: description, presence: !!h.hints, catalog: !!h.catalog }
+    const body = {
+      routing: h.mask ? 1 : undefined,
+      offer: offer.id,
+      sdp: description,
+      presence: !!h.hints,
+      catalog: !!h.catalog,
+    }
     relay(
       h.sign({
         kind: 20746,
@@ -349,4 +356,35 @@ test('presence samples stay paced and refresh an active search after 45 seconds 
   for (let i = 0; i < 20; i++) await e.tick(1250)
   assert.ok(e.offers.some((o) => o.tags[0][1] === hidden.key))
   assert.ok(bridges.every((h) => !h.calls.includes('search')))
+})
+
+test('routing is capability gated and never reused across heartbeat revisions', async (t) => {
+  const e = setup(t)
+  const old = host()
+  const modern = host({ mask: revision + 'x'.repeat(1024) })
+  for (const h of [old, modern]) {
+    e.relay(h.event)
+    await e.answer(h)
+  }
+  assert.equal(old.calls.includes('routing'), false)
+  assert.equal(e.sources.get(modern.key).routing.length, 1024)
+  modern.revision = 'c'.repeat(64)
+  await e.tick(10000)
+  assert.equal(e.sources.get(modern.key).routing, undefined)
+  assert.equal(e.sources.get(modern.key).revision, modern.revision)
+  assert.equal(modern.calls.filter((x) => x === 'routing').length, 2)
+})
+
+test('a broken resync cannot keep a match from a superseded revision', async (t) => {
+  const e = setup(t)
+  const h = host({ catalog: () => ({ version: 2, revision, page: 0, pages: 1, books: [book] }) })
+  e.relay(h.event)
+  await e.answer(h)
+  assert.equal(e.sources.get(h.key).synced, true)
+  h.revision = 'd'.repeat(64)
+  await e.tick(10000)
+  const current = e.sources.get(h.key)
+  assert.equal(current.revision, h.revision)
+  assert.ok(!current.synced)
+  assert.equal(current.books.size, 0)
 })

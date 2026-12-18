@@ -386,6 +386,7 @@ function syncHosts() {
 
 function showReplicas() {
   const states = {
+    standby: t('Standby', 'Dự phòng'),
     waiting: t('Waiting', 'Đang chờ'),
     copying: t('Verifying', 'Đang xác minh'),
     ready: t('Sharing', 'Đang chia sẻ'),
@@ -736,8 +737,8 @@ function details(id) {
       return text(
         'replicaError',
         t(
-          'Check the source, available quota and seed slots. A book with three copies already has enough.',
-          'Kiểm tra nguồn, dung lượng và số chỗ seed. Sách có ba bản đã đủ.',
+          'Check the source, available quota and seed slots.',
+          'Kiểm tra nguồn, dung lượng và số chỗ seed.',
         ),
       )
     $('details').close()

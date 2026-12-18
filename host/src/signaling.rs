@@ -103,7 +103,8 @@ impl Signer {
     }
     pub fn answer(&self, offer: &Event, sdp: &str) -> Option<()> {
         let payload =
-            json!({"offer":offer.id.to_hex(),"sdp":sdp,"catalog":true,"presence":true}).to_string();
+            json!({"offer":offer.id.to_hex(),"sdp":sdp,"catalog":true,"presence":true,"routing":1})
+                .to_string();
         let body = nip44::encrypt(
             self.keys.secret_key(),
             &offer.pubkey,
@@ -518,7 +519,17 @@ mod tests {
         let key = signer.keys.public_key();
         let now = Timestamp::now();
         let valid = wire(offer(key, now));
-        assert!(signer.offer(&valid).is_some());
+        let mut replies = signer.replies.subscribe();
+        let request = signer.offer(&valid).unwrap();
+        signer.answer(&request, "sdp").unwrap();
+        let (_, answer): (String, Event) =
+            serde_json::from_str(&replies.try_recv().unwrap()).unwrap();
+        let body = nip44::decrypt(client.secret_key(), &key, &answer.content).unwrap();
+        let data: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(
+            data,
+            json!({"offer":request.id.to_hex(),"sdp":"sdp","catalog":true,"presence":true,"routing":1})
+        );
         assert!(
             signer
                 .offer(&valid.replace("ciphertext", "tampered"))

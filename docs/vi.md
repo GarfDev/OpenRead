@@ -71,7 +71,7 @@ Bất kỳ peer nào kết nối được đều có thể tìm và tải các t
 
 ## Bản sao trong phiên
 
-Bấm tên sách do trình duyệt kết nối trực tiếp chia sẻ. Kiểm tra tên tệp, dung lượng và mã SHA-256 rồi xác nhận quyền tải và phân phối lại từng tệp. Chọn **Giữ bản sao trong phiên** để tab xác minh và chia sẻ công khai. Mục tiêu là ba bản tính cả nguồn gốc. Số bản dựa trên thông báo của peer, không chứng minh có ba thiết bị độc lập.
+Bấm tên sách do trình duyệt kết nối trực tiếp chia sẻ. Kiểm tra tên tệp, dung lượng và mã SHA-256 rồi xác nhận quyền tải và phân phối lại từng tệp. Chọn **Giữ bản sao trong phiên** để tab xác minh và chia sẻ công khai. Mục tiêu là ba bản tính cả nguồn gốc. Khi đã có đủ ba bản, tab giữ chỗ dự phòng. Nếu một nguồn rời mạng, tab chờ vài giây rồi kiểm tra lại trước khi sao chép. Thu hồi quyền để dừng việc này. Số bản dựa trên thông báo của peer, không chứng minh có ba thiết bị độc lập.
 
 Vào **Host** để xem hạn mức 64 MiB, thu hồi từng bản hoặc **Thu hồi mọi bản sao**. Thu hồi có hiệu lực ngay. Rời trang cũng xóa bản sao và quyền đã chọn trong tab. Tệp không tự lưu vào thư viện cá nhân hay thư mục tải xuống. Người khác có thể đã giữ một bản. Tệp vượt qua kiểm tra vẫn có thể chứa mã độc.
 

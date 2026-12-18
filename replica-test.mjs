@@ -1,4 +1,4 @@
-// Four separate Chrome profiles on a private relay. D joins only after A exits.
+// Five separate Chrome profiles on a private relay. D joins only after A exits.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
@@ -41,7 +41,7 @@ async function publish(page, name, buffer) {
   await page.waitForSelector('#upload', { state: 'hidden' })
 }
 
-async function approve(page) {
+async function approve(page, state = 'ready') {
   await page.click('#manageHosts')
   assert.equal(await page.locator(replicas).count(), 0)
   await page.click('#hosts [data-close]')
@@ -52,7 +52,7 @@ async function approve(page) {
   await page.click('#replicaApprove')
   await page.waitForSelector('#details', { state: 'hidden' })
   await page.click('#manageHosts')
-  await page.waitForSelector('#hosts #replicaList [data-state="ready"]')
+  await page.waitForSelector('#hosts #replicaList [data-state="' + state + '"]')
   assert.equal(await page.locator(replicas).count(), 1)
   assert((await page.textContent(replicas)).includes(name))
   assert(
@@ -107,8 +107,16 @@ try {
   assert.deepEqual(downloads, [])
   console.log('PASS one original and two approved, ready replicas without automatic downloads')
 
+  const standby = await open('standby')
+  await seeds(standby, 3)
+  await approve(standby, 'standby')
   await a.close()
+  await standby.click('#manageHosts')
+  await standby.waitForSelector('#replicaList [data-state="ready"]')
   const d = await open('d')
+  await seeds(d, 3)
+  console.log('PASS approved standby repaired from surviving sources after original left')
+  await standby.click('#clearReplicas')
   await seeds(d, 2)
   assert.equal(await d.locator(unapproved).count(), 0)
   await d.click(row + ' .primary')

@@ -67,22 +67,25 @@ export function createReplicas({ library, busy, changed }) {
     let reserved = book.size
     for (const entry of entries.values()) reserved += entry.book.size
     const count = direct(book).size
-    if (reserved > QUOTA || !count || count >= TARGET) return false
+    if (reserved > QUOTA || !count) return false
     entries.set(book.id, {
       book: Object.freeze(summary(library.books.get(book.id))),
-      state: 'waiting',
+      state: count >= TARGET ? 'standby' : 'waiting',
+      attempts: 0,
     })
     reconcile(true)
     return true
   }
 
   function revoke(id) {
+    clearTimeout(entries.get(id)?.timer)
     if (!entries.delete(id)) return
     verified.delete(id)
     reconcile(true)
   }
 
   function clear() {
+    for (const entry of entries.values()) clearTimeout(entry.timer)
     entries.clear()
     verified.clear()
     active?.controller.abort()
@@ -138,7 +141,11 @@ export function createReplicas({ library, busy, changed }) {
       entry.book = pinned
       entry.state = 'ready'
     } catch {
-      if (entry.state === 'copying') entry.state = busy() ? 'waiting' : 'failed'
+      if (entry.state === 'copying') {
+        entry.state = 'failed'
+        entry.failedPeers = new Set(peers.keys())
+        entry.attempts++
+      }
     } finally {
       active = null
       reconcile(true)
@@ -150,20 +157,45 @@ export function createReplicas({ library, busy, changed }) {
     let slots = MAX_BOOKS - library.seeds.size
     for (const id of entries.keys()) {
       if (!library.local.has(id) && slots-- > 0) continue
+      clearTimeout(entries.get(id).timer)
       entries.delete(id)
       verified.delete(id)
       notify = true
     }
     if (active && !active.controller.signal.aborted && !eligible(active.entry)) {
-      if (busy()) {
-        active.entry.state = 'waiting'
-        notify = true
-      }
+      active.entry.state = busy() ? 'waiting' : 'standby'
+      notify = true
       active.controller.abort()
+    }
+    for (const entry of entries.values()) {
+      if (entry.state === 'ready' || entry.state === 'copying') continue
+      const sources = direct(entry.book)
+      if (!sources.size || sources.size >= TARGET) {
+        clearTimeout(entry.timer)
+        entry.timer = null
+        if (entry.state === 'waiting') entry.state = 'standby'
+        continue
+      }
+      // Never loop on invalid data. Retry a failed copy only with a new source.
+      if (entry.failedPeers && ![...sources.keys()].some((key) => !entry.failedPeers.has(key))) {
+        clearTimeout(entry.timer)
+        entry.timer = null
+        entry.state = 'failed'
+        continue
+      }
+      if (entry.state === 'waiting' || entry.timer) continue
+      const delay = Math.min(60000, 3000 * 2 ** entry.attempts) + Math.random() * 2000
+      entry.timer = setTimeout(() => {
+        entry.timer = null
+        if (entries.get(entry.book.id) !== entry) return
+        entry.state = 'waiting'
+        reconcile(true)
+      }, delay)
     }
     if (!active && !busy()) {
       for (const entry of entries.values()) {
         if (entry.state !== 'waiting' || !eligible(entry)) continue
+        entry.failedPeers = null
         entry.state = 'copying'
         active = { entry, controller: new AbortController() }
         copy(entry, active.controller)

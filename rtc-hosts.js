@@ -88,7 +88,16 @@ export function requests(dc, close) {
         finish,
         size: 0,
         parts: [],
-        limit: op === 'piece' ? CHUNK : op === 'ping' ? 64 : op === 'presence' ? 4096 : 96 * 1024,
+        limit:
+          op === 'piece'
+            ? CHUNK
+            : op === 'ping'
+              ? 64
+              : op === 'presence'
+                ? 4096
+                : op === 'routing'
+                  ? 4096
+                  : 96 * 1024,
       })
       signal?.addEventListener('abort', abort, { once: true })
       try {
@@ -148,7 +157,7 @@ export async function rtcCatalog(call, revision, progress, reserve = () => true)
   return snapshot.books
 }
 
-function sourceFor(key, call, update, sync, progress, pool) {
+function sourceFor(key, call, update, sync, progress, pool, supportsRouting) {
   let complete,
     latest,
     running = false,
@@ -159,7 +168,10 @@ function sourceFor(key, call, update, sync, progress, pool) {
   const lookup = async (query, signal) => {
     const result = await call('search', { query }, signal)
     const books = readSummaries(JSON.parse(decoder.decode(result)))
-    if (!books || [...books.values()].some((b) => !matchesBook(b, query)))
+    if (
+      !books ||
+      [...books.values()].some((b) => (goodHash(query) ? b.id !== query : !matchesBook(b, query)))
+    )
       throw Error('Invalid results')
     return books
   }
@@ -174,7 +186,7 @@ function sourceFor(key, call, update, sync, progress, pool) {
       if (complete) return
       const revision = source.revision
       const books = query ? await lookup(query, signal) : new Map()
-      if (!signal.aborted && !complete && revision === source.revision)
+      if (!signal.aborted && !complete && revision === latest)
         update({ ...source, books, searched: query })
       return books.size
     },
@@ -213,7 +225,7 @@ function sourceFor(key, call, update, sync, progress, pool) {
       }
       update({ ...source, books: books || new Map(), synced: !!books })
     } catch {
-      // Keep the last verified snapshot until the next heartbeat retries a changed catalog.
+      // A failed import leaves direct search available until the next heartbeat.
     } finally {
       pool.free += staged
       running = false
@@ -224,12 +236,25 @@ function sourceFor(key, call, update, sync, progress, pool) {
     const revision = decoder.decode(await call('ping', {}))
     if (closed) return
     if (!goodHash(revision)) throw Error('Invalid revision')
-    if (latest !== revision) required = 0
-    latest = revision
+    if (latest !== revision) {
+      latest = revision
+      required = 0
+      release()
+      source.routing = undefined
+      if (supportsRouting) {
+        try {
+          const bytes = await call('routing', {}, AbortSignal.timeout(1500))
+          if (bytes.length === 1088 && decoder.decode(bytes.subarray(0, 64)) === revision)
+            source.routing = bytes.subarray(64)
+        } catch {
+          // A legacy, busy or changing host remains eligible for direct search.
+        }
+        if (closed) return
+      }
+    }
     if (source.revision === revision && complete) return
     const allowed = sync(revision)
-    if (source.revision !== revision && (!complete || !allowed || !pool.free)) {
-      release()
+    if (source.revision !== revision) {
       source.revision = revision
       update({ ...source, books: new Map() })
     }
@@ -263,7 +288,9 @@ function connect(
 ) {
   const conversation = v2.utils.getConversationKey(secret, key)
   const gatherMs = turnServers.length ? 8000 : 4000
-  const pc = new RTCPeerConnection({ iceServers: [...iceServers, ...turnServers] })
+  const pc = new RTCPeerConnection({
+    iceServers: [...iceServers, ...turnServers],
+  })
   const dc = pc.createDataChannel(topic)
   const { call, stop } = requests(dc, close)
   let heartbeat,
@@ -271,6 +298,7 @@ function connect(
     offer,
     supportsCatalog = false,
     supportsPresence = false,
+    supportsRouting = false,
     nextSample = 0,
     closed = false
   const timeout = setTimeout(close, 25000)
@@ -312,6 +340,7 @@ function connect(
         if (!closed) progress(next, pages)
       },
       pool,
+      supportsRouting,
     )
     let pending = false
     const ping = async () => {
@@ -371,6 +400,7 @@ function connect(
         return
       supportsCatalog = data.catalog === true
       supportsPresence = data.presence === true
+      supportsRouting = data.routing === 1
       offer = null
       pc.setRemoteDescription({ type: 'answer', sdp: data.sdp }).catch(close)
     },
@@ -384,6 +414,18 @@ export function rtcHosts(onSource, shouldSync, progress, turnServers = []) {
     candidates = new Map(),
     samples = new Set(),
     pool = catalogPool()
+  // A single permit refills in 625 ms. A verified heartbeat refunds half a permit.
+  const pending = new Set()
+  const ANSWERS = 16
+  const interval = 5000 / ANSWERS
+  let lastDial = -Infinity
+  function settle(key, ok) {
+    if (!pending.delete(key) || !secret) return
+    nextDial = lastDial + (ok && pending.size < ANSWERS / 2 ? interval : 2 * interval)
+    clearTimeout(dialTimer)
+    dialTimer = null
+    queueMicrotask(fill)
+  }
   let nextDial = 0,
     dialTimer,
     nextSample = 0,
@@ -401,7 +443,7 @@ export function rtcHosts(onSource, shouldSync, progress, turnServers = []) {
   function refill() {
     if (Date.now() - windowStart >= 5000) {
       budget = 48
-      answerBudget = 16
+      answerBudget = ANSWERS
       hintBudget = 16
       windowStart = Date.now()
     }
@@ -474,7 +516,10 @@ export function rtcHosts(onSource, shouldSync, progress, turnServers = []) {
     prune()
     for (const [key, entry] of candidates) {
       if (entry.used || Date.now() > entry.expires || peers.has(key)) continue
-      const wait = nextDial - Date.now()
+      refill()
+      const reserveUntil =
+        Math.min(pending.size, ANSWERS / 2) >= answerBudget ? windowStart + 5000 : 0
+      const wait = Math.max(nextDial, reserveUntil) - Date.now()
       if (wait > 0) {
         dialTimer = setTimeout(() => {
           dialTimer = null
@@ -482,8 +527,9 @@ export function rtcHosts(onSource, shouldSync, progress, turnServers = []) {
         }, wait)
         return
       }
-      // Spread the eight attempts per five seconds across the window.
-      nextDial = Date.now() + 5000 / 8
+      pending.add(key)
+      lastDial = Date.now()
+      nextDial = lastDial + 2 * interval
       entry.used = true
       dial(key)
     }
@@ -498,8 +544,12 @@ export function rtcHosts(onSource, shouldSync, progress, turnServers = []) {
           for (const { socket } of sockets.values())
             if (socket.readyState === 1) socket.send(JSON.stringify(['EVENT', event]))
         },
-        (source) => onSource(id, source),
+        (source) => {
+          settle(key, true)
+          onSource(id, source)
+        },
         () => {
+          settle(key, false)
           samples.delete(peer.sample)
           peers.delete(key)
           onSource(id, null)
@@ -514,6 +564,7 @@ export function rtcHosts(onSource, shouldSync, progress, turnServers = []) {
       )
       peers.set(key, peer)
     } catch {
+      pending.delete(key)
       /* A failed RTC setup leaves the slot available. */
     }
   }
@@ -573,6 +624,7 @@ export function rtcHosts(onSource, shouldSync, progress, turnServers = []) {
     clearTimeout(dialTimer)
     dialTimer = null
     candidates.clear()
+    pending.clear()
     for (const { socket } of sockets.values()) socket.close()
     sockets.clear()
     for (const peer of peers.values()) peer.close()

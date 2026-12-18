@@ -43,3 +43,16 @@ Process samples every 100 ms included Chrome subprocesses, which may double-coun
 Four paired Chrome 159 runs transferred 714,000 synthetic bytes with matching SHA-256. Median click-to-download time was 181.5 ms direct and 461 ms with UDP relay candidates on both ends. Both sent 715,999 application bytes. The relay processed about 1.55 MB across both directions. Combined browser CPU time was 219.5 and 313 ms respectively. The fixture used about 85 ms CPU and 2.78 MiB peak RSS. One additional pair was excluded because ICE statistics were still pending. Local polling and scheduling affect these numbers. They do not predict WAN latency or billing.
 
 Run `npm run test:turn` with Chrome and the local cached Rust debug dependencies. The fixture checks the exact rtc-turn 0.21.4 example digest before compiling a loopback-only variant. It permits traffic only between its own allocations.
+
+## Revision-aware routing in 0.21
+
+Run `node capacity-benchmark.mjs hosts 80 --routing` on Node 24. Repeat with `--saturated`, `--stale` or `--miss`. The fixture uses signed offers and a simulated 20 ms round trip. Only the last host has the requested file. The baseline is 0.20 at `277f5fe`.
+
+| Scenario | Hosts | Time to first match | Follow-up query | Hosts queried on follow-up | Follow-up bytes |
+| -------- | ----: | ------------------: | --------------: | -------------------------: | --------------: |
+| 0.20     |     4 |            1,935 ms |           40 ms |                          4 |             290 |
+| 0.21     |     4 |            1,025 ms |           20 ms |                          1 |             149 |
+| 0.20     |    80 |           49,435 ms |          540 ms |                         80 |           3,862 |
+| 0.21     |    80 |           24,965 ms |           20 ms |                          1 |             149 |
+
+Faster pacing accounts for the initial improvement. Hosts arriving one at a time can still receive the first query. At 80 hosts, routing added 89,360 bytes for summaries. Total application traffic over 60 seconds and the follow-up query rose from 358,975 to 452,902 bytes. All known hits were found in the measured cases. A stale revision or saturated bitmap required all 80 requests and 540 ms on the follow-up. A miss also contacted all 80 hosts, three at a time. In one synthetic million-title workload all 8,192 bits were set by title 58,592. The bitmap stops providing useful selectivity at that point. This measurement covers bitmap saturation, independent of database indexing.
