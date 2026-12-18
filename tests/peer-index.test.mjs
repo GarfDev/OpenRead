@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { assignments, buildIndex, covers, validMask } from '../peer-index.js'
+import { assignments, buildIndex, findNearby, covers, validMask } from '../peer-index.js'
 import { hostHints } from '../webseeds.js'
 
 const book = { name: 'Chiếc Lá 🍂.pdf', title: 'The Orchard', size: 200, id: 'a'.repeat(64) }
@@ -48,4 +48,24 @@ test('untrusted host hints require a valid matching listing and a safe origin', 
   assert.equal(hostHints(input, 'orchard').get(hint.origin), book.title)
   assert.equal(hostHints(input, 'oops').size, 0)
   assert.equal(hostHints(Array(6).fill(hint), 'ếc lá').size, 0)
+})
+
+test('fallback only searches current volunteer summaries, excluding the requester', () => {
+  const peer = (id, volunteer = true) => ({ volunteer, books: new Map([[id, { ...book, id }]]) })
+  const direct = new Map([
+    ['reader', peer('b'.repeat(64))],
+    ['private', peer('c'.repeat(64), false)],
+    ['first', peer(book.id)],
+    ['duplicate', peer(book.id)],
+    ['second', peer('d'.repeat(64))],
+  ])
+  const find = (query, limit = 20) => findNearby(direct, query, 'reader', limit)
+  assert.deepEqual(find('orchard', 1), [book])
+  assert.equal(find('ếc lá').length, 2)
+  assert.deepEqual(find(book.id), [book])
+  direct.get('second').books.values().next().value.title = book.id
+  direct.delete('first')
+  direct.delete('duplicate')
+  assert.deepEqual(find(book.id), [])
+  assert.deepEqual(find('unrelated'), [])
 })

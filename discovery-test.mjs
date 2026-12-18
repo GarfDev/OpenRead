@@ -1,4 +1,4 @@
-// Three real Chrome instances with a synthetic book and isolated signaling.
+// Three real Chrome instances with synthetic books and isolated signaling.
 // Only B can reach both community peers. A and C can join an invitation room.
 import { build } from 'esbuild'
 import { readFile, writeFile, mkdtemp, rm } from 'node:fs/promises'
@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { pathToFileURL } from 'node:url'
 import assert from 'node:assert/strict'
+import { covers, ROUTING_BYTES } from './peer-index.js'
 import { privateRelay } from './private-relay.mjs'
 const dir = await mkdtemp(join(tmpdir(), 'openread-search-'))
 const relay = await privateRelay((from, to) => from === 'b' || to === 'b')
@@ -25,6 +26,46 @@ async function volunteer(page, enabled) {
   await page.setChecked('#volunteer', enabled)
   await page.click('#saveHosts')
 }
+async function checkRoute(page, query, positive) {
+  const mask = await page.waitForFunction(
+    ({ positive, size }) => {
+      const [bridge] = globalThis.testPeers.values()
+      if (globalThis.testPeers.size !== 1 || !bridge.volunteer || !bridge.indexed) return
+      const bits = bridge.coverage
+      if (bits?.length === size && bits.some(Boolean) === positive) return [...bits]
+    },
+    { positive, size: ROUTING_BYTES },
+  )
+  assert.equal(covers(await mask.jsonValue(), query), positive)
+}
+async function publish(c, b, name, title, buffer) {
+  await c.click('#add')
+  await c.setInputFiles('#file', { name, mimeType: 'text/plain', buffer })
+  await c.fill('#bookTitle', title)
+  await c.fill('#bookAuthor', 'Test Author')
+  await c.check('#rights')
+  await c.click('#publish')
+  await b.locator('#rows').filter({ hasText: name }).waitFor()
+}
+async function download(a, match, name, title, bytes) {
+  assert.equal(relay.introductions.size, 0)
+  await match.locator('.primary').click()
+  assert((await a.textContent('#ask')).includes(title))
+  assert.equal(await a.textContent('#downloadName'), 'File name · ' + name)
+  try {
+    const [file] = await Promise.all([
+      a.waitForEvent('download', { timeout: 65000 }),
+      a.click('#download'),
+    ])
+    assert.equal(file.suggestedFilename(), name)
+    assert.deepEqual(await readFile(await file.path()), bytes)
+  } catch (e) {
+    console.log(await a.textContent('#jobStatus'), errors)
+    throw e
+  }
+  assert(relay.introductions.has('a>c') && relay.introductions.has('c>a'))
+  relay.introductions.clear()
+}
 try {
   const {
     outputFiles: [{ text }],
@@ -32,6 +73,33 @@ try {
     entryPoints: ['app.js'],
     bundle: true,
     write: false,
+    plugins: [
+      {
+        name: 'stale-shard-fixture',
+        setup(build) {
+          // Only the test bundle exposes received routing state and overrides C's
+          // advertised shard assignment. Search, indexing and transfers run as shipped.
+          build.onLoad({ filter: /peer-network\.js$/ }, async ({ path }) => {
+            const source = await readFile(path, 'utf8')
+            assert(
+              source.includes('const direct = new Map()') &&
+                source.includes('shards: masks.get(id)'),
+            )
+            return {
+              contents: source
+                .replace(
+                  'const direct = new Map()',
+                  'const direct = globalThis.testPeers = new Map()',
+                )
+                .replace(
+                  'shards: masks.get(id)',
+                  "shards: globalThis.staleShards ? '0'.repeat(64) : masks.get(id)",
+                ),
+            }
+          })
+        },
+      },
+    ],
   })
   const html = (await readFile('index.html', 'utf8')).replace(
     '<!--bundle-->',
@@ -42,16 +110,11 @@ try {
   await a.locator('#network').filter({ hasText: '1 peer' }).waitFor()
   const c = await open('c')
   await b.locator('#network').filter({ hasText: '2 peers' }).waitFor()
-  await c.click('#add')
-  await c.setInputFiles('#file', { name: fixture, mimeType: 'text/plain', buffer: bytes })
-  await c.fill('#bookTitle', title)
-  await c.fill('#bookAuthor', 'Test Author')
-  await c.check('#rights')
-  await c.click('#publish')
-  await b.locator('#rows').filter({ hasText: fixture }).waitFor()
+  await publish(c, b, fixture, title, bytes)
   const match = a.locator('#rows tr').filter({ hasText: fixture })
   assert.equal(await match.count(), 0)
   await a.waitForSelector('#searchScope:visible')
+  await checkRoute(a, 'test author', true)
   await a.fill('#query', 'test author')
   await match.waitFor()
   await volunteer(c, false)
@@ -61,25 +124,40 @@ try {
   await a.fill('#query', 'through the orchard')
   await match.waitFor()
   console.log('PASS two-hop search with both volunteers, no direct catalog entry')
-  assert.equal(relay.introductions.size, 0)
-  await match.locator('.primary').click()
-  assert.match(await a.textContent('#ask'), /Two hops through the orchard/)
-  assert.equal(await a.textContent('#downloadName'), 'File name · ' + fixture)
-  const download = a.waitForEvent('download', { timeout: 65000 })
-  await a.click('#download')
-  try {
-    const file = await download
-    assert.equal(file.suggestedFilename(), fixture)
-    assert.deepEqual(await readFile(await file.path()), bytes)
-  } catch (e) {
-    console.log(await a.textContent('#jobStatus'), errors)
-    throw e
-  }
-  assert(relay.introductions.has('a>c') && relay.introductions.has('c>a'))
+  await download(a, match, fixture, title, bytes)
+  console.log('PASS direct transfer after introduction, exact bytes')
+
+  // Model an out-of-date shard assignment. C still shares both books, but B
+  // receives no shards, so its real routing bitmap and postings are empty.
+  await a.fill('#query', '')
+  const second = 'scan-02.txt'
+  const secondTitle = 'Marigold lantern'
+  const secondBytes = Buffer.from('Second synthetic fixture. '.repeat(26000))
+  await c.evaluate(() => {
+    globalThis.staleShards = true
+  })
+  await publish(c, b, second, secondTitle, secondBytes)
+  await b.waitForFunction(
+    (file) =>
+      [...globalThis.testPeers.values()].some(
+        (p) =>
+          p.volunteer &&
+          p.shards === '0'.repeat(64) &&
+          [...p.books.values()].some((book) => book.name === file),
+      ),
+    second,
+  )
+  await checkRoute(a, 'marigold', false)
+  const fallback = a.locator('#rows tr').filter({ hasText: second })
+  assert.equal(await fallback.count(), 0)
+  await a.fill('#query', 'marigold')
+  await fallback.waitFor({ timeout: 10000 })
+  await download(a, fallback, second, secondTitle, secondBytes)
+  console.log('PASS stale negative routing mask, fallback to C via B, exact bytes')
   await volunteer(b, false)
   await a.waitForSelector('#searchScope', { state: 'hidden' })
   assert.deepEqual(errors, [])
-  console.log('PASS direct transfer after introduction, exact bytes, opt-out')
+  console.log('PASS intermediary opt-out')
 } finally {
   await relay.close()
   await rm(dir, { recursive: true, force: true })

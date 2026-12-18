@@ -148,3 +148,21 @@ test('title-only rescans update search without changing a local copy', () => {
   publish('Third')
   assert.equal(catalog.books.get(id).title, 'Mine')
 })
+
+test('live summaries past 500 remain searchable and downloadable, only offline history is pruned', async () => {
+  const catalog = new Catalog()
+  for (let i = 0; i < 11; i++) {
+    const books = Array.from({ length: 50 }, (_, j) => ({
+      ...book,
+      id: (i * 50 + j).toString(16).padStart(64, '0'),
+    }))
+    if (i === 10) books[0] = { ...book, name: 'orchard.txt' }
+    catalog.updateSource('peer:' + i, readCatalog({ books }))
+  }
+  assert.equal(catalog.books.size, 550)
+  const [match] = catalog.rows({ ...filters, query: 'orchard' }, connected)
+  assert.equal(match.id, book.id)
+  assert(match.available)
+  for (let i = 0; i < 11; i++) catalog.updateSource('peer:' + i, null)
+  assert.equal(catalog.books.size, 500)
+})

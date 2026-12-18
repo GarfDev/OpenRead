@@ -94,6 +94,7 @@ function setup(t) {
         this.dc.onopen()
       }
       close() {
+        this.dc.readyState = 'closed'
         this.closed = true
       }
     },
@@ -105,7 +106,6 @@ function setup(t) {
     },
     () => true,
     () => {},
-    () => env.wanted,
   )
   client.configure(true)
   t.after(() => client.configure(false))
@@ -114,6 +114,7 @@ function setup(t) {
   }
   async function answer(h, description = sdp) {
     await setImmediate()
+    if (!offers.some((e) => e.tags[0][1] === h.key)) await tick(625)
     const offer = offers.findLast((e) => e.tags[0][1] === h.key)
     assert.ok(offer)
     const key = v2.utils.getConversationKey(h.secret, offer.pubkey)
@@ -142,47 +143,40 @@ function setup(t) {
   return Object.assign(env, { client, relay, answer, search, tick })
 }
 
-test('encrypted hints find a later live host after misses, without evicting a transfer or a hit', async (t) => {
+test('paced handshakes reach beyond 48 repeated announcements without evicting live hosts or sending queries', async (t) => {
   const e = setup(t)
-  const hit = host({ books: [book] }),
-    other = host()
-  const first = [host({ hints: [hit.event, hit.event, other.event] }), host(), host(), host()]
-  for (const h of first) e.relay(h.event)
-  for (const h of first) await e.answer(h)
-  assert.equal(first[0].calls.filter((x) => x === 'presence').length, 1)
-  assert.ok(first.slice(1).every((h) => !h.calls.includes('presence')))
-  await e.tick()
-  assert.equal(e.offers.length, 4)
-  e.wanted = book.id
-  await e.search()
-  await e.tick()
-  assert.equal(e.offers.length, 4)
-  e.wanted = null
-  e.relay(other.presence())
-  await e.tick()
-  await e.answer(hit)
-  await e.search()
-  assert.ok(e.sources.get(hit.key).books.has(book.id))
-  await e.tick(6000)
-  assert.equal(e.peak, 4)
-  assert.equal(e.offers.length, 5)
-  assert.ok(e.offers.every((o) => o.kind === 20745))
+  const hosts = Array.from({ length: 55 }, () => host())
+  const announce = () => {
+    for (const h of hosts) e.relay(h.presence())
+  }
+  announce()
+  assert.equal(e.connections.length, 1)
+  for (const [i, h] of hosts.entries()) {
+    if (i && i % 24 === 0) announce()
+    await e.answer(h)
+    assert.equal(e.sources.size, i + 1)
+  }
+  assert.equal(e.peak, 55)
+  assert.ok(hosts.every((h) => !h.calls.includes('search')))
+  assert.ok(e.connections.every((pc) => !pc.closed))
+  assert.deepEqual(
+    e.offers.map((o) => o.tags[0][1]),
+    hosts.map((h) => h.key),
+  )
 })
 
-test('a pending connection and a hanging search do not block rotating a known miss', async (t) => {
+test('an unresponsive handshake and a pending piece transfer do not block new peers', async (t) => {
   const e = setup(t)
-  const hosts = [host(), host({ hang: true }), host(), host(), host(), host()]
+  const hosts = Array.from({ length: 7 }, () => host())
   for (const h of hosts) e.relay(h.event)
-  for (const h of hosts.slice(1, 4)) await e.answer(h)
-  await e.search()
-  await e.tick()
-  assert.equal(e.offers.at(-1).tags[0][1], hosts[4].key)
-  assert.ok(!e.connections[0].closed && !e.connections[1].closed)
-  await e.answer(hosts[4])
-  await e.search()
-  await e.tick()
-  assert.equal(e.offers.at(-1).tags[0][1], hosts[5].key)
-  assert.equal(e.peak, 4)
+  await e.answer(hosts[1])
+  const cancel = new AbortController()
+  const transfer = e.sources.get(hosts[1].key).request(book.id, 0, cancel.signal)
+  for (const h of hosts.slice(2)) await e.answer(h)
+  assert.equal(e.sources.size, 6)
+  assert.ok(!e.connections[1].closed)
+  cancel.abort()
+  await assert.rejects(transfer, { name: 'AbortError' })
 })
 
 test('ignore forged, stale, extended and oversized samples and invalid SDP before opening', async (t) => {
@@ -204,45 +198,51 @@ test('ignore forged, stale, extended and oversized samples and invalid SDP befor
   await e.answer(invalid, 'm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n')
   assert.equal(invalid.calls.length, 0)
   for (const peer of [invalid, excessive, huge]) await e.answer(peer)
+  await e.tick(1250)
   assert.equal(e.offers.length, 3)
   assert.equal(e.sources.size, 2)
 })
 
-test('a presence flood leaves room for answers and limits repeated failed dials', async (t) => {
+test('failed dials cannot exhaust the answer budget or jump over waiting peers', async (t) => {
   const e = setup(t)
-  const first = host()
-  e.relay(first.event)
-  for (let i = 0; i < 60; i++) e.relay(first.event)
-  await e.answer(first)
-  assert.equal(e.sources.size, 1)
-  await e.tick(5000)
-  for (let i = 0; i < 12; i++) {
-    e.relay(host().event)
+  const hosts = Array.from({ length: 12 }, () => host())
+  for (const h of hosts) e.relay(h.event)
+  await e.answer(hosts[0])
+  for (let i = 1; i <= 7; i++) {
+    await e.tick(625)
     e.connections.at(-1).dc.onclose()
-    await setImmediate()
+    e.relay(hosts[i].presence())
   }
-  assert.equal(e.connections.length, 9)
-  assert.equal(e.peak, 2)
+  assert.equal(e.offers.length, 8)
+  for (let i = 8; i < hosts.length; i++) await e.answer(hosts[i])
+  assert.deepEqual(
+    e.offers.map((o) => o.tags[0][1]),
+    hosts.map((h) => h.key),
+  )
+  await e.tick(625)
+  assert.equal(e.offers.at(-1).tags[0][1], hosts[2].key)
 })
 
-test('future-dated replay cannot renew a cached lease, pause drops candidates and changes keys', async (t) => {
+test('expire queued leases, reject future replays and clear all waiting peers across pause', async (t) => {
   const e = setup(t)
-  const hosts = Array.from({ length: 4 }, () => host())
-  for (const h of hosts) e.relay(h.event)
-  for (const h of hosts) await e.answer(h)
-  const future = host().presence({ created_at: now() + 25 })
+  const first = host(),
+    expired = host(),
+    future = host().presence({ created_at: now() + 25 })
+  e.relay(first.event)
+  e.relay(expired.presence({ created_at: now() - 30 }))
   e.relay(future)
-  for (let i = 0; i < 4; i++) await e.tick(8000)
+  await e.answer(first)
+  await e.tick(31000)
   e.relay(future)
-  await e.search()
-  await e.tick()
-  assert.equal(e.offers.length, 4)
+  await e.tick(1000)
+  assert.equal(e.offers.length, 1)
+  e.relay(host().event)
   e.relay(host().event)
   e.client.pause()
   e.client.resume()
-  await e.tick()
-  assert.equal(e.offers.length, 4)
-  e.relay(hosts[0].presence())
+  await e.tick(1000)
+  assert.equal(e.offers.length, 1)
+  e.relay(first.presence())
   await setImmediate()
   assert.notEqual(e.offers.at(-1).pubkey, e.offers[0].pubkey)
 })
@@ -260,88 +260,93 @@ test('a skipped large catalog preserves both query hits and misses, including af
       pad: 'x'.repeat(94000),
     }),
   })
-  const small = host({ catalog: () => ({ version: 2, revision, page: 0, pages: 1, books: [] }) })
-  const others = [small, host(), host(), host()]
   e.relay(large.event)
-  for (const h of others) e.relay(h.event)
   await e.answer(large)
-  for (const h of others.slice(0, 3)) await e.answer(h)
   await e.search()
   for (let i = 0; i < 3; i++) await e.tick(500)
   assert.ok(e.sources.get(large.key).books.has(book.id))
-  await e.tick()
-  assert.equal(e.offers.length, 4)
+  const pages = large.calls.filter((op) => op === 'catalog').length
+  await e.tick(8500)
+  assert.equal(large.calls.filter((op) => op === 'catalog').length, pages)
   large.revision = 'c'.repeat(64)
-  await e.tick(5500)
+  await e.tick(10000)
   assert.equal(e.sources.get(large.key).revision, large.revision)
   await e.search('absent')
   for (let i = 0; i < 3; i++) await e.tick(500)
   assert.equal(e.sources.get(large.key).searched, 'absent')
-  await e.tick()
-  assert.equal(e.offers.length, 5)
-  assert.ok(!small.calls.includes('search'))
 })
 
-test('repeat notifications do not extend the search deadline, clearing allows a fresh search', async (t) => {
+test('two concurrent automatic catalogs share 32 MiB with retained books, skipped peers retry after release', async (t) => {
   const e = setup(t)
-  const hosts = Array.from({ length: 4 }, () => host())
-  for (const h of hosts) e.relay(h.event)
-  for (const h of hosts) await e.answer(h)
+  const padded = () =>
+    host({
+      books: [book],
+      catalog: (page) => ({
+        version: 2,
+        revision,
+        page,
+        pages: 200,
+        books: [{ ...book, id: page.toString(16).padStart(64, '0') }],
+        pad: 'x'.repeat(94000),
+      }),
+    })
+  const first = padded(),
+    second = padded()
+  for (const h of [first, second]) e.relay(h.event)
+  await e.answer(first)
+  await e.answer(second)
+  await e.tick(500)
+  await e.tick(500)
+  assert.equal(e.sources.get(first.key).books.size, 200)
+  assert.ok(!e.sources.get(second.key).synced)
   await e.search()
-  for (let i = 0; i < 5; i++) {
-    await e.tick(10000)
-    e.client.query('orchard')
-  }
-  e.relay(host().event)
-  await e.tick()
-  assert.equal(e.offers.length, 4)
-  e.client.query('')
-  await e.search()
-  await e.tick()
-  assert.equal(e.offers.length, 5)
-})
-
-test('resume starts a fresh window for an unchanged visible query and uses only fresh peers', async (t) => {
-  const e = setup(t)
-  e.client.query('orchard')
-  e.client.pause()
-  await e.tick(60000)
-  e.client.resume()
-  const hosts = Array.from({ length: 5 }, () => host())
-  for (const h of hosts) e.relay(h.event)
-  for (const h of hosts.slice(0, 4)) await e.answer(h)
-  for (const source of e.sources.values())
-    await source.search('orchard', new AbortController().signal)
-  await e.tick()
-  assert.equal(e.offers.at(-1).tags[0][1], hosts[4].key)
-})
-
-test('an idle channel refreshes expired hints only on misses, at most once per 15 seconds', async (t) => {
-  const e = setup(t)
-  const hidden = host({ books: [book] })
-  const bridge = host({ hints: [hidden.event] })
-  const hosts = [bridge, host(), host(), host()]
-  for (const h of hosts) e.relay(h.event)
-  for (const h of hosts) await e.answer(h)
-  for (let i = 0; i < 4; i++) await e.tick(10000)
-  const samples = () => bridge.calls.filter((op) => op === 'presence').length
-  assert.equal(samples(), 1)
-  bridge.hints = []
-  await e.search()
-  await e.tick()
-  assert.equal(samples(), 2)
-  assert.equal(e.offers.length, 4)
-  await e.search('different')
-  await e.tick()
-  assert.equal(samples(), 2)
-  bridge.hints = [hidden.presence()]
+  assert.ok(e.sources.get(second.key).books.has(book.id))
+  const pages = second.calls.filter((op) => op === 'catalog').length
   await e.tick(10000)
-  await e.search('orchard')
-  await e.tick()
-  assert.equal(samples(), 3)
-  await e.tick()
-  await e.answer(hidden)
+  assert.equal(second.calls.filter((op) => op === 'catalog').length, pages)
+  e.connections[0].dc.onclose()
+  await e.tick(10000)
+  await e.tick(500)
+  await e.tick(500)
+  assert.equal(e.sources.get(second.key).books.size, 200)
+})
+
+test('queued catalogs stay searchable and responsive until a sync slot opens', async (t) => {
+  const e = setup(t)
+  const stalled = () => host({ catalog: () => undefined })
+  const later = host({
+    books: [book],
+    catalog: () => ({ version: 2, revision, page: 0, pages: 1, books: [book] }),
+  })
+  const hosts = [stalled(), stalled(), later]
+  for (const h of hosts) e.relay(h.event)
+  for (const h of hosts) await e.answer(h)
+  assert.deepEqual(later.calls, ['ping'])
   await e.search()
-  assert.ok(e.sources.get(hidden.key).books.has(book.id))
-  assert.equal(e.peak, 4)
+  assert.ok(e.sources.get(later.key).books.has(book.id))
+  await e.tick(10000)
+  assert.deepEqual(later.calls, ['ping', 'search', 'ping'])
+  e.connections[0].dc.onclose()
+  await setImmediate()
+  assert.ok(e.sources.get(later.key).synced)
+  assert.equal(later.calls.filter((op) => op === 'catalog').length, 1)
+})
+
+test('presence samples stay paced and refresh an active search after 45 seconds without sending the term', async (t) => {
+  const e = setup(t)
+  const hidden = host()
+  const bridges = Array.from({ length: 6 }, () => host({ hints: [] }))
+  for (const h of bridges) e.relay(h.event)
+  for (const h of bridges) await e.answer(h)
+  const samples = () =>
+    bridges.reduce((n, h) => n + h.calls.filter((op) => op === 'presence').length, 0)
+  assert.equal(samples(), 3)
+  for (let i = 0; i < 3; i++) await e.tick(1250)
+  assert.equal(samples(), 6)
+  e.client.query('orchard')
+  for (let i = 0; i < 48; i++) await e.tick(1250)
+  bridges[5].hints = [hidden.presence()]
+  for (let i = 0; i < 20; i++) await e.tick(1250)
+  assert.ok(e.offers.some((o) => o.tags[0][1] === hidden.key))
+  assert.ok(bridges.every((h) => !h.calls.includes('search')))
 })

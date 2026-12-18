@@ -4,7 +4,7 @@ use nostr::prelude::Event;
 use serde::Deserialize;
 use std::{sync::Arc, time::Duration};
 use tokio::{
-    sync::mpsc,
+    sync::{OwnedSemaphorePermit, mpsc},
     time::{Instant, timeout},
 };
 use webrtc::{
@@ -71,6 +71,7 @@ pub async fn serve(
     offer: Event,
     sdp: String,
     stun: bool,
+    setup: OwnedSemaphorePermit,
 ) -> Option<()> {
     let desc = description(&sdp)?;
     let (gathered, mut ready) = mpsc::channel(1);
@@ -124,6 +125,8 @@ pub async fn serve(
         })
         .await
         .ok()??;
+        // Established channels no longer compete with new handshakes.
+        drop(setup);
         tokio::select! {
             _ = incoming.recv() => {},
             _ = respond(&host, &signer, channel.as_ref()) => {}
@@ -151,6 +154,7 @@ enum Request {
 
 async fn respond(host: &Host, signer: &Signer, channel: &dyn DataChannel) -> Option<()> {
     let mut next_sample = Instant::now();
+    let mut cursor = None;
     let mut window = Instant::now();
     let (mut total, mut searches, mut manifests) = (0, 0, 0);
     loop {
@@ -179,7 +183,7 @@ async fn respond(host: &Host, signer: &Signer, channel: &dyn DataChannel) -> Opt
             Request::Presence { seq } => {
                 let data = if Instant::now() >= next_sample {
                     next_sample = Instant::now() + Duration::from_secs(15);
-                    signer.sample()
+                    signer.sample(&mut cursor)
                 } else {
                     None
                 };

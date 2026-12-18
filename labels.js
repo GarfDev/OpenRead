@@ -103,8 +103,8 @@ export const vietnamese = {
     'Seed là số nguồn có bản đầy đủ. Leech là số người đang tải. Nếu thiếu một phần, OpenRead sẽ chờ nguồn khác.',
   'Keep this tab open to seed. Only books you select can resume sharing.':
     'Giữ tab mở để seed. Chỉ những sách bạn chọn mới có thể tự chia sẻ lại.',
-  'Each group holds up to 10 people. Some networks block direct connections.':
-    'Mỗi nhóm có tối đa 10 người. Một số mạng chặn kết nối trực tiếp.',
+  'Group size depends on device and network capacity. Some networks block direct connections.':
+    'Quy mô nhóm tùy thuộc thiết bị và mạng. Một số mạng chặn kết nối trực tiếp.',
   'Your friend will join a public network. Anyone connected to you can request books you seed.':
     'Người nhận sẽ tham gia mạng công khai. Bất kỳ ai kết nối với bạn đều có thể tải sách bạn seed.',
   'Send the HTML file. Its local address only works on this device.':

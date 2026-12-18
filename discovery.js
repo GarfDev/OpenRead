@@ -2,15 +2,8 @@ import { matchesBook } from './library.js'
 import { covers } from './peer-index.js'
 import { CHUNK, REQUEST_TIMEOUT_MS, goodHash, readSummaries, summary } from './swarm.js'
 
-const FANOUT = 3
+const SEARCH_BATCH = 3
 const LIMIT = 20
-const targets = (direct, query) =>
-  [...direct]
-    .filter(([, s]) => s.volunteer && (!s.indexed || !s.coverage || covers(s.coverage, query)))
-    .sort(
-      ([, a], [, b]) => Number(!!covers(b.coverage, query)) - Number(!!covers(a.coverage, query)),
-    )
-    .slice(0, FANOUT)
 const request = (session, name, input, output) => {
   const action = session.makeAction(name, { kind: 'request' })
   action.onReceive(({ kind, byteLength }) => byteLength <= (kind === 'request' ? input : output))
@@ -64,7 +57,7 @@ export function createDiscovery({
   const find = request(session, 'find', 1536, 32 * 1024)
   const intro = request(session, 'intro', 256, 128)
   const incoming = new Set()
-  const recent = new Map()
+  const recent = new WeakMap()
   let closed = false,
     channel,
     connecting,
@@ -80,29 +73,57 @@ export function createDiscovery({
   }
   const budget = (peer, action) => {
     if (!enabled() || !direct.has(peer)) return false
-    const key = action + peer
+    const source = direct.get(peer)
+    const times = recent.get(source.request) ?? {}
     const now = performance.now()
-    if ((recent.get(key) ?? -Infinity) > now - 300) return false
-    if (recent.size >= 64) recent.delete(recent.keys().next().value)
-    recent.set(key, now)
+    if ((times[action] ?? -Infinity) > now - 300) return false
+    times[action] = now
+    recent.set(source.request, times)
     return true
   }
   async function ask(query, signal) {
     const routes = new Map()
-    const results = await Promise.allSettled(
-      targets(direct, query).map(async ([target]) => {
-        const raw = await find.request({ query, leaf: false }, { target, signal, timeoutMs: 4000 })
-        if (!Array.isArray(raw) || raw.length > LIMIT) throw Error('Invalid search result')
-        return { target, books: readSummaries(raw) }
-      }),
-    )
-    for (const r of results) {
-      if (r.status !== 'fulfilled' || !r.value.books || !direct.get(r.value.target)?.volunteer)
-        continue
-      for (const [id, b] of r.value.books) {
-        if (!matchesBook(b, query) || routes.has(id)) continue
-        routes.set(id, { target: r.value.target, book: b })
-        if (routes.size === LIMIT) return routes
+    const positive = [],
+      unknown = [],
+      stale = []
+    for (const [id, peer] of direct) {
+      if (!peer.volunteer) continue
+      if (!peer.indexed || !peer.coverage) unknown.push(id)
+      else if (covers(peer.coverage, query)) positive.push(id)
+      else stale.push(id)
+    }
+    const digest = goodHash(query)
+    async function probe(targets) {
+      const until = performance.now() + 4000
+      const results = await Promise.allSettled(
+        targets.map(async (target) => {
+          const timeoutMs = Math.floor(until - performance.now())
+          if (closed || signal.aborted || timeoutMs < 1 || !direct.get(target)?.volunteer) return
+          const raw = await find.request({ query, leaf: false }, { target, signal, timeoutMs })
+          if (performance.now() > until || !Array.isArray(raw) || raw.length > LIMIT) return
+          return readSummaries(raw)
+        }),
+      )
+      if (closed || signal.aborted) return
+      const peers = [...direct.values()]
+      for (const [i, result] of results.entries()) {
+        const target = targets[i]
+        if (result.status !== 'fulfilled' || !result.value || !direct.get(target)?.volunteer)
+          continue
+        for (const [id, book] of result.value) {
+          if (routes.has(id) || (digest ? id !== query : !matchesBook(book, query))) continue
+          if (!digest && peers.some((peer) => peer.books.has(id))) continue
+          routes.set(id, { target, book })
+          if (routes.size === LIMIT) return
+        }
+      }
+    }
+    // A stale bitmap changes priority, never eligibility. Stop disclosing the
+    // query once a wave yields a usable result.
+    for (const group of [positive, unknown, stale]) {
+      for (let i = 0; i < group.length; i += SEARCH_BATCH) {
+        if (closed || signal.aborted || routes.size) return routes
+        await probe(group.slice(i, i + SEARCH_BATCH))
       }
     }
     return routes

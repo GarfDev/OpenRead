@@ -64,3 +64,87 @@ test('title is bounded metadata and never replaces the pinned filename', async (
   for (const title of ['a'.repeat(161), 'x\u202Efdp', 'foo\nbar', 123, '  '])
     assert.equal(readSummaries([{ ...summary, title }]).get(id).title, undefined)
 })
+
+test('host probes stop at a hit, resume after loss and cover late hosts without repeating misses', async () => {
+  const { hostSearch } = await import('../host-search.js')
+  const peers = new Map()
+  const add = (n) =>
+    peers.set(n, { rtcHost: String(n), search: () => {}, revision: 'a', books: new Map() })
+  for (let n = 0; n < 40; n++) add(n)
+  const calls = []
+  let active = 0,
+    peak = 0
+  const controller = new AbortController()
+  const run = hostSearch(peers, 'test', controller.signal, async (s) => {
+    calls.push(s.rtcHost)
+    peak = Math.max(peak, ++active)
+    await Promise.resolve()
+    active--
+    if (s.rtcHost === '34') {
+      s.books = new Map([[id, summary]])
+      return 1
+    }
+    return 0
+  })
+  await Promise.all([run(), run()])
+  assert.equal(peak, 3)
+  assert.equal(calls.length, 36)
+  add(40)
+  await run()
+  assert.equal(calls.length, 36)
+  peers.delete(34)
+  await run()
+  assert.equal(calls.length, 41)
+  peers.get(40).revision = 'b'
+  await run()
+  assert.equal(calls.length, 42)
+  controller.abort()
+  add(41)
+  await run()
+  assert.equal(calls.length, 42)
+})
+
+test('a corrupt advertised source cannot suppress digest recovery from a late search-only host', async () => {
+  const { hostSearch } = await import('../host-search.js')
+  const { bookMeta, makeTransfer, receive } = await import('../swarm.js')
+  const book = await bookMeta(new File(['good'], 'late.txt'))
+  const job = makeTransfer(book, false)
+  const peers = new Map([
+    [
+      'bad',
+      { rtcHost: 'bad', books: new Map([[book.id, book]]), request: async () => new Uint8Array(4) },
+    ],
+  ])
+  const calls = []
+  const recover = hostSearch(
+    peers,
+    book.id,
+    job.controller.signal,
+    async (source) => {
+      calls.push(source.rtcHost)
+      source.books.set(book.id, book)
+      job.wake?.()
+      return 1
+    },
+    true,
+  )
+  const waiting = Promise.withResolvers()
+  const result = receive(job, {
+    peers,
+    progress: () => {},
+    waiting: () => waiting.resolve(recover()),
+  })
+  await waiting.promise
+  assert.ok(job.wake)
+  peers.set('new', {
+    rtcHost: 'new',
+    revision: 'v1',
+    search: () => {},
+    books: new Map(),
+    request: async () => new TextEncoder().encode('good'),
+  })
+  await recover()
+  await result
+  assert.deepEqual(calls, ['new'])
+  assert.equal(new TextDecoder().decode(job.bytes), 'good')
+})

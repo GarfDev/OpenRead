@@ -1,3 +1,4 @@
+import { hostSearch } from './host-search.js'
 import { rtcHosts } from './rtc-hosts.js'
 import { relayPanel } from './relay-panel.js'
 import { sampleStories } from './stories.js'
@@ -54,8 +55,14 @@ const rtc = createPeerNetwork({
   onSource: updateSource,
   onChange: refresh,
   onVolunteers: () => {
-    if (job?.book && !library.hasFullSource(job.id))
-      rtc.discovery?.recover(job.id, job.controller.signal)
+    if (job?.book && !library.hasFullSource(job.id) && rtc.discovery && !job.recovering) {
+      const transfer = job
+      transfer.recovering = rtc.discovery
+        .recover(transfer.id, transfer.controller.signal)
+        .finally(() => {
+          transfer.recovering = null
+        })
+    }
     searchNetwork()
   },
   onSendError: () =>
@@ -156,7 +163,6 @@ const nativeHosts = rtcHosts(
   (revision) =>
     ![...peers.values()].some((s) => s.origin && s.revision === revision && s.books.size),
   catalogProgress,
-  () => job?.id,
 )
 const webSeeds = new Map()
 let hostList = []
@@ -168,9 +174,9 @@ try {
   /* Remote hosts must use HTTPS. */
 }
 
-let searchTimer, pendingSearch, issuedQuery, composingQuery
+let searchTimer, pendingSearch, searchRust, composingQuery
 function searchNetwork(immediate = false) {
-  issuedQuery = ''
+  searchRust = null
   clearTimeout(searchTimer)
   pendingSearch?.abort()
   const sources = [...peers.values()].filter((source) => source.search)
@@ -193,16 +199,19 @@ function searchNetwork(immediate = false) {
   }
   searchTimer = setTimeout(
     async () => {
-      issuedQuery = query
+      searchRust = hostSearch(peers, query, signal, (source) => source.search(query, signal))
       nativeHosts.query(query)
-      if (!sources.length || signal.aborted) return
-      text('searchScope', t('Searching connected sources…', 'Đang tìm trên các nguồn…'))
-      const results = await Promise.allSettled(
-        sources.map((source) => source.search(query, signal)),
-      )
       if (signal.aborted) return
-      const failed = results.some((r) => r.status === 'rejected')
-      const limited = results.some((r) => r.value === 50)
+      text('searchScope', t('Searching connected sources…', 'Đang tìm trên các nguồn…'))
+      const [rust, results] = await Promise.all([
+        searchRust(),
+        Promise.allSettled(
+          sources.filter((s) => !s.rtcHost).map((source) => source.search(query, signal)),
+        ),
+      ])
+      if (signal.aborted) return
+      const failed = rust.failed || results.some((r) => r.status === 'rejected')
+      const limited = rust.limited || results.some((r) => r.value === 50)
       text(
         'searchScope',
         failed
@@ -295,6 +304,7 @@ async function recoverProvider(key, source, transfer) {
       return
     current.books.set(book.id, match)
     updateSource(key, current)
+    return 1
   } catch {
     // Another source or the next catalog refresh can still recover this download.
   }
@@ -305,19 +315,15 @@ function hostChanged(key, source) {
   updateSource(key, source)
   showHosts()
   if (
+    source?.synced !== previous?.synced ||
     source?.search !== previous?.search ||
     source?.revision !== previous?.revision ||
     source?.indexRevision !== previous?.indexRevision
   ) {
-    if (source && job) recoverProvider(key, source, job)
-    // Rotation must not abort other hosts or repeat the same volunteer search.
-    if (issuedQuery && (source?.rtcHost || previous?.rtcHost)) {
+    if (source?.origin && job) recoverProvider(key, source, job)
+    if (source?.rtcHost || previous?.rtcHost) {
       show('searchScope', !!rtc.discovery || [...peers.values()].some((s) => s.search))
-      const { signal } = pendingSearch
-      source?.search(issuedQuery, signal).catch(() => {
-        if (!signal.aborted && peers.get(key)?.search === source.search)
-          text('searchScope', t('Some sources did not respond.', 'Một số nguồn chưa trả lời.'))
-      })
+      searchRust?.()
     } else searchNetwork()
   }
 }
@@ -730,7 +736,15 @@ async function download(id, reseed, restored) {
     )
   }
   job = transfer
-  for (const [key, source] of peers) if (source.lookup) recoverProvider(key, source, transfer)
+  transfer.findRust = hostSearch(
+    peers,
+    id,
+    transfer.controller.signal,
+    (source) => recoverProvider('rtc:' + source.rtcHost, source, transfer),
+    true,
+  )
+  for (const [key, source] of peers)
+    if (source.origin && source.lookup) recoverProvider(key, source, transfer)
   text('jobName', bookTitle(b))
   text('jobStatus', t('Connecting to sources…', 'Đang kết nối nguồn…'))
   warn('')
@@ -750,14 +764,16 @@ async function download(id, reseed, restored) {
   try {
     const result = await receive(transfer, {
       peers,
-      waiting: (count) =>
+      waiting: (count) => {
+        transfer.findRust()
         text(
           'jobStatus',
           count +
             '/' +
             b.parts.length +
             t(' pieces · Waiting for sources…', ' phần · Đang chờ nguồn…'),
-        ),
+        )
+      },
       progress: (count, numSources, index) => {
         checkpointPiece(transfer, index)
         $('progress').value = count / b.parts.length
@@ -789,6 +805,7 @@ async function download(id, reseed, restored) {
     text('jobStatus', downloadError(err))
     show('cancel', false)
   } finally {
+    transfer.controller.abort()
     rtc.finishDiscovery()
     forgetCheckpoint(transfer)
     job = null

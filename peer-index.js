@@ -65,3 +65,18 @@ export function buildIndex(direct) {
     },
   }
 }
+
+// A new shard assignment can arrive after the listing. Check only the public
+// summaries already in this room, without forwarding the request.
+export function findNearby(direct, query, exclude, limit) {
+  const hits = new Map()
+  const digest = goodHash(query)
+  for (const [id, peer] of direct) {
+    if (id === exclude || !peer.volunteer) continue
+    for (const book of peer.books.values()) {
+      if (digest ? book.id === query : matchesBook(book, query)) hits.set(book.id, book)
+      if (hits.size === limit) return [...hits.values()]
+    }
+  }
+  return [...hits.values()]
+}

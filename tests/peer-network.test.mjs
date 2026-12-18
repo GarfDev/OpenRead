@@ -42,7 +42,7 @@ function fakeRoom() {
     },
   }
 }
-function setup(sockets = {}) {
+function setup(sockets = {}, wanted = '') {
   const catalog = new Catalog()
   const rooms = []
   const rtc = createPeerNetwork({
@@ -56,7 +56,7 @@ function setup(sockets = {}) {
     onSource: (id, source) => catalog.updateSource(id, source),
     onChange: () => {},
     onSendError: assert.fail,
-    snapshot: () => catalog.announcement(),
+    snapshot: () => catalog.announcement(wanted),
     readPiece: (req) => catalog.readPiece(req),
   })
   return { rtc, catalog, rooms }
@@ -260,4 +260,183 @@ test('relay rows show observed acknowledgements and reset on reconnect', async (
   assert(!row().read && !row().write)
   rtc.disconnect()
   assert.deepEqual(rtc.pollStatus().relayList, [])
+})
+
+async function routed(t, masks, wanted) {
+  const { rtc, rooms, catalog } = setup({}, wanted)
+  await rtc.connect()
+  t.after(() => rtc.disconnect())
+  const [room] = rooms
+  const { routing, find, catalog: list } = room.actions
+  for (const [peerId, mask] of Object.entries(masks)) {
+    room.join({ peerId })
+    list.message(
+      { items: [], volunteer: mask !== 'off', indexVersion: mask === 'legacy' ? undefined : 1 },
+      { peerId },
+    )
+    if (typeof mask === 'boolean')
+      routing.message(new Uint8Array(1024).fill(mask ? 255 : 0), { peerId })
+  }
+  const controller = new AbortController()
+  const asked = []
+  const discovery = rtc.discovery
+  const search = () => discovery.search('test', controller.signal)
+  function reply(fn) {
+    find.request = async (data, options) => {
+      asked.push(options.target)
+      assert.equal(data.leaf, false)
+      assert.equal(options.signal, controller.signal)
+      return fn(options, data.query)
+    }
+  }
+  return { rtc, room, catalog, discovery, controller, asked, search, reply }
+}
+
+test('continue in waves after a stale negative mask after invalid and failed positive routes', async (t) => {
+  const { asked, reply, search, catalog } = await routed(t, {
+    old: false,
+    a: true,
+    b: true,
+    other: false,
+  })
+  let clock = 0
+  t.mock.method(performance, 'now', () => clock)
+  const timeouts = []
+  reply(async ({ target, timeoutMs }) => {
+    timeouts.push(timeoutMs)
+    if (target === 'a') throw Error('gone')
+    if (target === 'b') {
+      clock += 1600
+      return [{ ...book, size: -1 }]
+    }
+    return [book]
+  })
+  assert.equal(await search(), 1)
+  assert.deepEqual(asked, ['a', 'b', 'old', 'other'])
+  assert.deepEqual(timeouts, [4000, 4000, 4000, 4000])
+  assert.ok(catalog.sources.get('discovery').books.has(book.id))
+})
+
+test('stop after valid legacy or unknown hits before disclosing to negative routes', async (t) => {
+  const { asked, reply, search, catalog } = await routed(t, {
+    private: 'off',
+    a: 'legacy',
+    b: 'unknown',
+    c: false,
+    d: false,
+  })
+  const books = Array.from({ length: 21 }, (_, i) => ({
+    ...book,
+    id: i.toString(16).padStart(64, '0'),
+  }))
+  reply(({ target }) =>
+    target === 'a' ? books : target === 'b' ? books.slice(0, 10) : books.slice(1),
+  )
+  assert.equal(await search(), 10)
+  assert.deepEqual(asked, ['a', 'b'])
+  assert.ok(!catalog.sources.get('discovery').books.has(books[20].id))
+})
+
+test('all-positive routing retains three choices, rejects unrelated answers and late opt-outs', async (t) => {
+  const { room, asked, reply, search } = await routed(t, { a: true, b: true, c: true, d: true })
+  reply(({ target }) => {
+    if (target === 'a') room.drop({ peerId: target })
+    if (target === 'b')
+      room.actions.catalog.message({ items: [], volunteer: false }, { peerId: target })
+    return target === 'c' ? [{ ...book, name: 'other.txt' }] : [book]
+  })
+  assert.equal(await search(), 1)
+  assert.deepEqual(asked, ['a', 'b', 'c', 'd'])
+})
+
+test('recheck volunteers between waves and ignore a withdrawn hit or directly visible duplicate', async (t) => {
+  const { room, asked, reply, search } = await routed(t, {
+    a: true,
+    b: true,
+    c: false,
+    d: 'legacy',
+    e: 'off',
+  })
+  room.actions.catalog.message({ items: [book] }, { peerId: 'e' })
+  reply(({ target }) => {
+    if (target === 'a') {
+      room.drop({ peerId: 'a' })
+      room.actions.catalog.message({ items: [] }, { peerId: 'c' })
+    }
+    return target === 'b' ? [book] : [{ ...book, id: 'c'.repeat(64) }]
+  })
+  assert.equal(await search(), 1)
+  assert.deepEqual(asked, ['a', 'b', 'd'])
+})
+
+test('a canceled search or closed session never sends the fallback or publishes a result', async (t) => {
+  for (const mode of ['abort', 'close']) {
+    const { asked, reply, search, controller, rtc, catalog } = await routed(t, {
+      a: true,
+      b: 'legacy',
+    })
+    const pending = Promise.withResolvers()
+    reply(() => pending.promise)
+    const result = search()
+    if (mode === 'abort') controller.abort()
+    else rtc.disconnect()
+    pending.resolve([])
+    assert.equal(await result, undefined)
+    assert.deepEqual(asked, ['a'])
+    assert.ok(!catalog.sources.has('discovery'))
+    await search()
+    assert.deepEqual(asked, ['a'])
+  }
+})
+
+test('digest recovery ignores filename bait and uses the exact id via fallback', async (t) => {
+  const { asked, reply, controller, discovery, catalog } = await routed(
+    t,
+    { a: true, b: false },
+    book.id,
+  )
+  reply(({ target }, query) => {
+    assert.equal(query, book.id)
+    return target === 'a' ? [{ ...book, name: book.id + '.txt', id: 'd'.repeat(64) }] : [book]
+  })
+  await discovery.recover(book.id, controller.signal)
+  assert.deepEqual(asked, ['a', 'b'])
+  assert.ok(catalog.sources.get('discovery').books.has(book.id))
+})
+
+test('the third advertised route stays ahead of earlier negatives, then legacy takes priority on a miss', async (t) => {
+  const { room, asked, reply, search } = await routed(t, {
+    a: false,
+    b: 'legacy',
+    f: true,
+    g: true,
+    h: true,
+  })
+  reply(({ target }) => (target === 'h' || target === 'b' ? [book] : []))
+  assert.equal(await search(), 1)
+  assert.deepEqual(asked, ['f', 'g', 'h'])
+  room.drop({ peerId: 'h' })
+  asked.length = 0
+  assert.equal(await search(), 1)
+  assert.deepEqual(asked, ['f', 'g', 'b'])
+})
+
+test('cover every eligible volunteer on misses and stop before a later wave on a hit', async (t) => {
+  const masks = Object.fromEntries(Array.from({ length: 42 }, (_, i) => ['p' + i, true]))
+  const { asked, reply, search } = await routed(t, masks)
+  let active = 0,
+    peak = 0
+  reply(async ({ target }) => {
+    peak = Math.max(peak, ++active)
+    await Promise.resolve()
+    active--
+    return target === 'p37' ? [book] : []
+  })
+  assert.equal(await search(), 1)
+  assert.deepEqual(asked, Object.keys(masks).slice(0, 39))
+  assert.equal(peak, 3)
+  asked.length = 0
+  reply(() => [])
+  assert.equal(await search(), 0)
+  assert.deepEqual(asked, Object.keys(masks))
 })

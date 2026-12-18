@@ -1,4 +1,11 @@
-import { ROUTING_BYTES, assignments, buildIndex, validMask, fullMask } from './peer-index.js'
+import {
+  ROUTING_BYTES,
+  assignments,
+  buildIndex,
+  findNearby,
+  validMask,
+  fullMask,
+} from './peer-index.js'
 import { createDiscovery } from './discovery.js'
 import {
   CHUNK,
@@ -121,7 +128,6 @@ export function createPeerNetwork({
         {
           appId: 'openread-p2p-v3',
           identity: 'none',
-          maxUsers: 10,
           maxReceiveBytes: MAX_CATALOG_BYTES + 4 * CHUNK,
         },
         'community',
@@ -197,6 +203,7 @@ export function createPeerNetwork({
       const peer = direct.get(peerId)
       if (!active() || !peer || !(mask instanceof Uint8Array) || mask.length !== ROUTING_BYTES)
         return
+      if (peer.coverage?.every((byte, i) => byte === mask[i])) return
       peer.coverage = mask
       if (peer.volunteer) onVolunteers()
     })
@@ -210,7 +217,10 @@ export function createPeerNetwork({
       publishRoutes()
     }
     room.discovery = createDiscovery({
-      lookup: (query, exclude, limit) => index.find(query, exclude, limit),
+      lookup(query, exclude, limit) {
+        const hits = index.find(query, exclude, limit)
+        return hits.length ? hits : findNearby(direct, query, exclude, limit)
+      },
       session,
       joinRoom,
       direct,
@@ -223,8 +233,13 @@ export function createPeerNetwork({
     function update(peerId, data) {
       const source = {
         ...data,
-        request: (id, index, signal) =>
-          piece.request({ id, index }, { target: peerId, timeoutMs: REQUEST_TIMEOUT_MS, signal }),
+        request:
+          direct.get(peerId)?.request ??
+          ((id, index, signal) =>
+            piece.request(
+              { id, index },
+              { target: peerId, timeoutMs: REQUEST_TIMEOUT_MS, signal },
+            )),
       }
       direct.set(peerId, source)
       onSource('peer:' + peerId, source)
@@ -256,7 +271,7 @@ export function createPeerNetwork({
         volunteer: accepts,
         indexed,
         shards,
-        coverage: previous.coverage,
+        coverage: accepts ? previous.coverage : undefined,
       })
       if (volunteer && postingsChanged(previous, data.books, shards)) room.reindex()
       if (!!previous.indexed !== indexed) announce()

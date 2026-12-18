@@ -1,7 +1,7 @@
 import { searchFields, bookTitle, byDate, inCategory } from './library.js'
 import { CHUNK, MAX_BOOKS, goodHash, sameListing, sameContent, snapshot, type } from './swarm.js'
 
-const MAX_PEER_BOOKS = 500
+const MAX_OFFLINE_BOOKS = 500
 
 // Own the local files and public source snapshots for one tab. Only complete,
 // explicitly selected copies are eligible for either announcement or upload.
@@ -11,14 +11,14 @@ export class Catalog {
   seeds = new Set()
   samples = new Set()
   sources = new Map()
-  // Bound unsolicited peer entries separately. A large HTTP library cannot crowd out WebRTC.
-  #peerBooks = new Set()
+  // Retain only a bounded history of unavailable listings. Live sources stay searchable.
+  #offline = new Set()
   #ordered
 
   // Call only after the complete file has passed screening. A download can
   // finish after another action took the last seed slot.
   addVerified(book, file, { share = false, sample = false } = {}) {
-    this.#peerBooks.delete(book.id)
+    this.#offline.delete(book.id)
     this.books.set(book.id, book)
     this.local.set(book.id, file)
     if (sample) this.samples.add(book.id)
@@ -83,27 +83,30 @@ export class Catalog {
       source.books.set(activeId, previous.books.get(activeId))
     if (source) this.sources.set(key, source)
     else this.sources.delete(key)
-    if (previous?.origin || previous?.ephemeral) {
-      for (const id of previous.books.keys()) {
+    if (previous) {
+      const removed = new Set(previous.books.keys())
+      if (previous.partial) removed.add(previous.partial.book.id)
+      for (const id of removed) {
         if (
-          !source?.books.has(id) &&
-          !this.local.has(id) &&
-          id !== activeId &&
-          !this.hasFullSource(id)
-        ) {
-          this.books.delete(id)
-          this.#peerBooks.delete(id)
-        }
+          source?.books.has(id) ||
+          source?.partial?.book.id === id ||
+          this.local.has(id) ||
+          id === activeId ||
+          this.hasFullSource(id)
+        )
+          continue
+        if (previous.origin || previous.ephemeral) this.books.delete(id)
+        else this.#offline.add(id)
+      }
+      while (this.#offline.size > MAX_OFFLINE_BOOKS) {
+        const id = this.#offline.values().next().value
+        this.#offline.delete(id)
+        if (id !== activeId && !this.local.has(id) && !this.hasFullSource(id)) this.books.delete(id)
       }
     }
     if (!source) return
     for (const book of source.books.values())
-      this.remember(
-        book,
-        activeId,
-        !!source.origin || !!source.ephemeral,
-        previous?.books.get(book.id),
-      )
+      this.remember(book, activeId, previous?.books.get(book.id))
     if (source.partial && !this.books.has(source.partial.book.id))
       this.remember(source.partial.book, activeId)
   }
@@ -116,9 +119,10 @@ export class Catalog {
     return false
   }
 
-  remember(book, activeId, fromHost = false, previous) {
+  remember(book, activeId, previous) {
     this.#ordered = null
     const { id } = book
+    this.#offline.delete(id)
     if (this.local.has(id) || activeId === id) return
     const known = this.books.get(id)
     if (sameListing(known, book)) {
@@ -138,15 +142,6 @@ export class Catalog {
       return
     }
     if (known && this.hasFullSource(id)) return
-    if (!known && !fromHost && this.#peerBooks.size >= MAX_PEER_BOOKS) {
-      const stale = [...this.#peerBooks].find(
-        (key) => !this.local.has(key) && key !== activeId && !this.hasFullSource(key),
-      )
-      if (!stale) return
-      this.books.delete(stale)
-      this.#peerBooks.delete(stale)
-    }
-    if (!known && !fromHost) this.#peerBooks.add(id)
     this.books.set(id, book)
   }
 

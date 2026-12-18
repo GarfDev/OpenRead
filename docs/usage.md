@@ -24,7 +24,7 @@ Add **Author** to group files under a title. For a translation, enter the origin
 
 Search by title, original title, author, ISBN, filename or a full SHA-256 digest. OpenRead automatically loads the full catalog of each configured web host. You can search and filter all loaded listings. The table displays 100 groups per page. Downloading a book is a separate action.
 
-After a 350 ms pause, OpenRead sends queries of 3–192 characters to compatible hosts and volunteer peers up to two hops away. They can record your terms. Each remote search can return 50 matches per host. This limit does not apply to local filtering. Volunteers can add 20 more in total. A missing result may mean the source is offline or outside search range.
+After a 350 ms pause, OpenRead sends queries of 3–192 characters to compatible hosts and volunteer peers up to two hops away. They can record your terms. Each remote search can return 50 matches per host. This limit does not apply to local filtering. Volunteers can add 20 more in total. A missing result may mean the source is offline or outside search range. Rust hosts without synced catalogs and volunteer peers are queried in separate batches of three. On a miss all eligible peers may see your query. Changing or clearing it cancels further batches.
 
 **Hosts → Help peers search** is on by default. Your tab indexes shared titles in memory and accepts introductions for books you seed. Turn it off and save to clear the index and close incoming introductions. File sharing has separate controls.
 
@@ -48,7 +48,7 @@ Scan downloads before opening them. A matching SHA-256 confirms the bytes match 
 | ----------- | ------------------------------------------------------------------------------------------- |
 | File        | 250 MiB. Both peers need v0.13 or later above 20 MiB. Large scans can exceed mobile memory. |
 | Browser tab | One download and up to 50 seeded books at a time                                            |
-| Group       | 10 participants                                                                             |
+| Group       | Limited by device and network capacity                                                      |
 | Results     | 100 per page                                                                                |
 | Formats     | EPUB, PDF, TXT, MD, FB2, MOBI, AZW, AZW3, DJVU, DJV, CBZ, RTF, DOCX, ODT                    |
 
@@ -65,4 +65,4 @@ Put only books you may redistribute in that folder. Open [the local catalog](htt
 
 ### Find a Rust host automatically
 
-Use v0.16.0 or later on both devices. Run `./openread-host --share ./public-books --p2p` to make the entire indexed folder publicly searchable and downloadable. In Chrome, keep **Hosts → Find public WebRTC hosts** enabled. With v0.16.1 on both ends, you can browse without typing a search. If a catalog exceeds 32 MiB of metadata or the host uses v0.16.0, search for at least three characters or add the HTTPS host for full browsing. A Rust WebRTC label identifies a direct source. Discovery needs a shared relay. Some networks block the direct connection.
+Use v0.16.0 or later on both devices. Run `./openread-host --share ./public-books --p2p` to make the entire indexed folder publicly searchable and downloadable. In Chrome, keep **Hosts → Find public WebRTC hosts** enabled. With v0.16.1 on both ends, you can browse without typing a search. If the shared 32 MiB RTC metadata budget is exhausted or the host uses v0.16.0, search for at least three characters or add the HTTPS host for full browsing. A Rust WebRTC label identifies a direct source. Discovery needs a shared relay. Some networks block the direct connection.

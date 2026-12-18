@@ -45,7 +45,7 @@ Hãy quét tệp trước khi mở. Mã SHA-256 khớp chỉ xác nhận bạn n
 ## Giới hạn
 
 - Mỗi tệp tối đa 250 MiB. Với tệp trên 20 MiB, cả hai máy cần v0.13 trở lên. Sách scan lớn có thể vượt bộ nhớ của điện thoại hoặc iPad.
-- Mỗi tab tải một cuốn và seed tối đa 50 cuốn cùng lúc. Mỗi nhóm có tối đa 10 người.
+- Mỗi tab tải một cuốn và seed tối đa 50 cuốn cùng lúc. Số kết nối tùy tài nguyên thiết bị và mạng. Nếu chưa tìm thấy, các đợt tìm kiếm tiếp theo có thể gửi từ khóa tới mọi peer tự nguyện.
 - Mỗi trang hiển thị tối đa 100 kết quả. Xem [định dạng hỗ trợ](usage.md#library-and-limits).
 
 ## Chạy host riêng
@@ -67,4 +67,4 @@ Dùng HTML và Rust từ bản v0.16.0 trở lên. Chỉ chọn thư mục dành
 ./openread-host --share ./public-books --p2p
 ```
 
-Bất kỳ peer nào kết nối được đều có thể tìm và tải các tệp đã lập chỉ mục, kể cả tệp thêm sau này. Trên Chrome, bật **Host → Tìm host WebRTC công khai** để tự nhận danh mục khi cả hai bên dùng v0.16.1 trở lên. Với host v0.16.0 hoặc danh mục có hơn 32 MiB dữ liệu mô tả, nhập ít nhất ba ký tự để tìm hoặc thêm địa chỉ HTTPS của host để duyệt toàn bộ kho. Dòng **Rust · WebRTC** báo đã kết nối. Mã nguồn bên dưới tên sách giúp đối chiếu với danh sách host. Không cần nhập IP hoặc mở trình duyệt trên máy chạy Rust. Hai bên cần ít nhất một relay chung. Một số mạng chặn kết nối trực tiếp vì không có TURN. Dừng bằng Ctrl-C.
+Bất kỳ peer nào kết nối được đều có thể tìm và tải các tệp đã lập chỉ mục, kể cả tệp thêm sau này. Trên Chrome, bật **Host → Tìm host WebRTC công khai** để tự nhận danh mục khi cả hai bên dùng v0.16.1 trở lên. Với host v0.16.0 hoặc khi hết ngân sách 32 MiB dùng chung cho các danh mục WebRTC, nhập ít nhất ba ký tự để tìm hoặc thêm địa chỉ HTTPS của host để duyệt toàn bộ kho. Dòng **Rust · WebRTC** báo đã kết nối. Mã nguồn bên dưới tên sách giúp đối chiếu với danh sách host. Không cần nhập IP hoặc mở trình duyệt trên máy chạy Rust. Hai bên cần ít nhất một relay chung. Một số mạng chặn kết nối trực tiếp vì không có TURN. Dừng bằng Ctrl-C.
