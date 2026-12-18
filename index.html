@@ -961,7 +961,7 @@
       <button id="nextPage">Next</button>
     </div>
     <div id="moreHosts" class="links" hidden></div>
-    <footer><span id="version">OpenRead · v0.18.0 · MIT</span></footer>
+    <footer><span id="version">OpenRead · v0.19.0 · MIT</span></footer>
   </main>
   <dialog id="disclaimer" aria-labelledby="disclaimerTitle">
     <h2 id="disclaimerTitle" tabindex="-1" autofocus>Your responsibilities</h2>
@@ -1021,6 +1021,9 @@
       you seed. Peers may see your IP.</small
     >
     <ul id="hostList"></ul>
+    <p id="replicaUsage"></p>
+    <ul id="replicaList" aria-live="polite"></ul>
+    <button id="clearReplicas" hidden>Withdraw all replicas</button>
     <div role="alert" id="hostError"></div>
     <div class="tools">
       <button data-close>Cancel</button><button id="saveHosts" class="primary">Save</button>
@@ -1129,6 +1132,18 @@
     <p id="fileName"></p>
     <p id="info"></p>
     <small id="hash"></small>
+    <section id="replicaOffer" hidden>
+      <p>
+        Help keep three copies online. This tab will fetch, verify and publicly share this file in
+        memory until you withdraw it in Hosts or leave the page. The shared quota is 64 MiB.
+      </p>
+      <label
+        ><input type="checkbox" autocomplete="off" id="replicaRights" /> I have permission to
+        download and redistribute this file.</label
+      >
+      <button id="replicaApprove" disabled>Keep a session replica</button>
+      <small role="alert" id="replicaError"></small>
+    </section>
     <p id="copyNotice" hidden>
       Only seed books you may share. Removing this copy leaves files in Downloads and on other
       devices.

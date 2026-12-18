@@ -66,3 +66,11 @@ Put only books you may redistribute in that folder. Open [the local catalog](htt
 ### Find a Rust host automatically
 
 Use v0.16.0 or later on both devices. Run `./openread-host --share ./public-books --p2p` to make the entire indexed folder publicly searchable and downloadable. In Chrome, keep **Hosts → Find public WebRTC hosts** enabled. With v0.16.1 on both ends, you can browse without typing a search. If the shared 32 MiB RTC metadata budget is exhausted or the host uses v0.16.0, search for at least three characters or add the HTTPS host for full browsing. A Rust WebRTC label identifies a direct source. Discovery needs a shared relay. Some networks block the direct connection.
+
+## Session replicas
+
+Open a book's title and check the filename, size and SHA-256 digest. For a book offered by a directly connected browser, confirm that you may download and redistribute it, then choose **Keep a session replica**. The tab collects and verifies its own copy if fewer than three matching complete copies are advertised, including the original. Advertisements are estimates. They cannot prove that peers are independent or will stay available.
+
+**Hosts** shows the reserved space and each file's status. **Withdraw** removes a single approval and its bytes. **Withdraw all replicas** clears the tab's list immediately, even if you later cancel the Hosts dialog. Leaving the page also clears it. No replica is restored on reload or saved to Downloads. Other recipients may retain copies.
+
+The quota is 64 MiB of approved file contents per tab. Personal seeds take priority within the 50-file announcement format. A file can pass all integrity and content checks and still be unsafe. Only approve files you trust and have permission to distribute.

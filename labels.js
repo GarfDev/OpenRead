@@ -1,4 +1,10 @@
 export const vietnamese = {
+  'Withdraw all replicas': 'Thu hồi mọi bản sao',
+  'Keep a session replica': 'Giữ bản sao trong phiên',
+  'I have permission to download and redistribute this file.':
+    'Tôi có quyền tải và phân phối lại tệp này.',
+  'Help keep three copies online. This tab will fetch, verify and publicly share this file in memory until you withdraw it in Hosts or leave the page. The shared quota is 64 MiB.':
+    'Giúp duy trì ba bản trực tuyến. Tab này sẽ tải, xác minh và chia sẻ công khai tệp trong bộ nhớ đến khi bạn thu hồi trong mục Host hoặc rời trang. Hạn mức chung là 64 MiB.',
   'Connected relays': 'Các relay đã kết nối',
   Previous: 'Trang trước',
   Next: 'Trang sau',

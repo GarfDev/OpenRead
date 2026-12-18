@@ -108,3 +108,7 @@ A web seed is an independent read-only source. Browsers check their own HTTPS or
 - `GET /openread/v1/pieces/{sha256}/{index}` returns raw bytes for a zero-based index, at most 262,144 bytes. The final piece can be shorter. Unknown, changed and missing pieces return 404. Busy hosts may return 503. The client applies the same pinned piece and whole-file hash checks as for WebRTC.
 - Catalog refreshes normally occur every 30 seconds. Requests omit credentials, refuse redirects and time out after 12 seconds. An unavailable source can return on a later poll. Removing a configured origin cancels its pending requests. The origin that serves the page is checked automatically.
 - `GET /` serves the browser app, `GET /OpenRead.html` downloads the same bytes and `GET /healthz` tests HTTP liveness.
+
+## Browser session replicas (0.19)
+
+A replica uses the existing catalog, manifest and piece messages. No new permission field travels over the network. A local approval pins the digest, filename and length of a direct browser listing. Partial downloads, host indexes and introductions do not count toward the target of three advertised full copies. Only direct browser peers supply replica bytes. The client reserves up to 64 MiB of file contents in total before copying, processes one file at a time, checks every piece and the whole digest, and screens the file before announcing it. This quota excludes transient buffers. Personal seeds take precedence within the 50-entry wire format. A session approval and its bytes are never written to storage or a checkpoint.

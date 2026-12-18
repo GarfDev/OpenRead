@@ -15,12 +15,14 @@ import {
   checkpointPiece,
 } from './storage.js'
 import { t, preferences } from './preferences.js'
+import { createReplicas } from './replicas.js'
 import { Catalog } from './catalog.js'
 import { createCatalogView } from './catalog-view.js'
 import { createPeerNetwork } from './peer-network.js'
 import { $, text, show, genreLabel, pubDate, fmt, amount } from './ui.js'
 import {
   CHUNK,
+  snapshot,
   resolveManifest,
   sameListing,
   formats,
@@ -48,6 +50,14 @@ import { joinRoom, getRelaySockets } from 'trystero'
 const library = new Catalog()
 const { books: catalog, local, seeds, samples, sources: peers } = library
 let job
+const replicas = createReplicas({
+  library,
+  busy: () => !!job,
+  changed() {
+    rtc.announce()
+    showReplicas()
+  },
+})
 const rtc = createPeerNetwork({
   joinRoom,
   getRelaySockets,
@@ -67,10 +77,15 @@ const rtc = createPeerNetwork({
   },
   onSendError: () =>
     warn(t('Could not send the catalog to a peer.', 'Chưa gửi được danh mục cho một peer.')),
-  snapshot: () => library.announcement(job?.id),
-  readPiece: (request) => library.readPiece(request),
+  snapshot: () =>
+    snapshot([...Array.from(seeds, (id) => catalog.get(id)), ...replicas.books()], job?.id ?? ''),
+  readPiece: (request) =>
+    seeds.has(request?.id) ? library.readPiece(request) : replicas.readPiece(request),
 })
-const { announce } = rtc
+function announce() {
+  replicas.reconcile()
+  rtc.announce()
+}
 const session = () => ({ connected: rtc.connected, activeId: job?.id })
 const render = createCatalogView(library, {
   session,
@@ -89,6 +104,10 @@ function refresh() {
 }
 function updateSource(key, source) {
   library.updateSource(key, source, job?.id)
+  if (key.startsWith('peer:') && replicas.entries.size) {
+    replicas.reconcile()
+    if ($('hosts').open) showReplicas()
+  }
   job?.wake?.()
   refresh()
 }
@@ -361,7 +380,36 @@ function syncHosts() {
   showHosts()
 }
 
+function showReplicas() {
+  const states = {
+    waiting: t('Waiting', 'Đang chờ'),
+    copying: t('Verifying', 'Đang xác minh'),
+    ready: t('Sharing', 'Đang chia sẻ'),
+    failed: t('Failed', 'Thất bại'),
+  }
+  const rows = []
+  let reserved = 0
+  for (const [id, { book, state }] of replicas.entries) {
+    reserved += book.size
+    const row = document.createElement('li')
+    row.dataset.state = state
+    row.textContent = book.name + ' · ' + states[state] + ' · ' + replicas.copies(book) + '/3 '
+    const remove = document.createElement('button')
+    remove.textContent = t('Withdraw', 'Thu hồi')
+    remove.onclick = () => replicas.revoke(id)
+    row.append(remove)
+    rows.push(row)
+  }
+  $('replicaList').replaceChildren(...rows)
+  text(
+    'replicaUsage',
+    t('Session replicas · ', 'Bản sao trong phiên · ') + fmt(reserved) + ' / 64 MiB',
+  )
+  show('clearReplicas', !!rows.length)
+}
+$('clearReplicas').onclick = () => replicas.clear()
 $('manageHosts').onclick = () => {
+  showReplicas()
   $('findRtc').checked = findRtc
   $('volunteer').checked = rtc.volunteering
   $('hostAddresses').value = hostList.join('\n')
@@ -634,6 +682,25 @@ function details(id) {
       t(' downloading', ' đang tải'),
   )
   text('hash', 'SHA-256 · ' + b.id)
+  show('replicaOffer', !file && !replicas.entries.has(id) && replicas.copies(b) > 0)
+  $('replicaRights').checked = false
+  $('replicaApprove').disabled = true
+  $('replicaRights').onchange = () => {
+    $('replicaApprove').disabled = !$('replicaRights').checked
+  }
+  text('replicaError', '')
+  $('replicaApprove').onclick = () => {
+    if (!$('replicaRights').checked) return
+    if (!replicas.approve(b))
+      return text(
+        'replicaError',
+        t(
+          'Check the source, available quota and seed slots. A book with three copies already has enough.',
+          'Kiểm tra nguồn, dung lượng và số chỗ seed. Sách có ba bản đã đủ.',
+        ),
+      )
+    $('details').close()
+  }
   show('copyNotice', !!file)
   show('save', !!file)
   show('toggle', !!file)
@@ -692,6 +759,7 @@ async function download(id, reseed, restored) {
   if (!b.parts) {
     const controller = new AbortController()
     job = { id, controller }
+    replicas.reconcile()
     text('jobName', bookTitle(b))
     text('jobStatus', t('Getting piece hashes…', 'Đang lấy mã băm từng phần…'))
     $('progress').value = 0
@@ -705,6 +773,7 @@ async function download(id, reseed, restored) {
     } catch (err) {
       rtc.finishDiscovery()
       job = null
+      replicas.reconcile()
       show('cancel', false)
       text(
         'jobStatus',
@@ -872,6 +941,7 @@ async function start() {
   render()
 
   nativeHosts.configure(findRtc)
+  window.addEventListener('pagehide', () => replicas.clear())
   window.addEventListener('pagehide', nativeHosts.pause)
   window.addEventListener('offline', nativeHosts.pause)
   window.addEventListener('online', nativeHosts.resume)

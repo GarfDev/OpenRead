@@ -68,3 +68,9 @@ Dùng HTML và Rust từ bản v0.16.0 trở lên. Chỉ chọn thư mục dành
 ```
 
 Bất kỳ peer nào kết nối được đều có thể tìm và tải các tệp đã lập chỉ mục, kể cả tệp thêm sau này. Trên Chrome, bật **Host → Tìm host WebRTC công khai** để tự nhận danh mục khi cả hai bên dùng v0.16.1 trở lên. Với host v0.16.0 hoặc khi hết ngân sách 32 MiB dùng chung cho các danh mục WebRTC, nhập ít nhất ba ký tự để tìm hoặc thêm địa chỉ HTTPS của host để duyệt toàn bộ kho. Dòng **Rust · WebRTC** báo đã kết nối. Mã nguồn bên dưới tên sách giúp đối chiếu với danh sách host. Không cần nhập IP hoặc mở trình duyệt trên máy chạy Rust. Hai bên cần ít nhất một relay chung. Một số mạng chặn kết nối trực tiếp vì không có TURN. Dừng bằng Ctrl-C.
+
+## Bản sao trong phiên
+
+Bấm tên sách do trình duyệt kết nối trực tiếp chia sẻ. Kiểm tra tên tệp, dung lượng và mã SHA-256 rồi xác nhận quyền tải và phân phối lại từng tệp. Chọn **Giữ bản sao trong phiên** để tab xác minh và chia sẻ công khai. Mục tiêu là ba bản tính cả nguồn gốc. Số bản dựa trên thông báo của peer, không chứng minh có ba thiết bị độc lập.
+
+Vào **Host** để xem hạn mức 64 MiB, thu hồi từng bản hoặc **Thu hồi mọi bản sao**. Thu hồi có hiệu lực ngay. Rời trang cũng xóa bản sao và quyền đã chọn trong tab. Tệp không tự lưu vào thư viện cá nhân hay thư mục tải xuống. Người khác có thể đã giữ một bản. Tệp vượt qua kiểm tra vẫn có thể chứa mã độc.
