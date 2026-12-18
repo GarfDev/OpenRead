@@ -22,3 +22,18 @@ Run `node capacity-benchmark.mjs hosts 80` or `node capacity-benchmark.mjs volun
 A second query over open channels took 280 ms for 40 hosts and 540 ms for 80. Pacing increased cold time to the fourth host from 60 ms to 1.935 s. In volunteer mode the last of 40 was found in 280 ms with 1,463 application bytes. A first-wave hit stopped after three requests in 20 ms. The old build missed the last volunteer.
 
 For catalog scaling run `node discovery-benchmark.mjs 1000000`. The 32 MiB automatic import budget stops the synthetic catalog at page 4,916. This exercises the search-only path. The budget is measured in serialized bytes. Decoded objects, browser rendering, connection state and temporary buffers use additional memory.
+
+## Real 20-client comparison
+
+Three alternating pairs of loopback runs used Chrome 159 and a local Rust debug host. At eight seconds 16/20 clients were ready on v0.17 and 20/20 on v0.18 in every run. All ready clients verified the 375,000-byte synthetic download. These are medians for different amounts of completed work.
+
+| Metric                          |              v0.17 |               v0.18 |
+| ------------------------------- | -----------------: | ------------------: |
+| Last successful connection      |            2.908 s |             3.677 s |
+| Group download and verification |            1.183 s |             1.241 s |
+| Rust CPU / peak RSS             |  750 ms / 39.4 MiB | 1,050 ms / 44.7 MiB |
+| Chrome CPU / peak summed RSS    | 900 ms / 684.1 MiB |  960 ms / 698.4 MiB |
+| RTC application bytes           |          6,017,104 |           7,521,380 |
+| Signaling bytes                 |            279,858 |             302,014 |
+
+Process samples every 100 ms included Chrome subprocesses, which may double-count shared memory. Application counts include both directions before the first verification round finished, excluding network headers. The baseline omitted debug symbols. Download time ranged from 0.280 to 1.440 seconds across runs. These local tests do not predict Internet latency.
