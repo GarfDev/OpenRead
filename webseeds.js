@@ -199,7 +199,7 @@ export function hostHints(raw, query) {
   return hints
 }
 
-export function observeHost(origin, update) {
+export function observeHost(origin, update, progress = () => {}) {
   const base = hostOrigin(origin) + '/openread'
   const controller = new AbortController()
   const { signal } = controller
@@ -259,7 +259,8 @@ export function observeHost(origin, update) {
     publish()
   }
   function publish() {
-    const books = new Map(last.books)
+    // Keep lookup available for resumed downloads without presenting page one as the library.
+    const books = new Map(last.next === last.pages ? last.books : [])
     for (const [id, book] of hits?.books ?? []) if (!books.has(id)) books.set(id, book)
     update({
       books,
@@ -268,7 +269,6 @@ export function observeHost(origin, update) {
       hints: hits?.hints,
       moreHints: hits?.next ? nextHints : null,
       indexRevision: last.indexRevision,
-      loadingCatalog: last.next < last.pages,
       search: last.compact ? search : null,
       lookup: last.compact
         ? async (query, abort) => (await requestSearch(query, abort)).books
@@ -296,21 +296,30 @@ export function observeHost(origin, update) {
     if (busy || signal.aborted || !navigator.onLine) return
     busy = true
     clearTimeout(timer)
+    const initial = !last || last.next < last.pages
+    const report = (next, pages) => {
+      if (initial && !signal.aborted) progress(next, pages)
+    }
+    report(0, 0)
     try {
       let catalog = await nextCatalog(base, signal, last, false)
       if (signal.aborted || !navigator.onLine) return
       if (catalog.next < catalog.pages) {
         if (!last) replace(catalog)
+        report(catalog.next, catalog.pages)
         if (catalog.stream) {
-          catalog = await streamCatalog(base, signal, catalog.indexRevision)
-        } else {
-          catalog = { ...catalog, books: new Map(catalog.books) }
-          while (catalog.next < catalog.pages) {
-            if (signal.aborted || !navigator.onLine) return
-            catalog = await nextCatalog(base, signal, catalog, true)
-            if (last.next < last.pages && catalog.next % 12 === 0)
-              replace({ ...catalog, books: new Map(catalog.books) })
+          try {
+            catalog = await streamCatalog(base, signal, catalog.indexRevision, report)
+          } catch {
+            // A proxy or an older browser may not support streaming. Resume from the checked page.
+            signal.throwIfAborted()
           }
+        }
+        if (catalog.next < catalog.pages) catalog = { ...catalog, books: new Map(catalog.books) }
+        while (catalog.next < catalog.pages) {
+          if (signal.aborted || !navigator.onLine) return
+          catalog = await nextCatalog(base, signal, catalog, true)
+          report(catalog.next, catalog.pages)
         }
       }
       if (!signal.aborted && navigator.onLine && catalog !== last) replace(catalog)
@@ -322,6 +331,7 @@ export function observeHost(origin, update) {
         delay = Math.min(30000, delay * 2)
       }
     } finally {
+      if (initial && !signal.aborted) progress(null)
       busy = false
       if (!signal.aborted) timer = setTimeout(refresh, delay)
     }
@@ -348,6 +358,7 @@ export function observeHost(origin, update) {
   return () => {
     clearTimeout(timer)
     controller.abort()
+    progress(null)
     reset()
   }
 }

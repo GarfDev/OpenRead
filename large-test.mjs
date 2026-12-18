@@ -39,10 +39,26 @@ async function browserCheck(engine, origin, id) {
       if (path.includes('/manifest/')) manifests.push(path)
       if (path.includes('/catalog')) pages.push(path)
     })
+    const stream = '**/openread/v2/catalog-stream'
+    const hold = Promise.withResolvers()
+    await page.route(
+      stream,
+      async (route) => {
+        await hold.promise
+        await route.continue()
+      },
+      { times: 1 },
+    )
     await page.goto(origin)
+    await page.locator('#catalogProgress').filter({ hasText: '1 / 21' }).waitFor()
+    assert.equal(await page.isVisible('#total'), false)
+    assert.equal(await page.locator('#rows tr[data-id]').count(), 3)
+    hold.resolve()
     await page.locator('#pageNumber').filter({ hasText: '1 / 11' }).waitFor()
     assert.deepEqual(pages, ['/openread/v2/catalog', '/openread/v2/catalog-stream'])
     assert.equal(await page.locator('#rows tr[data-id]').count(), 100)
+    assert.equal(await page.isVisible('#catalogProgress'), false)
+    assert.equal(await page.isVisible('#total'), true)
     await page.click('#nextPage')
     assert.equal(await page.textContent('#pageNumber'), '2 / 11')
     await page.click('#prevPage')
@@ -72,6 +88,11 @@ async function browserCheck(engine, origin, id) {
     assert.equal(await digest(await download.path()), id)
     assert.deepEqual(manifests, ['/openread/v2/manifest/' + id])
     await page.locator('#jobStatus').filter({ hasText: 'SHA-256 verified' }).waitFor()
+    // A failed stream must not leave the initial 50 books as the whole catalog.
+    await page.route(stream, (route) => route.abort(), { times: 1 })
+    await page.reload()
+    await page.locator('#pageNumber').filter({ hasText: '1 / 11' }).waitFor()
+    assert(pages.includes('/openread/v2/catalog/20'))
     assert.deepEqual(errors, [])
     console.log(engine.name(), 'PASS 250 MiB, correct SHA-256, no browser errors')
   } finally {

@@ -258,11 +258,6 @@ function showHosts() {
       }
       controls.push(button)
     }
-    if (source?.loadingCatalog) {
-      const progress = document.createElement('span')
-      progress.textContent = t('Loading full catalog…', 'Đang tải toàn bộ danh mục…')
-      controls.push(progress)
-    }
   }
   $('hostList').replaceChildren(...rows)
   $('moreHosts').replaceChildren(...controls)
@@ -304,6 +299,17 @@ function hostChanged(key, source) {
     searchNetwork()
   }
 }
+const pendingCatalogs = new Map()
+function catalogProgress(origin, next, pages) {
+  if (next === null) pendingCatalogs.delete(origin)
+  else pendingCatalogs.set(origin, pages ? ' ' + next + ' / ' + pages : '')
+  show('total', !pendingCatalogs.size)
+  show('catalogProgress', !!pendingCatalogs.size)
+  text(
+    'catalogProgress',
+    t('Loading catalog…', 'Đang đồng bộ danh mục…') + (pendingCatalogs.values().next().value || ''),
+  )
+}
 function syncHosts() {
   const desired = new Set(hostList)
   if (site) desired.add(site)
@@ -317,7 +323,11 @@ function syncHosts() {
     const key = 'host:' + origin
     webSeeds.set(
       origin,
-      observeHost(origin, (source) => hostChanged(key, source)),
+      observeHost(
+        origin,
+        (source) => hostChanged(key, source),
+        (next, pages) => catalogProgress(origin, next, pages),
+      ),
     )
   }
   showHosts()
@@ -780,7 +790,6 @@ function downloadError(err) {
 async function start() {
   for (const [title, content] of sampleStories())
     await addLocal(new File([content], title + '.txt'), true)
-  render()
   try {
     for await (const saved of savedBooks()) {
       if (!saved) {
@@ -813,15 +822,15 @@ async function start() {
       download(pending.id, pending.share, pending)
     }
   }
-  render()
   try {
     findRtc = localStorage.getItem('openread.findRtc') !== 'false'
     rtc.setVolunteer(localStorage.getItem('openread.volunteer') !== 'false')
-    hostList = parseHosts(localStorage.getItem('openread.hosts') || '')
+    hostList = parseHosts(localStorage.getItem('openread.hosts') ?? $('hostAddresses').defaultValue)
   } catch {
     /* Browser storage is optional. */
   }
   syncHosts()
+  render()
 
   nativeHosts.configure(findRtc)
   window.addEventListener('pagehide', nativeHosts.pause)

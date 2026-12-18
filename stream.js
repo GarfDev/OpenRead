@@ -1,7 +1,7 @@
 import { goodHash, readSummaries, REQUEST_TIMEOUT_MS } from './swarm.js'
 
 // A stream is one immutable catalog. Validate each page before publishing the new snapshot.
-export async function streamCatalog(base, signal, indexRevision) {
+export async function streamCatalog(base, signal, indexRevision, progress = () => {}) {
   const connection = new AbortController()
   let timeout
   const arm = () => {
@@ -58,6 +58,7 @@ export async function streamCatalog(base, signal, indexRevision) {
           books.set(key, book)
         }
         next++
+        if (next % 10 === 0) progress(next, pages)
       }
     }
     if (pending || next !== pages) throw Error('Incomplete catalog')

@@ -218,6 +218,7 @@
       font-size: 13px;
       color: #51483f;
     }
+    #catalogProgress,
     #total {
       font-weight: bold;
       color: #36271b;
@@ -924,7 +925,10 @@
       <div id="jobStatus" role="status"></div>
     </div>
     <p id="notice" role="alert"></p>
-    <div id="summary" class="line"><span id="total"></span><span id="stats"></span></div>
+    <div id="summary" class="line">
+      <span id="catalogProgress" role="status" hidden></span><span id="total"></span
+      ><span id="stats"></span>
+    </div>
     <div id="list">
       <table>
         <thead>
