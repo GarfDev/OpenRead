@@ -1,3 +1,4 @@
+import { appendCatalogPage } from './stream.js'
 import { finalizeEvent, generateSecretKey, getPublicKey, verifyEvent } from 'nostr-tools/pure'
 import { v2 } from 'nostr-tools/nip44'
 import { CHUNK, goodHash, readSummaries, REQUEST_TIMEOUT_MS } from './swarm.js'
@@ -99,7 +100,26 @@ export function requests(dc, close) {
   }
 }
 
-function sourceFor(key, call, update) {
+// Unsolicited hosts can announce arbitrary sizes. Keep search available above the automatic budget.
+export async function rtcCatalog(call, revision, progress) {
+  const snapshot = { books: new Map(), next: 0 }
+  let budget = 32 * 1024 * 1024
+  do {
+    const bytes = await call('catalog', { page: snapshot.next })
+    budget -= bytes.length
+    if (budget < 0) return null
+    appendCatalogPage(snapshot, JSON.parse(decoder.decode(bytes)))
+    if (snapshot.revision !== revision) throw Error('Catalog changed')
+    if (snapshot.next === 1 || snapshot.next % 10 === 0) progress(snapshot.next, snapshot.pages)
+    // Leave room for transfers and heartbeats under the 256 request/s channel limit.
+    if (snapshot.next % 100 === 0) await new Promise((resolve) => setTimeout(resolve, 500))
+  } while (snapshot.next < snapshot.pages)
+  return snapshot.books
+}
+
+function sourceFor(key, call, update, sync, progress) {
+  let complete, skipped
+
   const lookup = async (query, signal) => {
     const result = await call('search', { query }, signal)
     const books = readSummaries(JSON.parse(decoder.decode(result)))
@@ -115,22 +135,47 @@ function sourceFor(key, call, update) {
     manifest: async (id, signal) =>
       JSON.parse(decoder.decode(await call('manifest', { id }, signal))),
     async search(query, signal) {
+      if (complete) return
       const books = query ? await lookup(query, signal) : new Map()
-      if (!signal.aborted) update({ ...source, books })
+      if (!signal.aborted && !complete) update({ ...source, books })
       return books.size
     },
   }
   return async () => {
     const revision = decoder.decode(await call('ping', {}))
     if (!goodHash(revision)) throw Error('Invalid revision')
-    if (source.revision !== revision) {
+    if (source.revision === revision && (complete || skipped === revision)) return
+    if (!complete && source.revision !== revision) {
       source.revision = revision
       update({ ...source, books: new Map() })
+    }
+    if (!sync(revision)) {
+      if (complete) {
+        complete = null
+        source.revision = revision
+        update({ ...source, books: new Map() })
+      }
+      return
+    }
+    const report = (next, pages) => {
+      if (!complete) progress(next, pages)
+    }
+    report(0, 0)
+    try {
+      const books = await rtcCatalog(call, revision, report)
+      source.revision = revision
+      complete = books
+      if (!books) skipped = revision
+      update({ ...source, books: books || new Map() })
+    } catch {
+      // Keep the last verified snapshot until the next heartbeat retries a changed catalog.
+    } finally {
+      progress(null)
     }
   }
 }
 
-function connect(event, secret, publish, update, remove) {
+function connect(event, secret, publish, update, remove, shouldSync, progress) {
   const key = event.pubkey
   const conversation = v2.utils.getConversationKey(secret, key)
   const pc = new RTCPeerConnection({ iceServers })
@@ -138,6 +183,7 @@ function connect(event, secret, publish, update, remove) {
   const { call, stop } = requests(dc, close)
   let heartbeat,
     offer,
+    supportsCatalog = false,
     closed = false
   const timeout = setTimeout(close, 25000)
   function close() {
@@ -156,9 +202,17 @@ function connect(event, secret, publish, update, remove) {
   dc.onopen = () => {
     if (closed) return
     clearTimeout(timeout)
-    const check = sourceFor(key, call, (source) => {
-      if (!closed) update(source)
-    })
+    const check = sourceFor(
+      key,
+      call,
+      (source) => {
+        if (!closed) update(source)
+      },
+      (revision) => supportsCatalog && shouldSync(revision),
+      (next, pages) => {
+        if (!closed) progress(next, pages)
+      },
+    )
     let pending = false
     const ping = async () => {
       if (pending || closed) return
@@ -205,6 +259,7 @@ function connect(event, secret, publish, update, remove) {
       if (!offer || closed) return
       const data = JSON.parse(v2.decrypt(e.content, conversation))
       if (data.offer !== offer.id || typeof data.sdp !== 'string' || data.sdp.length > 12288) return
+      supportsCatalog = data.catalog === true
       offer = null
       pc.setRemoteDescription({ type: 'answer', sdp: data.sdp }).catch(close)
     },
@@ -212,7 +267,7 @@ function connect(event, secret, publish, update, remove) {
 }
 
 // Independent of Trystero's private room framing. No address from an event is fetched.
-export function rtcHosts(onSource) {
+export function rtcHosts(onSource, shouldSync, progress) {
   const sockets = new Map(),
     peers = new Map()
   let secret,
@@ -247,7 +302,10 @@ export function rtcHosts(onSource) {
         () => {
           peers.delete(key)
           onSource(id, null)
+          progress(id, null)
         },
+        shouldSync,
+        (next, pages) => progress(id, next, pages),
       )
       peers.set(key, peer)
     } catch {

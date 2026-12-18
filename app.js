@@ -147,7 +147,12 @@ async function addLocal(file, sample = false, edition) {
   return b
 }
 let findRtc = true
-const nativeHosts = rtcHosts(hostChanged)
+const nativeHosts = rtcHosts(
+  hostChanged,
+  (revision) =>
+    ![...peers.values()].some((s) => s.origin && s.revision === revision && s.books.size),
+  catalogProgress,
+)
 const webSeeds = new Map()
 let hostList = []
 let site

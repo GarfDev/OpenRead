@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { generateSecretKey, getPublicKey, finalizeEvent } from 'nostr-tools/pure'
-import { requests, signalEvent } from '../rtc-hosts.js'
+import { requests, signalEvent, rtcCatalog } from '../rtc-hosts.js'
 const topic = 'openread-rtc-v1'
 test('Rust presence and answers require fresh signatures and the right topic or recipient', () => {
   const key = generateSecretKey()
@@ -38,4 +38,30 @@ test('channel binds fragments to requests and drops canceled or oversized respon
   const ping = rpc.call('ping', {})
   push(3, 1, ...new Uint8Array(65))
   await assert.rejects(ping)
+})
+
+test('WebRTC catalog sync checks every page against the heartbeat revision', async () => {
+  const revision = 'a'.repeat(64)
+  const page = (index, rev = revision) =>
+    new TextEncoder().encode(
+      JSON.stringify({
+        page: index,
+        pages: 2,
+        version: 2,
+        revision: rev,
+        books: [{ id: String(index).repeat(64), name: 'File ' + index + '.txt', size: 1 }],
+      }),
+    )
+  const progress = () => {}
+  const result = await rtcCatalog(
+    async (op, args) => {
+      assert.equal(op, 'catalog')
+      return page(args.page)
+    },
+    revision,
+    progress,
+  )
+  assert.equal(result.size, 2)
+  await assert.rejects(rtcCatalog(async () => page(0, 'b'.repeat(64)), revision, progress))
+  await assert.rejects(rtcCatalog(async () => page(0), revision, progress))
 })

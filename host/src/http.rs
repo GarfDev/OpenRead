@@ -69,6 +69,32 @@ struct Catalog {
 }
 
 impl Catalog {
+    fn summary_page(&self, page: usize) -> Option<Vec<u8>> {
+        let pages = self.ordered.len().div_ceil(PAGE_SIZE).max(1);
+        if page >= pages {
+            return None;
+        }
+        let books = self
+            .ordered
+            .iter()
+            .skip(page * PAGE_SIZE)
+            .take(PAGE_SIZE)
+            .map(|book| Summary::from(&book.manifest))
+            .collect();
+        serde_json::to_vec(&CatalogPage {
+            stream: None,
+            version: 2,
+            books,
+            wanted: None,
+            index_revision: None,
+            identity: None,
+            revision: &self.revision,
+            page,
+            pages,
+        })
+        .ok()
+    }
+
     fn new(books: Books, previous: Option<&Self>) -> rusqlite::Result<Self> {
         let revision = Revision::new(&books);
         let index = match previous {
@@ -252,25 +278,7 @@ async fn catalog_stream(State(host): State<Host>) -> Response {
     let current = host.catalog.read().await.clone();
     let pages = current.ordered.len().div_ceil(PAGE_SIZE).max(1);
     let chunks = futures_util::stream::iter((0..pages).map(move |page| {
-        let books = current
-            .ordered
-            .iter()
-            .skip(page * PAGE_SIZE)
-            .take(PAGE_SIZE)
-            .map(|book| Summary::from(&book.manifest))
-            .collect();
-        let mut line = serde_json::to_vec(&CatalogPage {
-            stream: None,
-            version: 2,
-            books,
-            wanted: None,
-            index_revision: None,
-            identity: None,
-            revision: &current.revision,
-            page,
-            pages,
-        })
-        .unwrap();
+        let mut line = current.summary_page(page).expect("in-range summary page");
         line.push(b'\n');
         Ok::<_, std::convert::Infallible>(line)
     }));
@@ -373,6 +381,10 @@ impl Host {
         .await
         .ok()?
     }
+    pub async fn rtc_page(&self, page: usize) -> Option<Vec<u8>> {
+        self.catalog.read().await.clone().summary_page(page)
+    }
+
     pub async fn revision(&self) -> String {
         let catalog = self.catalog.read().await;
         let r = &catalog.revision;

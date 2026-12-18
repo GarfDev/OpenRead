@@ -57,7 +57,7 @@ impl Signer {
         Some(event)
     }
     pub fn answer(&self, offer: &Event, sdp: &str) -> Option<()> {
-        let payload = json!({"offer":offer.id.to_hex(),"sdp":sdp}).to_string();
+        let payload = json!({"offer":offer.id.to_hex(),"sdp":sdp,"catalog":true}).to_string();
         let body = nip44::encrypt(
             self.keys.secret_key(),
             &offer.pubkey,

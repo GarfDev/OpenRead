@@ -65,4 +65,4 @@ Put only books you may redistribute in that folder. Open [the local catalog](htt
 
 ### Find a Rust host automatically
 
-Use v0.16.0 or later on both devices. Run `./openread-host --share ./public-books --p2p` to make the entire indexed folder publicly searchable and downloadable. In Chrome, keep **Hosts → Find public WebRTC hosts** enabled and search for at least three characters. A Rust WebRTC label identifies a direct source. Discovery needs a shared relay. Some networks block the direct connection.
+Use v0.16.0 or later on both devices. Run `./openread-host --share ./public-books --p2p` to make the entire indexed folder publicly searchable and downloadable. In Chrome, keep **Hosts → Find public WebRTC hosts** enabled. With v0.16.1 on both ends, you can browse without typing a search. If a catalog exceeds 32 MiB of metadata or the host uses v0.16.0, search for at least three characters or add the HTTPS host for full browsing. A Rust WebRTC label identifies a direct source. Discovery needs a shared relay. Some networks block the direct connection.

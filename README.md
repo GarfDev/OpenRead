@@ -31,7 +31,7 @@ The [host integration test](host-test.mjs) starts loopback servers, changes a ti
 
 ## Discovery
 
-**Browser ↔ Rust.** Run `./host/target/release/openread-host --share ./public-books --p2p` with a dedicated directory of redistributable files. This makes the indexed files public even if the HTTP listener is on loopback. Both clients need v0.16.0 or later.
+**Browser ↔ Rust.** Run `./host/target/release/openread-host --share ./public-books --p2p` with a dedicated directory of redistributable files. This makes the indexed files public even if the HTTP listener is on loopback. Both clients need v0.16.0 or later for search. With v0.16.1 on both ends, the standalone HTML also loads the catalog automatically over WebRTC. If a catalog exceeds 32 MiB of metadata, use search or add the HTTPS host to browse it in full.
 
 [Browser signaling](rtc-hosts.js) and [Rust signaling](host/src/signaling.rs) use signed Nostr presence and encrypted SDP. The browser opens a reliable [data channel](host/src/rtc.rs) and searches the host’s local SQLite index. The host sends up to 50 matches, then serves the selected manifest and verified pieces on demand. The browser uses the existing transfer scheduler and screening checks. [The Chrome test](rtc-test.mjs) runs with a private relay, STUN disabled and HTTP blocked. It interrupts a download and verifies the completed SHA-256.
 

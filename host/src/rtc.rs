@@ -142,6 +142,7 @@ pub async fn serve(
 #[serde(tag = "op", rename_all = "lowercase", deny_unknown_fields)]
 enum Request {
     Ping { seq: u32 },
+    Catalog { seq: u32, page: usize },
     Search { seq: u32, query: String },
     Manifest { seq: u32, id: String },
     Piece { seq: u32, id: String, index: usize },
@@ -174,6 +175,7 @@ async fn respond(host: &Host, channel: &dyn DataChannel) -> Option<()> {
         let request = serde_json::from_slice(&msg.data).ok()?;
         let (seq, data) = match request {
             Request::Ping { seq } => (seq, Some(host.revision().await.into_bytes())),
+            Request::Catalog { seq, page } => (seq, host.rtc_page(page).await),
             Request::Search { seq, query } => {
                 searches += 1;
                 (
