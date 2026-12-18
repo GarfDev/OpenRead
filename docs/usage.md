@@ -22,9 +22,9 @@ Set **Book title** when sharing a file. A book titled **The Orchard** can downlo
 
 Add **Author** to group files under a title. For a translation, enter the original title too. Edition details are public. Expand a grouped title to compare editions, filenames and file hashes before downloading. Similar titles are suggestions only.
 
-Search by title, original title, author, ISBN, filename or a full SHA-256 digest. Filters apply to books already in the browser. **Load more** fetches another page from a host.
+Search by title, original title, author, ISBN, filename or a full SHA-256 digest. OpenRead automatically loads the full catalog of each configured web host. You can search and filter all loaded listings. The table displays 100 groups per page. Downloading a book is a separate action.
 
-After a 350 ms pause, OpenRead sends queries of 3–192 characters to compatible hosts and volunteer peers up to two hops away. They can record your terms. Each host can return 50 matches across its library. Volunteers can add 20 more in total. A missing result may mean the source is offline or outside search range.
+After a 350 ms pause, OpenRead sends queries of 3–192 characters to compatible hosts and volunteer peers up to two hops away. They can record your terms. Each remote search can return 50 matches per host. This limit does not apply to local filtering. Volunteers can add 20 more in total. A missing result may mean the source is offline or outside search range.
 
 **Hosts → Help peers search** is on by default. Your tab indexes shared titles in memory and accepts introductions for books you seed. Turn it off and save to clear the index and close incoming introductions. File sharing has separate controls.
 

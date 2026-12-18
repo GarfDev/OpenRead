@@ -1,3 +1,4 @@
+import { streamCatalog } from './stream.js'
 import { matchesBook } from './library.js'
 import {
   CHUNK,
@@ -170,7 +171,15 @@ async function nextCatalog(base, signal, last, more) {
     last.next++
     return last
   }
-  return { compact: true, books, revision, indexRevision, pages, next: 1 }
+  return {
+    compact: true,
+    books,
+    revision,
+    indexRevision,
+    pages,
+    next: 1,
+    stream: data.stream === true,
+  }
 }
 
 // Suggestions are display data. Only saving Hosts creates a network destination.
@@ -238,7 +247,7 @@ export function observeHost(origin, update) {
       hits = matches
       publish()
     }
-    return matches?.books.size
+    return last?.next === last?.pages ? undefined : matches?.books.size
   }
   async function nextHints() {
     const current = hits
@@ -259,7 +268,7 @@ export function observeHost(origin, update) {
       hints: hits?.hints,
       moreHints: hits?.next ? nextHints : null,
       indexRevision: last.indexRevision,
-      loadMore: last.next < last.pages ? () => refresh(true) : null,
+      loadingCatalog: last.next < last.pages,
       search: last.compact ? search : null,
       lookup: last.compact
         ? async (query, abort) => (await requestSearch(query, abort)).books
@@ -277,24 +286,39 @@ export function observeHost(origin, update) {
     cache.clear()
     update(null)
   }
-  async function refresh(more = false) {
+  function replace(catalog) {
+    last = catalog
+    hits = undefined
+    cache.clear()
+    publish()
+  }
+  async function refresh() {
     if (busy || signal.aborted || !navigator.onLine) return
     busy = true
     clearTimeout(timer)
     try {
-      const catalog = await nextCatalog(base, signal, last, more === true && !!last)
-      if (!signal.aborted && navigator.onLine && (more === true || catalog !== last)) {
-        if (catalog !== last) {
-          hits = undefined
-          cache.clear()
+      let catalog = await nextCatalog(base, signal, last, false)
+      if (signal.aborted || !navigator.onLine) return
+      if (catalog.next < catalog.pages) {
+        if (!last) replace(catalog)
+        if (catalog.stream) {
+          catalog = await streamCatalog(base, signal, catalog.indexRevision)
+        } else {
+          catalog = { ...catalog, books: new Map(catalog.books) }
+          while (catalog.next < catalog.pages) {
+            if (signal.aborted || !navigator.onLine) return
+            catalog = await nextCatalog(base, signal, catalog, true)
+            if (last.next < last.pages && catalog.next % 12 === 0)
+              replace({ ...catalog, books: new Map(catalog.books) })
+          }
         }
-        last = catalog
-        publish()
       }
+      if (!signal.aborted && navigator.onLine && catalog !== last) replace(catalog)
       delay = 30000
     } catch {
       if (!signal.aborted) {
-        reset()
+        // Never drop a working catalog on a transient error or a revision change.
+        if (!last) update(null)
         delay = Math.min(30000, delay * 2)
       }
     } finally {

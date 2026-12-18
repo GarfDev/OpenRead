@@ -58,7 +58,7 @@ A record can display **The Orchard** while the download remains `scan-01.txt`. T
 - **Edition.** Compare the canonical ISBN-13, language, publisher and publication year. Without ISBN, all three other fields must be present and match. Incomplete records stay separate.
 - **File.** Each distinct digest keeps its filename, sources, verification and download action. A similar-title hint never combines works. OpenRead does not compare book text.
 
-The browser filters loaded rows immediately. After 350 ms without typing, it sends a query of 3–192 characters to configured search hosts and at most three volunteer peers. Search coverage depends on the peers currently reachable.
+The browser automatically loads the full catalog from each configured web host. It filters loaded rows immediately and displays 100 groups per page. After 350 ms without typing, it sends a query of 3–192 characters to configured search hosts and at most three volunteer peers. Search coverage depends on the peers currently reachable.
 
 ### Browser volunteers
 

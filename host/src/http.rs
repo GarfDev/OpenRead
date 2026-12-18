@@ -102,6 +102,8 @@ pub struct Host {
 
 #[derive(Serialize)]
 struct CatalogPage<'a, T> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    stream: Option<bool>,
     version: u8,
     books: Vec<T>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -162,6 +164,7 @@ async fn catalog_page(
         .collect();
     let response = if compact {
         json(&CatalogPage {
+            stream: Some(true),
             version: 2,
             books: books.into_iter().map(Summary::from).collect(),
             wanted: None,
@@ -173,6 +176,7 @@ async fn catalog_page(
         })
     } else {
         json(&CatalogPage {
+            stream: None,
             version: 1,
             books,
             wanted: Some(""),
@@ -241,6 +245,43 @@ async fn manifest(
         .cloned()
         .ok_or(StatusCode::NOT_FOUND)?;
     Ok(json(&book.manifest))
+}
+
+// One immutable revision per request. Only encode the next page as the client reads.
+async fn catalog_stream(State(host): State<Host>) -> Response {
+    let current = host.catalog.read().await.clone();
+    let pages = current.ordered.len().div_ceil(PAGE_SIZE).max(1);
+    let chunks = futures_util::stream::iter((0..pages).map(move |page| {
+        let books = current
+            .ordered
+            .iter()
+            .skip(page * PAGE_SIZE)
+            .take(PAGE_SIZE)
+            .map(|book| Summary::from(&book.manifest))
+            .collect();
+        let mut line = serde_json::to_vec(&CatalogPage {
+            stream: None,
+            version: 2,
+            books,
+            wanted: None,
+            index_revision: None,
+            identity: None,
+            revision: &current.revision,
+            page,
+            pages,
+        })
+        .unwrap();
+        line.push(b'\n');
+        Ok::<_, std::convert::Infallible>(line)
+    }));
+    (
+        [
+            (header::CONTENT_TYPE, "application/x-ndjson"),
+            (header::CACHE_CONTROL, "no-store"),
+        ],
+        axum::body::Body::from_stream(chunks),
+    )
+        .into_response()
 }
 
 async fn summaries(
@@ -422,6 +463,7 @@ impl Host {
             )
             .route("/healthz", get(|| async { "ok\n" }))
             .route("/openread/v2/catalog", get(summaries))
+            .route("/openread/v2/catalog-stream", get(catalog_stream))
             .route("/openread/v2/catalog/{page}", get(summaries))
             .route("/openread/v2/manifest/{id}", get(manifest))
             .route(

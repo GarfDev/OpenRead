@@ -195,8 +195,8 @@ function searchNetwork(immediate = false, composing = false) {
           ? t('Some sources did not respond.', 'Một số nguồn chưa trả lời.')
           : limited
             ? t(
-                'Up to 50 matches per host. Refine your search for more.',
-                'Tối đa 50 kết quả mỗi host. Hãy tìm cụ thể hơn.',
+                'Some remote sources return only 50 matches. Local results include the full synced catalog.',
+                'Một số nguồn trả tối đa 50 kết quả. Tìm kiếm trên máy bao gồm toàn bộ danh mục đã đồng bộ.',
               )
             : hint,
       )
@@ -258,18 +258,10 @@ function showHosts() {
       }
       controls.push(button)
     }
-    if (source?.loadMore) {
-      const button = document.createElement('button')
-      button.textContent = t('Load more from ', 'Xem thêm từ ') + new URL(origin).host
-      button.onclick = async () => {
-        button.disabled = true
-        try {
-          await source.loadMore()
-        } finally {
-          button.disabled = false
-        }
-      }
-      controls.push(button)
+    if (source?.loadingCatalog) {
+      const progress = document.createElement('span')
+      progress.textContent = t('Loading full catalog…', 'Đang tải toàn bộ danh mục…')
+      controls.push(progress)
     }
   }
   $('hostList').replaceChildren(...rows)

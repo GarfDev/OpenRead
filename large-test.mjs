@@ -40,17 +40,15 @@ async function browserCheck(engine, origin, id) {
       if (path.includes('/catalog')) pages.push(path)
     })
     await page.goto(origin)
-    const more = page.locator('#moreHosts button')
-    await more.waitFor()
-    assert.deepEqual(pages, ['/openread/v2/catalog'])
-    assert.equal((await page.locator('#rows tr[data-id]').count()) >= 50, true)
-    await more.click()
-    await page.waitForSelector('#nextPage:visible')
+    await page.locator('#pageNumber').filter({ hasText: '1 / 11' }).waitFor()
+    assert.deepEqual(pages, ['/openread/v2/catalog', '/openread/v2/catalog-stream'])
+    assert.equal(await page.locator('#rows tr[data-id]').count(), 100)
     await page.click('#nextPage')
-    assert.equal(await page.textContent('#pageNumber'), '2 / 2')
+    assert.equal(await page.textContent('#pageNumber'), '2 / 11')
     await page.click('#prevPage')
     await page.fill('#query', 'bo')
     await page.fill('#query', 'book-')
+    assert.equal(await page.textContent('#pageNumber'), '1 / 10')
     await Promise.all([
       page.waitForResponse((r) => r.url().endsWith('/search')),
       page.fill('#query', 'Synthetic scan'),
