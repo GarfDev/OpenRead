@@ -6,6 +6,14 @@ OpenRead is a peer-to-peer book catalog and downloader. The browser client fits 
 
 > Opening the app joins a public network. Relays and peers can see your IP. Search recipients can record your terms. Use synthetic files for tests and check distribution rights before seeding. [Disclaimer](DISCLAIMER.md)
 
+## Try OpenRead on two computers
+
+1. Download [OpenRead.html](https://github.com/GarfDev/OpenRead/releases/latest/download/OpenRead.html) on both computers and open it in desktop Chrome. No installation or host setup is required.
+2. On the first computer, choose **Share a book → Use the sample collection**. Confirm permission, select **Start seeding** and keep the tab open.
+3. On the second, search for **Three Short Stories** (or **Ba truyện ngắn** if the first computer uses Vietnamese). Select **Download** and leave sharing unchecked.
+
+Closing the first tab stops it from seeding. To finish the download, you need a reachable source for each missing piece. Some networks block direct WebRTC connections, and OpenRead has no TURN fallback. See [Interrupted downloads](docs/usage.md#interrupted-downloads).
+
 ## Build from source
 
 Use Node.js 24 and npm. The repository includes the compiled WebAssembly scanner.
