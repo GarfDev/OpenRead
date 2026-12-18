@@ -12,7 +12,7 @@ mod signaling;
 
 use config::Config;
 use http::Host;
-use library::{Books, scan};
+use library::{Books, Share};
 use std::{env, io, sync::Arc};
 use tokio::{net::TcpListener, signal, task};
 
@@ -25,7 +25,7 @@ async fn shutdown(cache: Option<Arc<cache::Cache>>) {
     }
 }
 
-async fn rescan(host: Host, cfg: Config, cache: Option<Arc<cache::Cache>>) {
+async fn rescan(host: Host, cfg: Config, share: Arc<Share>, cache: Option<Arc<cache::Cache>>) {
     let mut worker: Option<std::thread::JoinHandle<()>> = None;
     loop {
         // Local withdrawals never wait on network I/O. Admit completed files on the next scan.
@@ -36,12 +36,12 @@ async fn rescan(host: Host, cfg: Config, cache: Option<Arc<cache::Cache>>) {
             worker = cache.refresh(&books, cfg.clamd.clone());
         }
         tokio::time::sleep(cfg.period).await;
-        let dir = cfg.dir.clone();
+        let dir = share.clone();
         let previous = host.books().await;
         let socket = cfg.clamd.clone();
         let replicas = cache.clone();
         let next = task::spawn_blocking(move || {
-            let mut books = scan(&dir, &previous, socket.as_deref())?;
+            let mut books = dir.scan(&previous, socket.as_deref())?;
             if let Some(cache) = replicas {
                 cache.append(&mut books, &previous, socket.as_deref());
             }
@@ -73,7 +73,8 @@ async fn main() -> io::Result<()> {
             "Public read access for anyone who can reach this host. You are responsible for shared files, permissions and network exposure. File checks cannot rule out malware."
         );
     }
-    let mut books = scan(&cfg.dir, &Books::new(), cfg.clamd.as_deref())?;
+    let share = Share::open(&cfg.dir)?;
+    let mut books = share.scan(&Books::new(), cfg.clamd.as_deref())?;
     let cache = cfg
         .cache
         .take()
@@ -113,7 +114,7 @@ async fn main() -> io::Result<()> {
     }
     discovery::start(host.replicas.clone(), &cfg, publisher);
     let app = host.clone().http_router(addr, cfg.public_http);
-    tokio::spawn(rescan(host, cfg, cache.clone()));
+    tokio::spawn(rescan(host, cfg, share, cache.clone()));
     println!("Listening on http://{addr}/");
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown(cache))

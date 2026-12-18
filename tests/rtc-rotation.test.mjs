@@ -72,13 +72,13 @@ function setup(t) {
             h.calls.push(op)
             let body
             if (op === 'ping') body = h.revision || revision
-            if (op === 'routing') body = h.mask
+            if (op === 'routing' || op === 'routing2') body = h.mask
             if (op === 'presence') body = JSON.stringify(h.hints)
             if (op === 'catalog') body = JSON.stringify(h.catalog(page))
             if (op === 'search' && !h.hang)
               body = JSON.stringify(h.books?.filter((b) => b.name.includes(query)) ?? [])
             if (!body) return
-            const bytes = new TextEncoder().encode(body)
+            const bytes = body instanceof Uint8Array ? body : new TextEncoder().encode(body)
             for (let i = 0; i < bytes.length; i += 16000) {
               const part = bytes.subarray(i, i + 16000)
               const frame = new Uint8Array(5 + part.length)
@@ -122,7 +122,8 @@ function setup(t) {
     const pc = connections[Number(v2.decrypt(offer.content, key))]
     pc.host = h
     const body = {
-      routing: h.mask ? 1 : undefined,
+      routing: h.mask ? (h.routing ?? 1) : undefined,
+      routingCompact: h.routingCompact,
       offer: offer.id,
       sdp: description,
       presence: !!h.hints,
@@ -387,4 +388,61 @@ test('a broken resync cannot keep a match from a superseded revision', async (t)
   assert.equal(current.revision, h.revision)
   assert.ok(!current.synced)
   assert.equal(current.books.size, 0)
+})
+
+function marker(rev, ...bytes) {
+  return Uint8Array.from([...new TextEncoder().encode(rev), ...bytes])
+}
+
+test('negotiated routing2 accepts exact saturation, keeps full masks and resets on revision change', async (t) => {
+  const e = setup(t)
+  const full = revision + 'x'.repeat(1024)
+  const compact = host({ routingCompact: 1, mask: marker(revision, 255) })
+  const sparse = host({ routingCompact: 1, mask: full })
+  const legacy = host({ mask: full })
+  for (const h of [compact, sparse, legacy]) {
+    e.relay(h.event)
+    await e.answer(h)
+  }
+  assert.deepEqual(compact.calls, ['ping', 'routing2'])
+  assert.deepEqual(sparse.calls, ['ping', 'routing2'])
+  assert.deepEqual(legacy.calls, ['ping', 'routing'])
+  assert.deepEqual(e.sources.get(compact.key).routing, new Uint8Array(1024).fill(255))
+  assert.deepEqual(e.sources.get(sparse.key).routing, e.sources.get(legacy.key).routing)
+  await e.tick(10000)
+  assert.equal(compact.calls.filter((x) => x === 'routing2').length, 1)
+  compact.revision = 'd'.repeat(64)
+  await e.tick(10000)
+  assert.equal(e.sources.get(compact.key).routing, undefined)
+  compact.revision = 'e'.repeat(64)
+  compact.mask = compact.revision + 'b'.repeat(1024)
+  await e.tick(10000)
+  assert.deepEqual(e.sources.get(compact.key).routing, new Uint8Array(1024).fill(98))
+})
+
+test('malformed and unnegotiated short masks never influence routing or suppress search', async (t) => {
+  const e = setup(t)
+  for (const [capability, routing, bytes, op] of [
+    [undefined, 1, [255], 'routing'],
+    [true, 1, [255], 'routing'],
+    [2, 1, [255], 'routing'],
+    [1, 0, [255], undefined],
+    [1, 1, [], 'routing2'],
+    [1, 1, [0], 'routing2'],
+    [1, 1, [255, 255], 'routing2'],
+  ]) {
+    const h = host({
+      routingCompact: capability,
+      routing,
+      mask: marker(revision, ...bytes),
+      books: [book],
+    })
+    e.relay(h.event)
+    await e.answer(h)
+    assert.deepEqual(h.calls, op ? ['ping', op] : ['ping'])
+    const source = e.sources.get(h.key)
+    assert.equal(source.routing, undefined)
+    assert.equal(await source.search('orchard', new AbortController().signal), 1)
+    assert.ok(e.sources.get(h.key).books.has(book.id))
+  }
 })

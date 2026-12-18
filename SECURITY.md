@@ -59,3 +59,7 @@ A first open contacts the default network unless you start with `#invite` or a s
 The full discovery switch also stops automatic web catalogs. Unreadable relay preferences fail closed. If writing the off setting fails, the app stops the current tab and warns that the setting may not persist. A saved seed can be advertised again on the next connected session. Withdraw it before switching communities if that audience is inappropriate.
 
 An operator-approved Rust file pin grants continuing redistribution rights locally until the host is restarted without it. The authorized source may be contacted again after failure. Use a trusted origin, a private quota-controlled cache separate from the read-only share, and [review withdrawal procedures](host/README.md#durable-file-copies). Metadata replication alone grants no such permission.
+
+## Directory identity
+
+The 0.23 host opens book files and the title map relative to the original directory handle. It checks the directory and parent identities, skips links and refuses changed files. A listing may remain visible until the next scan. A changed file still fails the piece checks. Give the host read and traverse access only, and keep parent directories under trusted ownership. A local administrator who can replace the process or change the filesystem remains outside this protection.

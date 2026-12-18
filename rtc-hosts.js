@@ -10,6 +10,8 @@ const iceServers = ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:34
   (urls) => ({ urls }),
 )
 const decoder = new TextDecoder('utf-8', { fatal: true })
+// Read-only like a full bitmap. Saturated peers share the same positive mask.
+const saturatedRouting = new Uint8Array(1024).fill(0xff)
 
 export function signalEvent(raw, recipient, allow = () => true) {
   if (typeof raw !== 'string' || raw.length > 32768) return
@@ -93,11 +95,9 @@ export function requests(dc, close) {
             ? CHUNK
             : op === 'ping'
               ? 64
-              : op === 'presence'
+              : op === 'presence' || op === 'routing' || op === 'routing2'
                 ? 4096
-                : op === 'routing'
-                  ? 4096
-                  : 96 * 1024,
+                : 96 * 1024,
       })
       signal?.addEventListener('abort', abort, { once: true })
       try {
@@ -157,7 +157,7 @@ export async function rtcCatalog(call, revision, progress, reserve = () => true)
   return snapshot.books
 }
 
-function sourceFor(key, call, update, sync, progress, pool, supportsRouting) {
+function sourceFor(key, call, update, sync, progress, pool, routingOp) {
   let complete,
     latest,
     running = false,
@@ -241,11 +241,15 @@ function sourceFor(key, call, update, sync, progress, pool, supportsRouting) {
       required = 0
       release()
       source.routing = undefined
-      if (supportsRouting) {
+      if (routingOp) {
         try {
-          const bytes = await call('routing', {}, AbortSignal.timeout(1500))
-          if (bytes.length === 1088 && decoder.decode(bytes.subarray(0, 64)) === revision)
-            source.routing = bytes.subarray(64)
+          const bytes = await call(routingOp, {}, AbortSignal.timeout(1500))
+          const saturated = routingOp === 'routing2' && bytes.length === 65 && bytes[64] === 0xff
+          if (
+            (saturated || bytes.length === 1088) &&
+            decoder.decode(bytes.subarray(0, 64)) === revision
+          )
+            source.routing = saturated ? saturatedRouting : bytes.subarray(64)
         } catch {
           // A legacy, busy or changing host remains eligible for direct search.
         }
@@ -298,7 +302,7 @@ function connect(
     offer,
     supportsCatalog = false,
     supportsPresence = false,
-    supportsRouting = false,
+    routingOp,
     nextSample = 0,
     closed = false
   const timeout = setTimeout(close, 25000)
@@ -340,7 +344,7 @@ function connect(
         if (!closed) progress(next, pages)
       },
       pool,
-      supportsRouting,
+      routingOp,
     )
     let pending = false
     const ping = async () => {
@@ -400,7 +404,7 @@ function connect(
         return
       supportsCatalog = data.catalog === true
       supportsPresence = data.presence === true
-      supportsRouting = data.routing === 1
+      if (data.routing === 1) routingOp = data.routingCompact === 1 ? 'routing2' : 'routing'
       offer = null
       pc.setRemoteDescription({ type: 'answer', sdp: data.sdp }).catch(close)
     },

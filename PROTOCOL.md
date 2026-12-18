@@ -132,3 +132,9 @@ An operator can replace the signaling relay list with a trusted rendezvous. A br
 Search retains the current query's live results and resumes the two independent queues on explicit continuation. A usable hit pauses further waves on that queue. Changed coverage, changed host revisions and new connections can make a destination eligible again. Removed sources lose their routes. Changing the query cancels the old pass. Per-response bounds remain unchanged.
 
 Operator-pinned disk copies use the existing manifest and piece formats. A verified local copy is served like any complete file. Announcements cannot assert durable ownership or establish independence between holders.
+
+## Saturated routing summaries (0.23)
+
+The Rust host advertises `routingCompact: 1` alongside `routing: 1` in its encrypted answer. Only clients seeing both values may send `routing2`. The legacy `routing` operation always returns the 64-byte revision followed by all 1,024 mask bytes.
+
+A `routing2` response has the same layout unless every bit is set. In that case a single `0xff` follows the revision. Accept the short form only for that operation, exact length and matching heartbeat revision. Treat the reconstructed mask as a possible match for every query. Ignore malformed or stale summaries and retain direct search eligibility. A full mask still costs one search per host on a miss.

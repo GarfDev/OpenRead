@@ -474,12 +474,18 @@ impl Host {
         self.catalog.read().await.revision.effective().to_owned()
     }
 
-    pub async fn routing(&self) -> Vec<u8> {
+    pub async fn routing(&self, compact: bool) -> Vec<u8> {
         // A rescan must never pair a new revision with the previous bitmap.
         let catalog = self.catalog.read().await;
-        let mut response = Vec::with_capacity(64 + ROUTING_BYTES);
+        // Only routing2 permits a one-byte all-ones marker. Legacy routing is always full.
+        let mask: &[u8] = if compact && catalog.routing == [0xff; ROUTING_BYTES] {
+            &[0xff]
+        } else {
+            &catalog.routing
+        };
+        let mut response = Vec::with_capacity(64 + mask.len());
         response.extend_from_slice(catalog.revision.effective().as_bytes());
-        response.extend_from_slice(&catalog.routing);
+        response.extend_from_slice(mask);
         response
     }
 
@@ -619,7 +625,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let scan = || crate::library::scan(dir.path(), &Books::new(), None).unwrap();
         let host = Host::new(scan(), None).unwrap();
-        let empty = host.routing().await;
+        let empty = host.routing(false).await;
         assert_eq!(empty.len(), 1088);
         assert_eq!(&empty[..64], host.revision().await.as_bytes());
         assert_eq!(&empty[64..], &[0; 1024]);
@@ -628,7 +634,7 @@ mod tests {
         let metadata = dir.path().join("openread.json");
         std::fs::write(&metadata, r#"{"ABC.TXT":{"title":"ĐẢO","author":"A🍂B","originalTitle":"É😀B","isbn":"0-306-40615-2"}}"#).unwrap();
         host.replace(scan()).await;
-        let answer = host.routing().await;
+        let answer = host.routing(false).await;
         assert_ne!(&answer[..64], &empty[..64]);
         assert_eq!(&answer[..64], host.revision().await.as_bytes());
         // Array.from(lowercase), TextEncoder and Math.imul, including canonical ISBN-13.
@@ -641,13 +647,38 @@ mod tests {
         }
         assert_eq!(&answer[64..], &expected);
         host.replace(scan()).await;
-        assert_eq!(answer, host.routing().await);
+        assert_eq!(answer, host.routing(false).await);
         std::fs::write(metadata, r#"{"ABC.TXT":"ĐẢO"}"#).unwrap();
         host.replace(scan()).await;
-        let changed = host.routing().await;
+        let changed = host.routing(false).await;
         assert_eq!(&changed[..64], host.revision().await.as_bytes());
         assert_ne!(&answer[..64], &changed[..64]);
         assert_eq!(changed[64 + 7872 / 8] & 1, 0);
+    }
+
+    #[tokio::test]
+    async fn compact_marker_requires_every_bit_and_never_changes_legacy_routing() {
+        let host = Host::new(Books::new(), None).unwrap();
+        assert_eq!(host.routing(true).await, host.routing(false).await);
+        let revision = host.revision().await;
+        {
+            let mut snapshot = host.catalog.write().await;
+            Arc::get_mut(&mut snapshot).unwrap().routing.fill(0xff);
+        }
+        let full = host.routing(false).await;
+        assert_eq!(&full[..64], revision.as_bytes());
+        assert_eq!(&full[64..], &[0xff; ROUTING_BYTES]);
+        let compact = host.routing(true).await;
+        assert_eq!(&compact[..64], revision.as_bytes());
+        assert_eq!(&compact[64..], &[0xff]);
+        {
+            let mut snapshot = host.catalog.write().await;
+            Arc::get_mut(&mut snapshot).unwrap().routing[ROUTING_BYTES - 1] = 0xfe;
+        }
+        let almost = host.routing(true).await;
+        assert_eq!(almost.len(), 1088);
+        assert_eq!(almost, host.routing(false).await);
+        assert_eq!(almost.last(), Some(&0xfe));
     }
 
     #[test]

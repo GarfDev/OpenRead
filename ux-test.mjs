@@ -56,6 +56,11 @@ try {
   await reader.evaluate(() => globalThis.scrollTo(0, 0))
   const action = await reader.locator('#rows tr[data-id] .primary').first().boundingBox()
   assert(action.y + action.height <= 640)
+  for (const lang of ['en', 'vi']) {
+    await reader.selectOption('#language', lang)
+    assert.equal(await reader.inputValue('#query'), 'orchard')
+    assert.equal(await reader.locator('#rows .edition').count(), 2)
+  }
   await reader.click(row(0) + ' .title')
   assert(!(await reader.isChecked('#replicaRights')))
   assert(await reader.isDisabled('#replicaApprove'))

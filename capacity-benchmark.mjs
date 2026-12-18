@@ -1,6 +1,9 @@
 // Offline Node 24. Run each size in a fresh process:
 // node capacity-benchmark.mjs hosts 40
-// node capacity-benchmark.mjs hosts 80 --routing [--saturated | --stale] [--miss]
+// node capacity-benchmark.mjs hosts 80 --routing [--compact] [--saturated] [--stale] [--miss]
+// --compact advertises routingCompact in addition to legacy routing. To test a pre-marker
+// browser, run from that source tree with this updated harness on stdin:
+// node --input-type=module - hosts 80 --compact --saturated --expect-legacy < /path/to/capacity-benchmark.mjs
 // node capacity-benchmark.mjs volunteers 8
 // For v0.20 (277f5fe) run from its source tree:
 // node --input-type=module - hosts 80 < /path/to/capacity-benchmark.mjs
@@ -24,12 +27,24 @@ const [mode, size, ...flags] = process.argv.slice(2)
 const baseline = flags.includes('--baseline')
 const saturated = flags.includes('--saturated')
 const stale = flags.includes('--stale')
-const routing = flags.includes('--routing') || saturated || stale
+const compact = flags.includes('--compact')
+const expectLegacy = flags.includes('--expect-legacy')
+const routing = flags.includes('--routing') || compact || saturated || stale
 const miss = flags.includes('--miss')
 assert(
-  flags.every((f) => ['--baseline', '--routing', '--saturated', '--stale', '--miss'].includes(f)),
+  flags.every((f) =>
+    [
+      '--baseline',
+      '--routing',
+      '--compact',
+      '--expect-legacy',
+      '--saturated',
+      '--stale',
+      '--miss',
+    ].includes(f),
+  ),
 )
-assert(!(stale && saturated), 'Choose either --stale or --saturated')
+assert(!expectLegacy || compact, '--expect-legacy requires --compact')
 if (routing || miss) assert(mode === 'hosts' && !baseline)
 const { hostSearch, routingBits } =
   baseline || mode !== 'hosts' ? {} : await import('./host-search.js')
@@ -105,7 +120,15 @@ async function hosts() {
     for (const name of [book.name, second.name])
       for (const bit of routingBits(name)) hitMask[bit >>> 3] |= 1 << (bit & 7)
   }
-  stats.routing = { enabled: routing, stale, requests: 0, bytes: 0 }
+  stats.routing = {
+    enabled: routing,
+    compact,
+    stale,
+    requests: 0,
+    requestsV2: 0,
+    markers: 0,
+    bytes: 0,
+  }
   stats.miss = miss
   let searchBytes = 0,
     lastReplyMs = null
@@ -140,7 +163,12 @@ async function hosts() {
         kind: 20746,
         tags: [['p', offer.pubkey]],
         content: v2.encrypt(
-          JSON.stringify({ offer: offer.id, sdp, routing: routing ? 1 : undefined }),
+          JSON.stringify({
+            offer: offer.id,
+            sdp,
+            routing: routing ? 1 : undefined,
+            routingCompact: compact ? 1 : undefined,
+          }),
           key,
         ),
       })
@@ -167,16 +195,21 @@ async function hosts() {
         readyState: 'open',
         send: (raw) => {
           const { op, seq, query: term } = JSON.parse(raw)
-          assert(['ping', 'search', 'routing'].includes(op))
+          const isRouting = op === 'routing' || op === 'routing2'
+          assert(isRouting || op === 'ping' || op === 'search')
           if (op === 'search') {
             stats.searches++
             peak = Math.max(peak, ++pending)
           }
           const result = term === query ? book : second
           let body
-          if (op === 'routing') {
+          if (isRouting) {
             const revision = stale ? '0'.repeat(64) : this.revision
-            body = Buffer.concat([Buffer.from(revision), this.hit ? hitMask : otherMask])
+            const mask = this.hit ? hitMask : otherMask
+            const marker = op === 'routing2' && compact && mask.every((b) => b === 255)
+            if (op === 'routing2') stats.routing.requestsV2++
+            if (marker) stats.routing.markers++
+            body = Buffer.concat([Buffer.from(revision), marker ? Buffer.from([255]) : mask])
           } else if (op === 'ping') body = Buffer.from(this.revision)
           else body = Buffer.from(JSON.stringify(this.hit ? [result] : []))
           const data = new ArrayBuffer(5 + body.length)
@@ -185,7 +218,7 @@ async function hosts() {
           new Uint8Array(data, 5).set(body)
           const bytes = Buffer.byteLength(raw) + data.byteLength
           stats.data += bytes
-          if (op === 'routing') {
+          if (isRouting) {
             stats.routing.requests++
             stats.routing.bytes += bytes
           }
@@ -245,6 +278,14 @@ async function hosts() {
   stats.cold = { requests: searches, peak, lastReplyMs, bytes: searchBytes }
   stats.routing.accepted = [...peers.values()].filter((s) => s.routing).length
   assert.equal(stats.routing.accepted, routing && !stale ? peers.size : 0)
+  const expectedV2 = compact && !expectLegacy ? stats.routing.requests : 0
+  assert.equal(stats.routing.requestsV2, expectedV2)
+  assert.equal(stats.routing.markers, saturated ? expectedV2 : 0)
+  if (routing && peers.size === count) assert.equal(stats.routing.requests, count)
+  if (saturated && !stale) {
+    const full = new Uint8Array(otherMask)
+    for (const source of peers.values()) assert.deepEqual(source.routing, full)
+  }
   peak = 0
   search = pass('second')
   client.query('second')

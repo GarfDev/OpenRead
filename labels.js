@@ -112,9 +112,9 @@ export const vietnamese = {
   'Start download': 'Bắt đầu tải',
   Language: 'Ngôn ngữ',
   Theme: 'Giao diện',
-  'System theme': 'Theo thiết bị',
-  'Light mode': 'Chế độ sáng',
-  'Dark mode': 'Chế độ tối',
+  System: 'Tự động',
+  Light: 'Sáng',
+  Dark: 'Tối',
   'Supported formats': 'Định dạng hỗ trợ',
   'Share a book': 'Chia sẻ sách',
   'Follow the laws and licenses that apply to each book. Listings may be inaccurate. OpenRead can miss malware. Scan downloads before opening.':

@@ -146,6 +146,7 @@ pub async fn serve(
 enum Request {
     Ping { seq: u32 },
     Routing { seq: u32 },
+    Routing2 { seq: u32 },
     Presence { seq: u32 },
     Catalog { seq: u32, page: usize },
     Search { seq: u32, query: String },
@@ -191,7 +192,8 @@ async fn respond(host: &Host, signer: &Signer, channel: &dyn DataChannel) -> Opt
                 (seq, data)
             }
             Request::Ping { seq } => (seq, Some(host.revision().await.into_bytes())),
-            Request::Routing { seq } => (seq, Some(host.routing().await)),
+            Request::Routing { seq } => (seq, Some(host.routing(false).await)),
+            Request::Routing2 { seq } => (seq, Some(host.routing(true).await)),
             Request::Catalog { seq, page } => (seq, host.rtc_page(page).await),
             Request::Search { seq, query } => {
                 searches += 1;
@@ -255,6 +257,13 @@ mod tests {
             serde_json::from_str::<Request>(r#"{"op":"routing","seq":7}"#),
             Ok(Request::Routing { seq: 7 })
         ));
+        assert!(matches!(
+            serde_json::from_str::<Request>(r#"{"op":"routing2","seq":9}"#),
+            Ok(Request::Routing2 { seq: 9 })
+        ));
+        assert!(
+            serde_json::from_str::<Request>(r#"{"op":"routing2","seq":9,"query":"abc"}"#).is_err()
+        );
         assert!(
             serde_json::from_str::<Request>(r#"{"op":"routing","seq":7,"query":"abc"}"#).is_err()
         );

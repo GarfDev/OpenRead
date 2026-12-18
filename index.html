@@ -681,11 +681,16 @@
       font-weight: bold;
       margin-right: 6px;
     }
-    @media (max-width: 675px) {
+    @media (max-width: 675px), (pointer: coarse) and (max-width: 1024px) {
       #filterToggle {
         display: inline-block;
         text-decoration: none;
       }
+      header:has(#filterToggle[aria-expanded='false']) :is(#filters, #range) {
+        display: none;
+      }
+    }
+    @media (max-width: 675px) {
       header .links button {
         padding-inline: 5px;
       }
@@ -704,9 +709,6 @@
       }
       td button:not(.title) {
         min-width: 44px;
-      }
-      header:has(#filterToggle[aria-expanded='false']) :is(#filters, #range) {
-        display: none;
       }
       #responsibility {
         margin: 4px auto 6px;
@@ -829,6 +831,19 @@
     }
 
     @media (max-width: 420px) {
+      .topline {
+        flex-wrap: nowrap;
+      }
+      #relayAnchor {
+        min-width: 0;
+      }
+      #network {
+        max-width: 100%;
+        overflow-wrap: anywhere;
+      }
+      #preferences {
+        flex-shrink: 0;
+      }
       #metadata {
         grid-template-columns: 1fr;
       }
@@ -924,9 +939,9 @@
           <option value="en">English</option>
           <option value="vi">Tiếng Việt</option></select
         ><select id="theme" aria-label="Theme">
-          <option value="system">System theme</option>
-          <option value="light">Light mode</option>
-          <option value="dark">Dark mode</option>
+          <option value="system">System</option>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
         </select>
       </div>
     </div>
@@ -1127,7 +1142,7 @@
       <button id="nextPage">Next</button>
     </div>
     <div id="moreHosts" class="links" hidden></div>
-    <footer><span id="version">OpenRead · v0.22.0 · MIT</span></footer>
+    <footer><span id="version">OpenRead · v0.23.0 · MIT</span></footer>
   </main>
   <dialog id="disclaimer" aria-labelledby="disclaimerTitle">
     <h2 id="disclaimerTitle" tabindex="-1" autofocus>Your responsibilities</h2>

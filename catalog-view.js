@@ -147,7 +147,7 @@ export function createCatalogView(
     $('rows').replaceChildren()
     show('empty', !rows.length)
 
-    const key = JSON.stringify(filters)
+    const key = JSON.stringify({ ...filters, language: undefined })
     if (key !== lastFilters) {
       page = 0
       expanded = undefined
