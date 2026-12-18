@@ -196,6 +196,99 @@ fn first_offer(seen: &mut HashMap<EventId, Instant>, id: EventId, now: Instant) 
     true
 }
 
+// Leave the last 5% to existing transfers and other work. A fresh measurement
+// on every admission lets the next offer through as soon as pressure clears.
+fn fd_pressure(used: u64, limit: u64) -> bool {
+    limit.saturating_sub(used) <= (limit / 20).max(1)
+}
+
+fn under_pressure() -> bool {
+    let directory = if cfg!(target_os = "linux") {
+        "/proc/self/fd"
+    } else {
+        "/dev/fd"
+    };
+    match std::fs::read_dir(directory) {
+        Ok(fds) => {
+            let mut limit = libc::rlimit {
+                rlim_cur: 0,
+                rlim_max: 0,
+            };
+            // SAFETY: getrlimit writes one rlimit into the supplied live object.
+            if unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit) } == 0
+                && limit.rlim_cur != libc::RLIM_INFINITY
+                // Enumerate only open descriptors, excluding the directory handle itself.
+                && fd_pressure(fds.count().saturating_sub(1) as u64, limit.rlim_cur)
+            {
+                return true;
+            }
+        }
+        Err(err) if matches!(err.raw_os_error(), Some(libc::EMFILE | libc::ENFILE)) => return true,
+        // Missing procfs is not evidence of exhaustion. Still check memory.
+        Err(_) => {}
+    }
+    memory_pressure()
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn darwin_pressure(level: u32) -> bool {
+    // WARN can persist with ample memory. Only DISPATCH_MEMORYPRESSURE_CRITICAL blocks setup.
+    level & 0x04 != 0
+}
+
+#[cfg(target_os = "macos")]
+fn memory_pressure() -> bool {
+    let mut level = 0_u32;
+    let mut len = size_of_val(&level);
+    // SAFETY: read-only sysctl with an exact-size output buffer and a C string literal.
+    let result = unsafe {
+        libc::sysctlbyname(
+            c"kern.memorystatus_vm_pressure_level".as_ptr(),
+            (&mut level as *mut u32).cast(),
+            &mut len,
+            std::ptr::null_mut(),
+            0,
+        )
+    };
+    result == 0 && len == size_of_val(&level) && darwin_pressure(level)
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn linux_pressure(info: &str, max: &str, current: &str, stat: &str) -> bool {
+    let field = |text: &str, key: &str| -> Option<u64> {
+        text.lines().find_map(|line| {
+            line.strip_prefix(key)?
+                .split_whitespace()
+                .next()?
+                .parse()
+                .ok()
+        })
+    };
+    if let (Some(total), Some(available)) = (field(info, "MemTotal:"), field(info, "MemAvailable:"))
+        && available <= total / 20
+    {
+        return true;
+    }
+    // A container can run out of RAM while the host still has ample memory.
+    // Exclude reclaimable file cache from the cgroup v2 working set.
+    if let (Ok(limit), Ok(used)) = (max.trim().parse::<u64>(), current.trim().parse::<u64>()) {
+        let cache = field(stat, "inactive_file ").unwrap_or_default();
+        return limit.saturating_sub(used.saturating_sub(cache)) <= limit / 20;
+    }
+    false
+}
+
+#[cfg(target_os = "linux")]
+fn memory_pressure() -> bool {
+    let read = |path: &str| std::fs::read_to_string(path).unwrap_or_default();
+    linux_pressure(
+        &read("/proc/meminfo"),
+        &read("/sys/fs/cgroup/memory.max"),
+        &read("/sys/fs/cgroup/memory.current"),
+        &read("/sys/fs/cgroup/memory.stat"),
+    )
+}
+
 pub fn start(host: Host, urls: &[String]) {
     let urls = if urls.is_empty() {
         RELAYS.map(String::from).to_vec()
@@ -269,6 +362,7 @@ pub fn start(host: Host, urls: &[String]) {
             sessions.spawn(async move {
                 // Queue only while the offer is useful. Never stall relay processing.
                 if let Ok(Ok(permit)) = timeout(IO, setup.acquire_owned()).await
+                    && matches!(tokio::task::spawn_blocking(under_pressure).await, Ok(false))
                     && event
                         .created_at
                         .as_secs()
@@ -286,6 +380,35 @@ pub fn start(host: Host, urls: &[String]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn admission_recovers_when_resource_pressure_clears() {
+        assert!(fd_pressure(95, 100));
+        assert!(!fd_pressure(94, 100));
+        assert!(fd_pressure(31, 32));
+        assert!(!fd_pressure(31, 1024));
+        assert!(!darwin_pressure(2));
+        assert!(darwin_pressure(4));
+        assert!(!darwin_pressure(2));
+        assert!(!darwin_pressure(1));
+        let low = "MemTotal: 10000 kB\nMemAvailable: 500 kB\n";
+        let recovered = "MemTotal: 10000 kB\nMemFree: 1 kB\nMemAvailable: 501 kB\n";
+        assert!(linux_pressure(low, "max", "0", ""));
+        assert!(!linux_pressure(recovered, "max", "0", ""));
+        assert!(linux_pressure(
+            recovered,
+            "1000\n",
+            "980\n",
+            "inactive_file 10"
+        ));
+        assert!(!linux_pressure(
+            recovered,
+            "1000",
+            "980",
+            "inactive_file 80"
+        ));
+        assert!(!linux_pressure("", "", "", ""));
+    }
+
     #[test]
     fn exchange_only_fresh_signed_presence() {
         let signer = Signer {

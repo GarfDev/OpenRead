@@ -259,9 +259,11 @@ function connect(
   hints,
   pool,
   queueSample,
+  turnServers,
 ) {
   const conversation = v2.utils.getConversationKey(secret, key)
-  const pc = new RTCPeerConnection({ iceServers })
+  const gatherMs = turnServers.length ? 8000 : 4000
+  const pc = new RTCPeerConnection({ iceServers: [...iceServers, ...turnServers] })
   const dc = pc.createDataChannel(topic)
   const { call, stop } = requests(dc, close)
   let heartbeat,
@@ -331,7 +333,7 @@ function connect(
     await pc.setLocalDescription(await pc.createOffer())
     if (pc.iceGatheringState !== 'complete')
       await new Promise((resolve) => {
-        const timer = setTimeout(resolve, 4000)
+        const timer = setTimeout(resolve, gatherMs)
         pc.onicegatheringstatechange = () => {
           if (pc.iceGatheringState === 'complete') {
             clearTimeout(timer)
@@ -376,7 +378,7 @@ function connect(
 }
 
 // Independent of Trystero's private room framing. No address from an event is fetched.
-export function rtcHosts(onSource, shouldSync, progress) {
+export function rtcHosts(onSource, shouldSync, progress, turnServers = []) {
   const sockets = new Map(),
     peers = new Map(),
     candidates = new Map(),
@@ -508,6 +510,7 @@ export function rtcHosts(onSource, shouldSync, progress) {
         hints,
         pool,
         queueSample,
+        turnServers,
       )
       peers.set(key, peer)
     } catch {

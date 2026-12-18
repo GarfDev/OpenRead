@@ -10,7 +10,14 @@ use std::{
     time::Duration,
 };
 use tempfile::TempPath;
-use tokio::{sync::Semaphore, task};
+use tokio::{
+    sync::{OwnedSemaphorePermit, Semaphore},
+    task,
+};
+
+// Charge staged and searchable databases to the same 512 MiB allowance.
+const PAGE_BYTES: usize = 4096;
+const INDEX_PAGES: usize = 512 * 1024 * 1024 / PAGE_BYTES;
 use ureq::{Agent, http::Uri};
 
 type Shards = BTreeMap<String, Arc<Shard>>;
@@ -18,6 +25,7 @@ type Shards = BTreeMap<String, Arc<Shard>>;
 pub struct Replicas {
     shards: Arc<RwLock<Shards>>,
     slots: Arc<Semaphore>,
+    space: Arc<Semaphore>,
     pub identity: Option<Identity>,
 }
 
@@ -49,6 +57,7 @@ struct Page {
 struct Shard {
     revision: String,
     path: TempPath,
+    pages: OwnedSemaphorePermit,
 }
 
 impl Shard {
@@ -110,13 +119,20 @@ struct Import {
 }
 
 impl Import {
-    fn new(page: &Page) -> Option<Self> {
+    fn new(page: &Page, space: &Arc<Semaphore>) -> Option<Self> {
+        let mut pages = space.clone().try_acquire_many_owned(16).ok()?;
         let path = tempfile::NamedTempFile::new().ok()?.into_temp_path();
         let db = Connection::open(&path).ok()?;
+        db.pragma_update(None, "page_size", PAGE_BYTES as u32)
+            .ok()?;
+        db.pragma_update(None, "max_page_count", pages.num_permits() as u32)
+            .ok()?;
         db.execute_batch("CREATE TABLE books(id TEXT UNIQUE, name TEXT, size INTEGER, title TEXT, edition TEXT);
             CREATE VIRTUAL TABLE titles USING fts5(name,title,content='',tokenize='trigram case_sensitive 1');").ok()?;
+        Self::trim(&db, &mut pages)?;
         Some(Self {
             shard: Shard {
+                pages,
                 path,
                 revision: page.revision.clone(),
             },
@@ -126,7 +142,15 @@ impl Import {
         })
     }
 
-    fn append(&mut self, page: Page) -> Option<()> {
+    fn trim(db: &Connection, pages: &mut OwnedSemaphorePermit) -> Option<()> {
+        let used: u32 = db
+            .pragma_query_value(None, "page_count", |row| row.get(0))
+            .ok()?;
+        drop(pages.split(pages.num_permits().checked_sub(used as usize)?)?);
+        Some(())
+    }
+
+    fn append(&mut self, page: Page, budget: &Arc<Semaphore>) -> Option<()> {
         if self.pages != page.pages || self.shard.revision != page.revision {
             return None;
         }
@@ -138,6 +162,17 @@ impl Import {
         let mut db = Connection::open(&self.shard.path).ok()?;
         db.execute_batch("PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF;")
             .ok()?;
+        // Reserve growth before SQLite can write. Return unused pages immediately.
+        let extra = budget.available_permits().min(1024) as u32;
+        self.shard
+            .pages
+            .merge(budget.clone().try_acquire_many_owned(extra).ok()?);
+        db.pragma_update(
+            None,
+            "max_page_count",
+            self.shard.pages.num_permits() as u32,
+        )
+        .ok()?;
         let tx = db.transaction().ok()?;
         {
             let mut insert = tx
@@ -187,7 +222,8 @@ impl Import {
                 self.last_id = book.id;
             }
         }
-        tx.commit().ok()
+        tx.commit().ok()?;
+        Self::trim(&db, &mut self.shard.pages)
     }
 }
 
@@ -238,6 +274,7 @@ impl Replicas {
         Self {
             shards: Default::default(),
             slots: Arc::new(Semaphore::new(8)),
+            space: Arc::new(Semaphore::new(INDEX_PAGES)),
             identity,
         }
     }
@@ -256,6 +293,7 @@ impl Replicas {
             let client = agent.clone();
             let expected = identity.cloned();
             let previous = old.clone();
+            let space = self.space.clone();
             let mut url = format!("{base}/openread/v2/catalog");
             if n > 0 {
                 url.push_str(&format!("/{n}"));
@@ -272,9 +310,9 @@ impl Replicas {
                 }
                 let mut import = match pending {
                     Some(p) => p,
-                    None => Import::new(&page)?,
+                    None => Import::new(&page, &space)?,
                 };
-                import.append(page)?;
+                import.append(page, &space)?;
                 Some(Some(import))
             })
             .await
@@ -377,6 +415,29 @@ mod tests {
                 .is_some()
         );
         task.abort();
+    }
+    #[test]
+    fn staging_and_published_indexes_share_space_until_last_reader_leaves() {
+        let budget = Arc::new(Semaphore::new(16));
+        let page = Page {
+            version: 2,
+            page: 0,
+            pages: 1,
+            revision: "0".repeat(64),
+            title_revision: None,
+            edition_revision: None,
+            books: vec![],
+            identity: None,
+        };
+        let mut import = Import::new(&page, &budget).unwrap();
+        assert!(Import::new(&page, &budget).is_none());
+        import.append(page, &budget).unwrap();
+        let reading = Arc::new(import.shard);
+        let held = reading.clone();
+        drop(reading);
+        assert!(budget.available_permits() < 16);
+        drop(held);
+        assert_eq!(budget.available_permits(), 16);
     }
     #[test]
     fn configured_origins_are_bare_and_secure() {

@@ -2,7 +2,7 @@
 
 The Rust host serves the web app, catalog and book pieces over HTTP on Linux and macOS. It discovers public libraries through Nostr by default. The host works without a browser or a central registry.
 
-> Anyone who can reach the API can download files. It allows cross-origin reads, even on loopback. Run the host as an unprivileged user with read-only access to a dedicated folder. Share only books you may redistribute. [Operator responsibilities](https://github.com/GarfDev/OpenRead/blob/master/DISCLAIMER.md)
+> Anyone who can reach the API can download files. Since 0.20 the browser must use the same origin unless you pass `--public-http`. This check does not authenticate clients. Run the host as an unprivileged user with read-only access to a dedicated folder. Share only books you may redistribute. [Operator responsibilities](https://github.com/GarfDev/OpenRead/blob/master/DISCLAIMER.md)
 
 ## Public WebRTC sharing
 
@@ -16,7 +16,7 @@ Anyone who connects can search and download indexed files, including new files a
 
 Open the standalone HTML in Chrome with **Hosts → Find public WebRTC hosts** checked. Look for **Rust · WebRTC**. From v0.18 the browser shares a 32 MiB automatic metadata budget across discovered RTC hosts. Connected clients are limited by available resources. For larger catalogs or older clients, search using at least three characters or add the HTTPS host to browse the entire library. The source key prefix appears under each matching book. The browser retries your current search when a host joins or its index changes. No domain, public HTTP address, manual port forwarding or browser on the sharing machine is required.
 
-The host sends signed presence every 15 seconds. Discovery needs a shared Nostr relay and a reasonably accurate clock. Direct UDP must work between the peers. Some firewalls and NAT combinations block it. There is no TURN fallback. The [HTTPS option](#share-over-the-internet) remains available. Ctrl-C stops the process.
+The host sends signed presence every 15 seconds. Discovery needs a shared Nostr relay and a reasonably accurate clock. A browser can supply its own TURN relay for new connections. The Rust host still needs a usable UDP path. The [HTTPS option](#share-over-the-internet) remains available. Ctrl-C stops the process.
 
 ## Install
 
@@ -118,6 +118,8 @@ The host scans one file at a time, accepts 1 byte to 250 MiB and groups identica
 
 The host opens a checked handle for each piece, verifies the hash and closes the handle. It allows 32 concurrent reads. Removing or replacing a file stops new reads of the old copy immediately. The browser can take another 30 seconds after a rescan to update its listings.
 
+Remote index databases share 512 MiB per process, including imports and snapshots still in use. Keep free space for temporary files and logs. A low file descriptor or memory reading can defer new RTC handshakes without closing active transfers. Configure service quotas and monitor disk usage, file descriptors and resident memory.
+
 ### HTTP checks
 
 The v2 catalog lists 50 summaries per page in SHA-256 order. Search covers the full index and returns up to 50 matches. Keep search bodies out of proxy logs. Add and remove books on disk. The API accepts no uploads.
@@ -133,7 +135,7 @@ curl -fsS -H 'Content-Type: text/plain' --data-raw 'sample' "$base/openread/v2/s
 
 ### HTTPS endpoint
 
-Keep the host on loopback. Point your domain at the machine, allow HTTPS through the firewall and configure a reverse proxy. For Caddy, replace `books.example.org` with your domain.
+Keep the host on loopback. To accept a proxy hostname or requests from standalone HTML, explicitly add `--public-http` to the host command. This permits all website origins, including file URLs. Restrict the hostname, access and rate at your proxy. The separate `--p2p` path bypasses proxy controls. Point your domain at the machine, allow HTTPS through the firewall and configure a reverse proxy. For Caddy, replace `books.example.org` with your domain.
 
 ```caddyfile
 books.example.org {

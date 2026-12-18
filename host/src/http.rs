@@ -2,14 +2,15 @@ use crate::library::{Book, Books, Manifest};
 use crate::search::SearchIndex;
 use axum::{
     Router,
-    extract::{DefaultBodyLimit, Path, State},
+    extract::{DefaultBodyLimit, Path, Request, State},
     http::{HeaderMap, StatusCode, header},
+    middleware::{Next, from_fn},
     response::{Html, IntoResponse, Response},
     routing::{get, post},
 };
 use serde::Serialize;
 use sha2::{Digest, Sha256};
-use std::sync::Arc;
+use std::{net::SocketAddr, sync::Arc};
 use tokio::{
     sync::{RwLock, Semaphore},
     task,
@@ -356,6 +357,49 @@ impl Catalog {
             .collect())
     }
 }
+// Trust only the bound address, never DNS or proxy-supplied forwarding headers.
+fn same_origin(headers: &HeaderMap, listen: SocketAddr) -> bool {
+    let mut hosts = headers.get_all(header::HOST).iter();
+    let Some(host) = hosts.next().and_then(|h| h.to_str().ok()) else {
+        return false;
+    };
+    if hosts.next().is_some() || host.contains('%') {
+        return false;
+    }
+    let port = format!(":{}", listen.port());
+    let name = match host.strip_suffix(&port) {
+        Some(name) => name,
+        None if listen.port() == 80 => host,
+        None => return false,
+    };
+    if name.eq_ignore_ascii_case("localhost") {
+        if !listen.ip().is_loopback() && !listen.ip().is_unspecified() {
+            return false;
+        }
+    } else {
+        let Ok(addr) = format!("{name}{port}").parse::<SocketAddr>() else {
+            return false;
+        };
+        if addr.ip() != listen.ip()
+            && !(listen.ip().is_unspecified() && listen.is_ipv4() == addr.is_ipv4())
+        {
+            return false;
+        }
+    }
+    let mut origins = headers.get_all(header::ORIGIN).iter();
+    let Some(origin) = origins.next() else {
+        return true;
+    };
+    if origins.next().is_some() {
+        return false;
+    }
+    let Ok(origin) = origin.to_str() else {
+        return false;
+    };
+    origin.eq_ignore_ascii_case(&format!("http://{name}{port}"))
+        || (listen.port() == 80 && origin.eq_ignore_ascii_case(&format!("http://{name}")))
+}
+
 impl Host {
     async fn prepare_search(
         &self,
@@ -455,6 +499,22 @@ impl Host {
         *current = updated;
     }
 
+    pub fn http_router(self, listen: SocketAddr, public: bool) -> Router {
+        self.router()
+            .layer(from_fn(move |req: Request, next: Next| async move {
+                if !public && !same_origin(req.headers(), listen) {
+                    return StatusCode::FORBIDDEN.into_response();
+                }
+                let mut response = next.run(req).await;
+                if public {
+                    response
+                        .headers_mut()
+                        .insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*".parse().unwrap());
+                }
+                response
+            }))
+    }
+
     pub fn router(self) -> Router {
         Router::new()
             .route("/", get(|| async { Html(HTML) }))
@@ -492,7 +552,6 @@ impl Host {
             .layer(axum::middleware::map_response(
                 |mut response: Response| async move {
                     let headers = response.headers_mut();
-                    headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*".parse().unwrap());
                     headers
                         .entry(header::CACHE_CONTROL)
                         .or_insert("no-cache".parse().unwrap());
@@ -502,5 +561,81 @@ impl Host {
                 },
             ))
             .with_state(self)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn allowed(addr: &str, host: &str, origin: Option<&str>) -> bool {
+        let mut headers = HeaderMap::new();
+        headers.insert(header::HOST, host.parse().unwrap());
+        if let Some(value) = origin {
+            headers.insert(header::ORIGIN, value.parse().unwrap());
+        }
+        same_origin(&headers, addr.parse().unwrap())
+    }
+
+    #[test]
+    fn accepts_the_bound_ip_and_localhost_only_on_the_right_port() {
+        for (addr, host) in [
+            ("127.0.0.1:7331", "127.0.0.1:7331"),
+            ("127.0.0.1:43210", "localhost:43210"),
+            ("[::1]:7331", "[::1]:7331"),
+            ("192.0.2.1:80", "192.0.2.1"),
+            ("0.0.0.0:7331", "192.0.2.1:7331"),
+            ("[::]:7331", "[2001:db8::1]:7331"),
+        ] {
+            assert!(allowed(addr, host, None));
+            assert!(allowed(addr, host, Some(&format!("http://{host}"))));
+        }
+        assert!(allowed(
+            "127.0.0.1:80",
+            "localhost:80",
+            Some("http://localhost")
+        ));
+        assert!(!allowed("192.0.2.1:80", "localhost", None));
+        assert!(!allowed("0.0.0.0:7331", "example.org:7331", None));
+    }
+
+    #[test]
+    fn rejects_rebinding_cross_origin_and_ambiguous_headers() {
+        let addr = "127.0.0.1:7331";
+        for host in [
+            "example.org:7331",
+            "127.0.0.1",
+            "localhost:80",
+            "localhost.:7331",
+            "localhost.example:7331",
+            "user@127.0.0.1:7331",
+            "127.0.0.2:7331",
+            "127.1:7331",
+            "[::1]:7331",
+        ] {
+            assert!(!allowed(addr, host, None), "{host}");
+        }
+        for origin in [
+            "null",
+            "http://example.org:7331",
+            "https://127.0.0.1:7331",
+            "http://localhost:7331",
+            "http://127.0.0.1:7331/",
+            "http://127.0.0.1:80",
+        ] {
+            assert!(!allowed(addr, addr, Some(origin)), "{origin}");
+        }
+        let mut headers = HeaderMap::new();
+        let listen = addr.parse().unwrap();
+        headers.insert("x-forwarded-host", addr.parse().unwrap());
+        assert!(!same_origin(&headers, listen));
+        headers.append(header::HOST, addr.parse().unwrap());
+        headers.append(header::HOST, addr.parse().unwrap());
+        assert!(!same_origin(&headers, listen));
+        headers.insert(header::HOST, addr.parse().unwrap());
+        for _ in 0..2 {
+            headers.append(header::ORIGIN, "http://127.0.0.1:7331".parse().unwrap());
+        }
+        assert!(!same_origin(&headers, listen));
     }
 }

@@ -74,3 +74,9 @@ Open a book's title and check the filename, size and SHA-256 digest. For a book 
 **Hosts** shows the reserved space and each file's status. **Withdraw** removes a single approval and its bytes. **Withdraw all replicas** clears the tab's list immediately, even if you later cancel the Hosts dialog. Leaving the page also clears it. No replica is restored on reload or saved to Downloads. Other recipients may retain copies.
 
 The quota is 64 MiB of approved file contents per tab. Personal seeds take priority within the 50-file announcement format. A file can pass all integrity and content checks and still be unsafe. Only approve files you trust and have permission to distribute.
+
+## Optional TURN relay
+
+Under **Hosts → Optional TURN relay**, enter a trusted TURN URI such as `turns:relay.example.org:5349`, a temporary username and a password. Choose **Enable TURN**. The change is immediate for new browser connections in this tab. Disabling it keeps active transfers running. Close the page to end those connections. OpenRead clears the settings on page exit. The provider can see IP addresses and may charge for ICE allocation or traffic even if a direct path succeeds.
+
+From v0.20, fetching a Rust catalog from a file URL or another site requires the operator to choose `--public-http`. The default local interface remains available on the host's own address.

@@ -1,11 +1,14 @@
 use std::{net::SocketAddr, path::PathBuf, time::Duration};
 
 const HELP: &str =
-    "openread-host [--listen 127.0.0.1:7331] [--scan-seconds 30] [--clamd SOCKET] [--index-peer ORIGIN] [--public-origin ORIGIN] [--p2p] [--no-discovery] [--check] --share DIRECTORY
+    "openread-host [--listen 127.0.0.1:7331] [--public-http] [--scan-seconds 30] [--clamd SOCKET] [--index-peer ORIGIN] [--public-origin ORIGIN] [--p2p] [--no-discovery] [--check] --share DIRECTORY
 
 Share supported books directly inside DIRECTORY. All clients that can reach
 this endpoint can download them. You are responsible for the files you serve,
 redistribution rights and network access. File checks cannot rule out malware.
+HTTP defaults to the listener address and same-origin browser requests.
+--public-http accepts any Host and Origin and enables cross-origin reads from any website.
+Use it only for an intentionally public HTTP endpoint, including behind an HTTPS reverse proxy.
 --clamd requires a clean scan via a local ClamAV Unix socket at each index pass.
 --index-peer ORIGIN replicates public listings and exposes that origin in search results.
 Nostr discovery is on by default. Relays and discovered hosts see your IP.
@@ -19,6 +22,7 @@ For public HTTP access use a reverse proxy with HTTPS. Ctrl-C stops the host.";
 pub struct Config {
     pub dir: PathBuf,
     pub addr: SocketAddr,
+    pub public_http: bool,
     pub period: Duration,
     pub peers: Vec<String>,
     pub discovery: bool,
@@ -33,6 +37,7 @@ pub fn parse(mut args: impl Iterator<Item = String>) -> Result<Option<Config>, S
     let mut dir = None;
     let mut peers = std::collections::BTreeSet::new();
     let mut p2p = false;
+    let mut public_http = false;
     let mut discovery = true;
     let mut public_origin = None;
     let mut relays = Vec::new();
@@ -76,6 +81,7 @@ pub fn parse(mut args: impl Iterator<Item = String>) -> Result<Option<Config>, S
                     return Err("Duplicate index peer".into());
                 }
             }
+            "--public-http" if !public_http => public_http = true,
             "--p2p" if !p2p => p2p = true,
             "--no-discovery" => discovery = false,
             "--public-origin" if public_origin.is_none() => {
@@ -115,6 +121,7 @@ pub fn parse(mut args: impl Iterator<Item = String>) -> Result<Option<Config>, S
         public_origin,
         relays,
         addr,
+        public_http,
         period: Duration::from_secs(seconds),
         check,
         clamd,
@@ -137,6 +144,7 @@ mod tests {
         assert_eq!(cfg.period, Duration::from_secs(30));
         assert!(!cfg.check);
         assert!(cfg.discovery);
+        assert!(!cfg.public_http);
         assert!(!cfg.p2p);
         assert!(parse(args(&["--share", "test", "--p2p", "--no-discovery"])).is_err());
         assert!(
@@ -147,6 +155,32 @@ mod tests {
         );
         assert!(cfg.public_origin.is_none());
         assert!(cfg.clamd.is_none());
+    }
+
+    #[test]
+    fn public_http_is_independent_of_discovery_and_p2p() {
+        let cfg = parse(args(&[
+            "--share",
+            "books",
+            "--public-http",
+            "--no-discovery",
+        ]))
+        .unwrap()
+        .unwrap();
+        assert!(cfg.public_http && !cfg.discovery && !cfg.p2p);
+        for flags in [
+            &["--p2p"][..],
+            &["--relay", "ws://127.0.0.1:1234"],
+            &["--public-origin", "https://books.example"],
+        ] {
+            let cfg = parse(args(&["--share", "books"]).chain(args(flags)))
+                .unwrap()
+                .unwrap();
+            assert!(cfg.discovery && !cfg.public_http);
+            assert!(
+                parse(args(&["--share", "books", "--no-discovery"]).chain(args(flags))).is_err()
+            );
+        }
     }
 
     #[test]

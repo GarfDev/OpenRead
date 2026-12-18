@@ -12,7 +12,7 @@ OpenRead is a peer-to-peer book catalog and downloader. The browser client fits 
 2. On the first computer, choose **Share a book → Use the sample collection**. Confirm permission, select **Start seeding** and keep the tab open.
 3. On the second, search for **Three Short Stories** (or **Ba truyện ngắn** if the first computer uses Vietnamese). Select **Download** and leave sharing unchecked.
 
-Closing the first tab stops it from seeding. To finish the download, you need a reachable source for each missing piece. Some networks block direct WebRTC connections, and OpenRead has no TURN fallback. See [Interrupted downloads](docs/usage.md#interrupted-downloads).
+Closing the first tab stops it from seeding. To finish the download, you need a reachable source for each missing piece. Some networks block direct WebRTC connections, and you can optionally add a trusted TURN relay under **Hosts** for new connections. See [Interrupted downloads](docs/usage.md#interrupted-downloads).
 
 ## Build from source
 
@@ -50,7 +50,7 @@ The [host integration test](host-test.mjs) starts loopback servers, changes a ti
   <img src="docs/signaling.svg" alt="Two Nostr paths. Browsers exchange WebRTC signaling. Rust hosts verify signed library addresses over HTTPS." />
 </picture>
 
-**Browser.** [Trystero](peer-network.js) joins room `community` under `openread-p2p-v3`. STUN supplies address candidates. ICE tests the path between browsers. OpenRead has no TURN fallback, so a green relay dot can coexist with zero reachable peers.
+**Browser.** [Trystero](peer-network.js) joins room `community` under `openread-p2p-v3`. STUN supplies address candidates. ICE tests the path between browsers. A green signaling indicator does not guarantee a usable data path. A user-supplied TURN server can help with restrictive networks.
 
 The [relay panel](relay-panel.js) tracks WebSocket state separately from Nostr replies. An open socket gets a green dot. `EVENT` or `EOSE` confirms a read. An accepted `OK` confirms a write. Hover, focus or tap the network status to inspect the current connections.
 

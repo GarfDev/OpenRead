@@ -380,6 +380,7 @@
       margin: 12px 0;
     }
     dialog input[type='file'],
+    dialog input[type='password'],
     dialog input[type='text'] {
       width: 100%;
     }
@@ -961,7 +962,7 @@
       <button id="nextPage">Next</button>
     </div>
     <div id="moreHosts" class="links" hidden></div>
-    <footer><span id="version">OpenRead · v0.19.0 · MIT</span></footer>
+    <footer><span id="version">OpenRead · v0.20.0 · MIT</span></footer>
   </main>
   <dialog id="disclaimer" aria-labelledby="disclaimerTitle">
     <h2 id="disclaimerTitle" tabindex="-1" autofocus>Your responsibilities</h2>
@@ -1021,6 +1022,35 @@
       you seed. Peers may see your IP.</small
     >
     <ul id="hostList"></ul>
+    <details id="turnSettings">
+      <summary>Optional TURN relay</summary>
+      <small
+        >Use a trusted provider and temporary credentials. It can see your IP and charge for
+        traffic. Changes apply immediately to new connections in this tab. Existing connections
+        continue.</small
+      >
+      <label
+        >TURN address<input
+          type="text"
+          id="turnUrl"
+          autocomplete="off"
+          spellcheck="false"
+          autocapitalize="off"
+          placeholder="turns:relay.example.org:5349"
+      /></label>
+      <label
+        >TURN username<input
+          type="text"
+          id="turnUser"
+          autocomplete="off"
+          spellcheck="false"
+          autocapitalize="off"
+      /></label>
+      <label>TURN password<input type="password" id="turnPassword" autocomplete="off" /></label>
+      <button id="turnApply">Enable TURN</button>
+      <button id="turnClear">Disable TURN</button>
+      <p id="turnStatus" role="status"></p>
+    </details>
     <p id="replicaUsage"></p>
     <ul id="replicaList" aria-live="polite"></ul>
     <button id="clearReplicas" hidden>Withdraw all replicas</button>

@@ -1,3 +1,4 @@
+import { turnServer } from './turn.js'
 import { hostSearch } from './host-search.js'
 import { rtcHosts } from './rtc-hosts.js'
 import { relayPanel } from './relay-panel.js'
@@ -58,8 +59,10 @@ const replicas = createReplicas({
     showReplicas()
   },
 })
+// Both community and introduction rooms read this list when creating a new peer.
+const turnServers = []
 const rtc = createPeerNetwork({
-  joinRoom,
+  joinRoom: (config, id) => joinRoom({ ...config, turnConfig: turnServers }, id),
   getRelaySockets,
   online: () => navigator.onLine,
   onSource: updateSource,
@@ -182,6 +185,7 @@ const nativeHosts = rtcHosts(
   (revision) =>
     ![...peers.values()].some((s) => s.origin && s.revision === revision && s.books.size),
   catalogProgress,
+  turnServers,
 )
 const webSeeds = new Map()
 let hostList = []
@@ -408,7 +412,44 @@ function showReplicas() {
   show('clearReplicas', !!rows.length)
 }
 $('clearReplicas').onclick = () => replicas.clear()
+function clearTurnFields() {
+  for (const id of ['turnUrl', 'turnUser', 'turnPassword']) $(id).value = ''
+}
+function turnStatus() {
+  text(
+    'turnStatus',
+    turnServers.length
+      ? t('TURN enabled for new connections.', 'Đã bật TURN cho kết nối mới.')
+      : t('TURN is off.', 'TURN đang tắt.'),
+  )
+}
+$('turnApply').onclick = () => {
+  const server = turnServer($('turnUrl').value, $('turnUser').value, $('turnPassword').value)
+  $('turnPassword').value = ''
+  if (!server) {
+    text(
+      'turnStatus',
+      t(
+        'Check the TURN address and credentials. Settings unchanged.',
+        'Kiểm tra địa chỉ và tài khoản TURN. Cấu hình chưa thay đổi.',
+      ),
+    )
+    return
+  }
+  turnServers[0] = server
+  clearTurnFields()
+  turnStatus()
+}
+function disableTurn() {
+  turnServers.length = 0
+  clearTurnFields()
+  turnStatus()
+}
+$('turnClear').onclick = disableTurn
+$('hosts').addEventListener('close', clearTurnFields)
+window.addEventListener('pagehide', disableTurn)
 $('manageHosts').onclick = () => {
+  turnStatus()
   showReplicas()
   $('findRtc').checked = findRtc
   $('volunteer').checked = rtc.volunteering
@@ -943,6 +984,7 @@ async function start() {
   nativeHosts.configure(findRtc)
   window.addEventListener('pagehide', () => replicas.clear())
   window.addEventListener('pagehide', nativeHosts.pause)
+  window.addEventListener('pagehide', rtc.disconnect)
   window.addEventListener('offline', nativeHosts.pause)
   window.addEventListener('online', nativeHosts.resume)
   window.addEventListener('offline', rtc.disconnect)

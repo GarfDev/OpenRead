@@ -121,7 +121,18 @@ try {
   await mkdir(join(temp, 'nested'))
   await writeFile(join(temp, 'nested', 'other.md'), 'not shared')
   await symlink(join(temp, '.hidden.txt'), join(temp, 'link.md'))
-  const [a, b] = await Promise.all([host(), host()])
+  const restricted = await host()
+  const endpoint = restricted.origin + '/openread/v2/catalog'
+  const local = await fetch(endpoint, { headers: { Origin: restricted.origin } })
+  assert.equal(local.status, 200)
+  assert.equal(local.headers.get('access-control-allow-origin'), null)
+  for (const Origin of ['null', 'https://reader.example']) {
+    assert.equal((await fetch(endpoint, { headers: { Origin } })).status, 403)
+  }
+  const [a, b] = await Promise.all([host(temp, '--public-http'), host(temp, '--public-http')])
+  const cross = await fetch(a.origin + '/openread/v2/catalog', { headers: { Origin: 'null' } })
+  assert.equal(cross.headers.get('access-control-allow-origin'), '*')
+  console.log('PASS same-origin defaults and explicit public HTTP')
   const api = a.origin + '/openread/v1'
   const v2 = a.origin + '/openread/v2'
   const search = (body) => fetch(v2 + '/search', { method: 'POST', body })

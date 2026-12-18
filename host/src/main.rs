@@ -60,6 +60,12 @@ async fn main() -> io::Result<()> {
     }
     let listener = TcpListener::bind(cfg.addr).await?;
 
+    let addr = listener.local_addr()?;
+    if cfg.public_http {
+        eprintln!(
+            "Public HTTP enabled. Any website that can reach this endpoint can read the catalog and files."
+        );
+    }
     let publisher = cfg.public_origin.clone().map(discovery::Publisher::new);
     let host = Host::new(books, publisher.as_ref().map(|p| p.identity.clone()))
         .map_err(io::Error::other)?;
@@ -78,9 +84,9 @@ async fn main() -> io::Result<()> {
         signaling::start(host.clone(), &cfg.relays);
     }
     discovery::start(host.replicas.clone(), &cfg, publisher);
-    tokio::spawn(rescan(host.clone(), cfg));
-    let app = host.router();
-    println!("Listening on http://{}/", listener.local_addr()?);
+    let app = host.clone().http_router(addr, cfg.public_http);
+    tokio::spawn(rescan(host, cfg));
+    println!("Listening on http://{addr}/");
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown())
         .await

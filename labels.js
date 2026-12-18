@@ -1,4 +1,12 @@
 export const vietnamese = {
+  'Optional TURN relay': 'Relay TURN tùy chọn',
+  'Use a trusted provider and temporary credentials. It can see your IP and charge for traffic. Changes apply immediately to new connections in this tab. Existing connections continue.':
+    'Hãy dùng dịch vụ đáng tin cậy và tài khoản tạm thời. Dịch vụ có thể thấy IP và tính phí lưu lượng. Thay đổi áp dụng ngay cho kết nối mới trong tab này. Các kết nối hiện tại vẫn tiếp tục.',
+  'TURN address': 'Địa chỉ TURN',
+  'TURN username': 'Tên đăng nhập TURN',
+  'TURN password': 'Mật khẩu TURN',
+  'Enable TURN': 'Bật TURN',
+  'Disable TURN': 'Tắt TURN',
   'Withdraw all replicas': 'Thu hồi mọi bản sao',
   'Keep a session replica': 'Giữ bản sao trong phiên',
   'I have permission to download and redistribute this file.':

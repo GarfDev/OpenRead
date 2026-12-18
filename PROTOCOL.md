@@ -1,6 +1,6 @@
 # OpenRead wire protocol v3
 
-Browsers use Trystero with Nostr signaling, app ID `openread-p2p-v3` and public room `community`. Anyone can join without a stable identity. WebRTC carries control messages and file bytes. OpenRead configures no TURN fallback.
+Browsers use Trystero with Nostr signaling, app ID `openread-p2p-v3` and public room `community`. Anyone can join without a stable identity. WebRTC carries control messages and file bytes. TURN defaults off. The browser may add one user-supplied ICE server to new community, introduction and Rust connections. Credentials remain in the tab and never form part of the signaling protocol. Existing connections keep their original ICE configuration.
 
 ## Identity and discovery
 
@@ -112,3 +112,7 @@ A web seed is an independent read-only source. Browsers check their own HTTPS or
 ## Browser session replicas (0.19)
 
 A replica uses the existing catalog, manifest and piece messages. No new permission field travels over the network. A local approval pins the digest, filename and length of a direct browser listing. Partial downloads, host indexes and introductions do not count toward the target of three advertised full copies. Only direct browser peers supply replica bytes. The client reserves up to 64 MiB of file contents in total before copying, processes one file at a time, checks every piece and the whole digest, and screens the file before announcing it. This quota excludes transient buffers. Personal seeds take precedence within the 50-entry wire format. A session approval and its bytes are never written to storage or a checkpoint.
+
+## Host defaults in 0.20
+
+Discovery remains enabled on first use. A prior browser opt-out or `--no-discovery` suppresses the corresponding discovery path. Neither discovery nor index replication authorizes file publication over WebRTC. Rust requires `--p2p` for that. Browser HTTP reads require a matching Host and same Origin when present. Only `--public-http` allows cross-origin reads and proxy hostnames. Existing public deployments must opt in explicitly when upgrading.

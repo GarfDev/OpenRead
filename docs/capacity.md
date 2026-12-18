@@ -37,3 +37,9 @@ Three alternating pairs of loopback runs used Chrome 159 and a local Rust debug 
 | Signaling bytes                 |            279,858 |             302,014 |
 
 Process samples every 100 ms included Chrome subprocesses, which may double-count shared memory. Application counts include both directions before the first verification round finished, excluding network headers. The baseline omitted debug symbols. Download time ranged from 0.280 to 1.440 seconds across runs. These local tests do not predict Internet latency.
+
+## TURN on loopback
+
+Four paired Chrome 159 runs transferred 714,000 synthetic bytes with matching SHA-256. Median click-to-download time was 181.5 ms direct and 461 ms with UDP relay candidates on both ends. Both sent 715,999 application bytes. The relay processed about 1.55 MB across both directions. Combined browser CPU time was 219.5 and 313 ms respectively. The fixture used about 85 ms CPU and 2.78 MiB peak RSS. One additional pair was excluded because ICE statistics were still pending. Local polling and scheduling affect these numbers. They do not predict WAN latency or billing.
+
+Run `npm run test:turn` with Chrome and the local cached Rust debug dependencies. The fixture checks the exact rtc-turn 0.21.4 example digest before compiling a loopback-only variant. It permits traffic only between its own allocations.

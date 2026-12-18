@@ -16,25 +16,41 @@ export function launchChrome() {
   })
 }
 
-export async function isolatedPage(browser, url, errors) {
+export async function isolatedPage(browser, url, errors, turnUrl) {
+  if (turnUrl !== undefined && !/^turn:127\.0\.0\.1:[1-9]\d{0,4}\?transport=udp$/.test(turnUrl))
+    throw Error('Expected the loopback TURN fixture')
   const page = await browser.newPage({ locale: 'en-US', serviceWorkers: 'block' })
   page.on('pageerror', (e) => errors.push(e.message))
   await page.route(/^https?:/, (route) => {
     errors.push('Unexpected HTTP request')
     return route.abort()
   })
-  await page.addInitScript((relayUrl) => {
-    globalThis.WebSocket = class extends WebSocket {
-      constructor() {
-        super(relayUrl)
+  await page.addInitScript(
+    ({ relayUrl, turnUrl }) => {
+      globalThis.WebSocket = class extends WebSocket {
+        constructor() {
+          super(relayUrl)
+        }
       }
-    }
-    globalThis.RTCPeerConnection = class extends globalThis.RTCPeerConnection {
-      constructor(config) {
-        super({ ...config, iceServers: [] })
+      // Retain only credentials supplied by the app for this exact fixture URI.
+      function isolate(config) {
+        if (!turnUrl) return { ...config, iceServers: [] }
+        const iceServers = (config?.iceServers ?? [])
+          .filter(({ urls }) => [urls].flat().includes(turnUrl))
+          .map((server) => ({ ...server, urls: turnUrl }))
+        return { ...config, iceServers, iceTransportPolicy: 'relay' }
       }
-    }
-  }, url)
+      globalThis.RTCPeerConnection = class extends globalThis.RTCPeerConnection {
+        constructor(config) {
+          super(isolate(config))
+        }
+        setConfiguration(config) {
+          super.setConfiguration(isolate(config))
+        }
+      }
+    },
+    { relayUrl: url, turnUrl },
+  )
   return page
 }
 
@@ -81,10 +97,10 @@ export async function privateRelay(allowCommunity = () => true) {
   return {
     errors,
     introductions,
-    async open(name) {
+    async open(name, turnUrl) {
       const browser = await launchChrome()
       browsers.push(browser)
-      return isolatedPage(browser, url + '/' + name, errors)
+      return isolatedPage(browser, url + '/' + name, errors, turnUrl)
     },
     async close() {
       await Promise.all(browsers.map((browser) => browser.close()))

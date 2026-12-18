@@ -36,12 +36,18 @@ Use current endpoint protection and a patched reader. Check a trusted publisher 
 
 ## Dedicated hosts
 
-The host is a public, read-only distributor with no authentication. Its default listener is loopback. CORS permits any website that the browser allows to reach the host to read its catalog and pieces, even on loopback. Never select a personal documents folder. Use a dedicated directory, a non-privileged account and read-only permissions. Do not place secrets, keys or server configuration inside it. Anyone with access may keep copies after you withdraw a file.
+The host is a public, read-only distributor with no authentication. Its default listener is loopback. Version 0.20 checks Host and any supplied Origin against the listener. A non-browser client can supply these headers. Only use `--public-http` for intentionally public catalogs. It allows any website that can reach the host to read files, even on loopback. Earlier releases always allowed these cross-origin reads. Never select a personal documents folder. Use a dedicated directory, a non-privileged account and read-only permissions. Do not place secrets, keys or server configuration inside it. Anyone with access may keep copies after you withdraw a file.
 
 Rust subscribes to Nostr by default, even when listening on loopback. Relays and discovered HTTPS hosts see the operator’s IP. Use `--no-discovery` to disable this. Only `--public-origin` announces an address. Relays can retain it. Discovery events contain no filenames, file bytes or search terms.
 
 Discovered hosts must confirm the event key over HTTPS. The resolver rejects private and special-purpose addresses. Requests omit credentials and refuse redirects. A valid signature establishes control of the announcement key and cannot certify the books. Any reachable client can search replicated filenames and origins. Explicit `--index-peer` addresses can reference local systems. Only configure libraries intended for public discovery.
 
-Catalog size and peer count have no fixed cutoff. Malicious sources can consume bandwidth and temporary storage. Run with a dedicated temporary volume or quota. A failed import removes the affected replica. Verify the suggested host before saving it in your browser.
+Remote SQLite indexes, including incomplete revisions, share 512 MiB per process. Imports stop below 256 MiB of free space. Auxiliary files and other processes require their own headroom. Malicious sources can consume bandwidth and temporary storage. Run with a dedicated temporary volume or quota. A failed import removes the affected replica. Verify the suggested host before saving it in your browser.
 
 The browser contacts the current origin and hosts you add. Peer catalogs cannot supply URLs. A host can log your IP, searches, book IDs and piece indices. A host serving the web app also controls its JavaScript. To separate the two, use the standalone release and add a trusted HTTPS host manually.
+
+## Operating limits and updates
+
+Keep the share and all parent directories under a trusted account. Give the service read and traverse access only. Keep the process unprivileged and set OS disk, memory and file descriptor budgets. New RTC handshakes pause near the file descriptor limit, under critical memory pressure on macOS or low available memory on Linux. Measurements depend on OS support and the cgroup mount. They cannot guarantee availability under hostile traffic. Keep the host and browser current, verify release checksums, and review advisories for locked dependencies before upgrading. Use `npm audit --omit=dev` and an up-to-date RustSec database with `cargo audit` in a trusted build environment.
+
+TURN is optional. Use temporary credentials with provider limits. ICE may contact the service and incur charges even when a direct route wins. It can observe addresses, timing and traffic volume. Disabling it affects new connections. Close the page to end existing connections. Do not enter credentials into a page served by an untrusted host. This project has had internal checks only.

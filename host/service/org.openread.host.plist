@@ -9,6 +9,7 @@
     <string>--share</string><string>/usr/local/share/openread/books</string>
     <string>--listen</string><string>127.0.0.1:7331</string>
   </array>
+  <key>Umask</key><integer>63</integer>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
   <key>ThrottleInterval</key><integer>10</integer>
