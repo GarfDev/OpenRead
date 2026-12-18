@@ -15,6 +15,7 @@
     "test:ipad": "npm run build && node ipad.mjs",
     "test:large": "npm run build && cargo build --release --locked --manifest-path host/Cargo.toml && node large-test.mjs",
     "test:host": "cargo build --locked --manifest-path host/Cargo.toml && node host-test.mjs",
+    "test:rotation": "npm run build && cargo build --locked --manifest-path host/Cargo.toml && node discovery-rotation.mjs && ROTATION_EXCHANGE=1 node discovery-rotation.mjs",
     "test:rtc": "npm run build && cargo build --locked --manifest-path host/Cargo.toml && node rtc-test.mjs"
   },
   "dependencies": {
@@ -31,7 +32,7 @@
     "puppeteer-core": "26.3.0",
     "ws": "8.23.3"
   },
-  "version": "0.16.1",
+  "version": "0.17.0",
   "license": "MIT",
   "description": "Browser-based, peer-to-peer library for redistributable books",
   "engines": {

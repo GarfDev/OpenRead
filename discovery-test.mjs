@@ -1,28 +1,21 @@
 // Three real Chrome instances with a synthetic book and isolated signaling.
-// A only accepts B in its community list. B indexes C by default.
+// Only B can reach both community peers. A and C can join an invitation room.
 import { build } from 'esbuild'
 import { readFile, writeFile, mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { pathToFileURL } from 'node:url'
-import { randomUUID } from 'node:crypto'
 import assert from 'node:assert/strict'
-import { chromium } from 'playwright-core'
+import { privateRelay } from './private-relay.mjs'
 const dir = await mkdtemp(join(tmpdir(), 'openread-search-'))
-const instances = []
-const errors = []
+const relay = await privateRelay((from, to) => from === 'b' || to === 'b')
+const { errors } = relay
 const fixture = 'scan-01.txt'
 const title = 'Two hops through the orchard'
 const bytes = Buffer.from('Synthetic fixture. '.repeat(34000))
-async function open(limit = false) {
-  const browser = await chromium.launch({ channel: 'chrome' })
-  instances.push(browser)
-  const page = await browser.newPage()
+async function open(name) {
+  const page = await relay.open(name)
   page.setDefaultTimeout(45000)
-  page.on('pageerror', (e) => errors.push(e.message))
-  await page.addInitScript((limited) => {
-    globalThis.limited = limited
-  }, limit)
   await page.goto(pathToFileURL(join(dir, 'app.html')).href)
   await page.waitForSelector('html[data-ready=true]')
   return page
@@ -39,30 +32,15 @@ try {
     entryPoints: ['app.js'],
     bundle: true,
     write: false,
-    plugins: [
-      {
-        name: 'limit-community',
-        setup(build) {
-          build.onLoad({ filter: /peer-network\.js$/ }, async ({ path }) => ({
-            contents: (await readFile(path, 'utf8')).replace(
-              'session.onPeerJoin(({ peerId }) => {',
-              'session.onPeerJoin(({ peerId }) => { if (globalThis.limited && direct.size) return;',
-            ),
-          }))
-        },
-      },
-    ],
   })
-  const html = (await readFile('index.html', 'utf8'))
-    .replace(
-      '<!--bundle-->',
-      () => '<script>' + text.replaceAll(/<\/script/gi, '<\\/script') + '</script>',
-    )
-    .replaceAll('openread-p2p-v3', randomUUID())
+  const html = (await readFile('index.html', 'utf8')).replace(
+    '<!--bundle-->',
+    () => '<script>' + text.replaceAll(/<\/script/gi, '<\\/script') + '</script>',
+  )
   await writeFile(join(dir, 'app.html'), html)
-  const [a, b] = await Promise.all([open(true), open()])
+  const [a, b] = await Promise.all([open('a'), open('b')])
   await a.locator('#network').filter({ hasText: '1 peer' }).waitFor()
-  const c = await open()
+  const c = await open('c')
   await b.locator('#network').filter({ hasText: '2 peers' }).waitFor()
   await c.click('#add')
   await c.setInputFiles('#file', { name: fixture, mimeType: 'text/plain', buffer: bytes })
@@ -83,6 +61,7 @@ try {
   await a.fill('#query', 'through the orchard')
   await match.waitFor()
   console.log('PASS two-hop search with both volunteers, no direct catalog entry')
+  assert.equal(relay.introductions.size, 0)
   await match.locator('.primary').click()
   assert.match(await a.textContent('#ask'), /Two hops through the orchard/)
   assert.equal(await a.textContent('#downloadName'), 'File name · ' + fixture)
@@ -96,11 +75,12 @@ try {
     console.log(await a.textContent('#jobStatus'), errors)
     throw e
   }
-  assert.deepEqual(errors, [])
+  assert(relay.introductions.has('a>c') && relay.introductions.has('c>a'))
   await volunteer(b, false)
   await a.waitForSelector('#searchScope', { state: 'hidden' })
+  assert.deepEqual(errors, [])
   console.log('PASS direct transfer after introduction, exact bytes, opt-out')
 } finally {
-  await Promise.all(instances.map((b) => b.close()))
+  await relay.close()
   await rm(dir, { recursive: true, force: true })
 }

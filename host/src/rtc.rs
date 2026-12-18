@@ -126,7 +126,7 @@ pub async fn serve(
         .ok()??;
         tokio::select! {
             _ = incoming.recv() => {},
-            _ = respond(&host, channel.as_ref()) => {}
+            _ = respond(&host, &signer, channel.as_ref()) => {}
         }
         Some(())
     };
@@ -142,13 +142,15 @@ pub async fn serve(
 #[serde(tag = "op", rename_all = "lowercase", deny_unknown_fields)]
 enum Request {
     Ping { seq: u32 },
+    Presence { seq: u32 },
     Catalog { seq: u32, page: usize },
     Search { seq: u32, query: String },
     Manifest { seq: u32, id: String },
     Piece { seq: u32, id: String, index: usize },
 }
 
-async fn respond(host: &Host, channel: &dyn DataChannel) -> Option<()> {
+async fn respond(host: &Host, signer: &Signer, channel: &dyn DataChannel) -> Option<()> {
+    let mut next_sample = Instant::now();
     let mut window = Instant::now();
     let (mut total, mut searches, mut manifests) = (0, 0, 0);
     loop {
@@ -174,6 +176,15 @@ async fn respond(host: &Host, channel: &dyn DataChannel) -> Option<()> {
         }
         let request = serde_json::from_slice(&msg.data).ok()?;
         let (seq, data) = match request {
+            Request::Presence { seq } => {
+                let data = if Instant::now() >= next_sample {
+                    next_sample = Instant::now() + Duration::from_secs(15);
+                    signer.sample()
+                } else {
+                    None
+                };
+                (seq, data)
+            }
             Request::Ping { seq } => (seq, Some(host.revision().await.into_bytes())),
             Request::Catalog { seq, page } => (seq, host.rtc_page(page).await),
             Request::Search { seq, query } => {

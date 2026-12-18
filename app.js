@@ -70,7 +70,11 @@ const render = createCatalogView(library, {
   details,
   saveFile,
   ask,
-  onQuery: searchNetwork,
+  onQuery(immediate, composing) {
+    composingQuery = !!composing
+    nativeHosts.query('')
+    searchNetwork(immediate)
+  },
 })
 function refresh() {
   network()
@@ -152,6 +156,7 @@ const nativeHosts = rtcHosts(
   (revision) =>
     ![...peers.values()].some((s) => s.origin && s.revision === revision && s.books.size),
   catalogProgress,
+  () => job?.id,
 )
 const webSeeds = new Map()
 let hostList = []
@@ -163,30 +168,34 @@ try {
   /* Remote hosts must use HTTPS. */
 }
 
-let searchTimer, pendingSearch
-function searchNetwork(immediate = false, composing = false) {
+let searchTimer, pendingSearch, issuedQuery, composingQuery
+function searchNetwork(immediate = false) {
+  issuedQuery = ''
   clearTimeout(searchTimer)
   pendingSearch?.abort()
   const sources = [...peers.values()].filter((source) => source.search)
   if (rtc.discovery) sources.push(rtc.discovery)
   else if (peers.has('discovery') && !job) updateSource('discovery', null)
   show('searchScope', !!sources.length)
-  if (!sources.length) return
   const { signal } = (pendingSearch = new AbortController())
   const term = $('query').value.trim().toLowerCase()
   const query = isbn13(term) || term
   const length = Array.from(query).length
   const hint = t(
-    'Hosts and volunteer peers up to two hops away can see queries of 3–192 characters.',
-    'Host và peer tự nguyện cách tối đa hai bước có thể thấy từ khóa dài 3–192 ký tự.',
+    'Hosts, including newly connected hosts, and volunteer peers up to two hops away can see queries of 3–192 characters.',
+    'Host, kể cả host mới kết nối, và peer tự nguyện cách tối đa hai bước có thể thấy từ khóa dài 3–192 ký tự.',
   )
   text('searchScope', hint)
-  if (composing || length < 3 || length > 192) {
+  if (composingQuery || length < 3 || length > 192) {
+    nativeHosts.query('')
     for (const source of sources) source.search('', signal)
     return
   }
   searchTimer = setTimeout(
     async () => {
+      issuedQuery = query
+      nativeHosts.query(query)
+      if (!sources.length || signal.aborted) return
       text('searchScope', t('Searching connected sources…', 'Đang tìm trên các nguồn…'))
       const results = await Promise.allSettled(
         sources.map((source) => source.search(query, signal)),
@@ -301,7 +310,15 @@ function hostChanged(key, source) {
     source?.indexRevision !== previous?.indexRevision
   ) {
     if (source && job) recoverProvider(key, source, job)
-    searchNetwork()
+    // Rotation must not abort other hosts or repeat the same volunteer search.
+    if (issuedQuery && (source?.rtcHost || previous?.rtcHost)) {
+      show('searchScope', !!rtc.discovery || [...peers.values()].some((s) => s.search))
+      const { signal } = pendingSearch
+      source?.search(issuedQuery, signal).catch(() => {
+        if (!signal.aborted && peers.get(key)?.search === source.search)
+          text('searchScope', t('Some sources did not respond.', 'Một số nguồn chưa trả lời.'))
+      })
+    } else searchNetwork()
   }
 }
 const pendingCatalogs = new Map()

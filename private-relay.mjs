@@ -1,0 +1,95 @@
+// Minimal in-memory Nostr relay for Trystero browser tests. The first room
+// each browser joins is the community. Invitations use separate room keys.
+import { once } from 'node:events'
+import { verifyEvent } from 'nostr-tools/pure'
+import { chromium } from 'playwright-core'
+import { WebSocketServer } from 'ws'
+
+export function launchChrome() {
+  return chromium.launch({
+    channel: 'chrome',
+    args: [
+      '--disable-background-networking',
+      '--disable-features=WebRtcHideLocalIpsWithMdns',
+      '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',
+    ],
+  })
+}
+
+export async function isolatedPage(browser, url, errors) {
+  const page = await browser.newPage({ locale: 'en-US', serviceWorkers: 'block' })
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.route(/^https?:/, (route) => {
+    errors.push('Unexpected HTTP request')
+    return route.abort()
+  })
+  await page.addInitScript((relayUrl) => {
+    globalThis.WebSocket = class extends WebSocket {
+      constructor() {
+        super(relayUrl)
+      }
+    }
+    globalThis.RTCPeerConnection = class extends globalThis.RTCPeerConnection {
+      constructor(config) {
+        super({ ...config, iceServers: [] })
+      }
+    }
+  }, url)
+  return page
+}
+
+export async function privateRelay(allowCommunity = () => true) {
+  const relay = new WebSocketServer({ host: '127.0.0.1', port: 0 })
+  await once(relay, 'listening')
+  const url = 'ws://127.0.0.1:' + relay.address().port
+  const browsers = []
+  const errors = []
+  const seen = new Set()
+  const community = new Map()
+  const introductions = new Set()
+  relay.on('connection', (socket, request) => {
+    socket.name = request.url.slice(1)
+    socket.subs = new Map()
+    socket.on('message', (raw) => {
+      const [action, arg, ...filters] = JSON.parse(raw)
+      if (action === 'CLOSE') return socket.subs.delete(arg)
+      if (action === 'REQ') {
+        socket.subs.set(arg, filters)
+        socket.send(JSON.stringify(['EOSE', arg]))
+        return
+      }
+      if (action !== 'EVENT') return
+      const topic = arg.tags.find(([tag]) => tag === 'x')?.[1]
+      if (!topic) return
+      if (!verifyEvent(arg)) return errors.push('Invalid Nostr signature')
+      socket.send(JSON.stringify(['OK', arg.id, true, '']))
+      if (seen.has(arg.id)) return
+      seen.add(arg.id)
+      if (!community.has(socket.name)) community.set(socket.name, arg.pubkey)
+      const invited = community.get(socket.name) !== arg.pubkey
+      for (const peer of relay.clients) {
+        if (peer.name === socket.name || (!invited && !allowCommunity(socket.name, peer.name)))
+          continue
+        for (const [sub, rules] of peer.subs) {
+          if (!rules.some((r) => r.kinds?.includes(arg.kind) && r['#x']?.includes(topic))) continue
+          if (invited) introductions.add(socket.name + '>' + peer.name)
+          peer.send(JSON.stringify(['EVENT', sub, arg]))
+        }
+      }
+    })
+  })
+  return {
+    errors,
+    introductions,
+    async open(name) {
+      const browser = await launchChrome()
+      browsers.push(browser)
+      return isolatedPage(browser, url + '/' + name, errors)
+    },
+    async close() {
+      await Promise.all(browsers.map((browser) => browser.close()))
+      for (const socket of relay.clients) socket.terminate()
+      relay.close()
+    },
+  }
+}

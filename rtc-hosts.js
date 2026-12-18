@@ -11,10 +11,12 @@ const iceServers = ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:34
 )
 const decoder = new TextDecoder('utf-8', { fatal: true })
 
-export function signalEvent(raw, recipient) {
+export function signalEvent(raw, recipient, allow = () => true) {
   if (typeof raw !== 'string' || raw.length > 32768) return
   try {
-    const [action, sub, e] = JSON.parse(raw)
+    const frame = JSON.parse(raw)
+    if (!Array.isArray(frame) || frame.length !== 3) return
+    const [action, sub, e] = frame
     if (
       action !== 'EVENT' ||
       sub !== topic ||
@@ -22,6 +24,9 @@ export function signalEvent(raw, recipient) {
       Math.abs(Date.now() / 1000 - e.created_at) > 30 ||
       !goodHash(e.pubkey) ||
       !goodHash(e.id) ||
+      typeof e.sig !== 'string' ||
+      !/^[a-f0-9]{128}$/.test(e.sig) ||
+      Object.keys(e).length !== 7 ||
       !Array.isArray(e.tags) ||
       e.tags.length !== 1
     )
@@ -32,7 +37,8 @@ export function signalEvent(raw, recipient) {
         : e.kind === 20746
           ? ['p', recipient]
           : null
-    if (tag && JSON.stringify(e.tags[0]) === JSON.stringify(tag) && verifyEvent(e)) return e
+    if (tag && JSON.stringify(e.tags[0]) === JSON.stringify(tag) && allow(e) && verifyEvent(e))
+      return e
   } catch {
     /* Ignore unrelated and malformed relay messages. */
   }
@@ -82,7 +88,7 @@ export function requests(dc, close) {
         finish,
         size: 0,
         parts: [],
-        limit: op === 'piece' ? CHUNK : op === 'ping' ? 64 : 96 * 1024,
+        limit: op === 'piece' ? CHUNK : op === 'ping' ? 64 : op === 'presence' ? 4096 : 96 * 1024,
       })
       signal?.addEventListener('abort', abort, { once: true })
       try {
@@ -136,8 +142,10 @@ function sourceFor(key, call, update, sync, progress) {
       JSON.parse(decoder.decode(await call('manifest', { id }, signal))),
     async search(query, signal) {
       if (complete) return
+      const revision = source.revision
       const books = query ? await lookup(query, signal) : new Map()
-      if (!signal.aborted && !complete) update({ ...source, books })
+      if (!signal.aborted && !complete && revision === source.revision)
+        update({ ...source, books, searched: query })
       return books.size
     },
   }
@@ -163,10 +171,14 @@ function sourceFor(key, call, update, sync, progress) {
     report(0, 0)
     try {
       const books = await rtcCatalog(call, revision, report)
+      if (!books && !complete) {
+        skipped = revision
+        return
+      }
       source.revision = revision
       complete = books
       if (!books) skipped = revision
-      update({ ...source, books: books || new Map() })
+      update({ ...source, books: books || new Map(), synced: !!books })
     } catch {
       // Keep the last verified snapshot until the next heartbeat retries a changed catalog.
     } finally {
@@ -175,8 +187,7 @@ function sourceFor(key, call, update, sync, progress) {
   }
 }
 
-function connect(event, secret, publish, update, remove, shouldSync, progress) {
-  const key = event.pubkey
+function connect(key, secret, publish, update, remove, shouldSync, progress, hints) {
   const conversation = v2.utils.getConversationKey(secret, key)
   const pc = new RTCPeerConnection({ iceServers })
   const dc = pc.createDataChannel(topic)
@@ -184,6 +195,8 @@ function connect(event, secret, publish, update, remove, shouldSync, progress) {
   let heartbeat,
     offer,
     supportsCatalog = false,
+    supportsPresence = false,
+    nextSample = 0,
     closed = false
   const timeout = setTimeout(close, 25000)
   function close() {
@@ -199,6 +212,15 @@ function connect(event, secret, publish, update, remove, shouldSync, progress) {
     if (['failed', 'closed', 'disconnected'].includes(pc.connectionState)) close()
   }
   dc.onerror = dc.onclose = close
+  function sample() {
+    if (!supportsPresence || closed || dc.readyState !== 'open' || Date.now() < nextSample) return
+    nextSample = Date.now() + 15000
+    call('presence', {})
+      .then((bytes) => {
+        if (!closed) hints(JSON.parse(decoder.decode(bytes)))
+      })
+      .catch(() => {}) // Optional discovery must not block the host's own catalog.
+  }
   dc.onopen = () => {
     if (closed) return
     clearTimeout(timeout)
@@ -226,6 +248,7 @@ function connect(event, secret, publish, update, remove, shouldSync, progress) {
       }
     }
     ping()
+    sample()
     heartbeat = setInterval(ping, 10000)
   }
   async function send() {
@@ -255,11 +278,20 @@ function connect(event, secret, publish, update, remove, shouldSync, progress) {
   send().catch(close)
   return {
     close,
+    sample,
     answer(e) {
       if (!offer || closed) return
       const data = JSON.parse(v2.decrypt(e.content, conversation))
       if (data.offer !== offer.id || typeof data.sdp !== 'string' || data.sdp.length > 12288) return
+      const media = data.sdp.match(/^m=.*$/gm)
+      if (
+        media?.length !== 1 ||
+        !/^m=application \d+ UDP\/DTLS\/SCTP webrtc-datachannel$/.test(media[0]) ||
+        (data.sdp.match(/^a=candidate:/gm)?.length ?? 0) > 32
+      )
+        return
       supportsCatalog = data.catalog === true
+      supportsPresence = data.presence === true
       offer = null
       pc.setRemoteDescription({ type: 'answer', sdp: data.sdp }).catch(close)
     },
@@ -267,54 +299,162 @@ function connect(event, secret, publish, update, remove, shouldSync, progress) {
 }
 
 // Independent of Trystero's private room framing. No address from an event is fetched.
-export function rtcHosts(onSource, shouldSync, progress) {
+export function rtcHosts(onSource, shouldSync, progress, getWanted = () => null) {
   const sockets = new Map(),
-    peers = new Map()
+    peers = new Map(),
+    candidates = new Map(),
+    tried = new Set()
+  let query = '',
+    deadline = 0,
+    rotation
   let secret,
     recipient,
     timer,
     enabled = false
   let paused = false
   let budget = 0,
-    windowStart = 0
-  function receive({ data }) {
-    if (Date.now() - windowStart > 5000) {
-      budget = 64
+    answerBudget = 0,
+    dialBudget = 0,
+    hintBudget = 0,
+    windowStart = -Infinity
+  function refill() {
+    if (Date.now() - windowStart >= 5000) {
+      budget = 48
+      answerBudget = 16
+      dialBudget = 8
+      hintBudget = 16
       windowStart = Date.now()
     }
-    if (!secret || budget <= 0 || !/^\[\s*"EVENT"/.test(data)) return
-    budget--
-    const e = signalEvent(data, recipient)
+  }
+  function receive({ data }) {
+    refill()
+    if (!secret || !/^\[\s*"EVENT"/.test(data)) return
+    const e = signalEvent(data, recipient, ({ kind, pubkey }) =>
+      kind === 20746 ? peers.has(pubkey) && answerBudget-- > 0 : budget-- > 0,
+    )
     if (!e) return
-    const key = e.pubkey
+    if (e.kind === 20744) return remember(e)
     try {
-      if (e.kind === 20746) return peers.get(key)?.answer(e)
-      if (peers.has(key) || peers.size >= 4) return
+      peers.get(e.pubkey)?.answer(e)
+    } catch {
+      /* Ignore invalid ciphertext. */
+    }
+  }
+  function hints(events) {
+    if (!Array.isArray(events) || events.length > 4) return
+    refill()
+    for (const event of events) {
+      if (hintBudget <= 0) return
+      if (event?.kind !== 20744) continue
+      hintBudget--
+      const e = signalEvent(JSON.stringify(['EVENT', topic, event]), recipient)
+      if (e) remember(e)
+    }
+  }
+  function prune() {
+    const now = Date.now()
+    // Keep expired future-dated timestamps as replay guards until the signature ages out.
+    for (const [key, entry] of candidates)
+      if (Math.abs(now / 1000 - entry.at) > 30) candidates.delete(key)
+  }
+  function remember({ pubkey: key, created_at: at }) {
+    prune()
+    if (key === recipient || candidates.get(key)?.at >= at) return
+    if (!candidates.has(key) && candidates.size >= 32) return
+    candidates.set(key, { at, expires: Date.now() + 30000 })
+    fill()
+    schedule()
+  }
+  function fill() {
+    if (!secret) return
+    refill()
+    prune()
+    for (const [key, entry] of candidates) {
+      if (peers.size >= 4 || !dialBudget) return
+      if (!entry.used && Date.now() <= entry.expires && !peers.has(key)) dial(key, entry)
+    }
+  }
+  function schedule() {
+    if (!secret || !query || rotation || !peers.size || tried.size >= 16 || Date.now() >= deadline)
+      return
+    rotation = setTimeout(() => {
+      rotation = null
+      refill()
+      if (!query || getWanted() || !dialBudget || Date.now() >= deadline) return
+      prune()
+      const next = [...candidates].find(
+        ([key, entry]) =>
+          !entry.used && Date.now() <= entry.expires && !peers.has(key) && !tried.has(key),
+      )
+      // Only replace a proven miss. Pending connections and slow searches keep their slots.
+      let victim
+      for (const peer of peers.values()) {
+        const { source } = peer
+        if (!source || (!source.synced && source.searched !== query)) continue
+        if (peer.checked !== query) {
+          peer.hit = false
+          for (const book of source.books.values()) {
+            if (matchesBook(book, query)) {
+              peer.hit = true
+              break
+            }
+          }
+          peer.checked = query
+        }
+        if (peer.hit) return
+        victim ??= peer
+      }
+      if (!victim) return
+      if (!next) {
+        for (const peer of peers.values()) peer.sample()
+        return
+      }
+      for (const key of peers.keys()) tried.add(key)
+      tried.add(next[0])
+      if (peers.size === 4) victim.close()
+      dial(...next)
+      schedule()
+    }, 3000)
+  }
+  function dial(key, entry) {
+    dialBudget--
+    entry.used = true
+    try {
       const id = 'rtc:' + key
       const peer = connect(
-        e,
+        key,
         secret,
         (event) => {
           for (const { socket } of sockets.values())
             if (socket.readyState === 1) socket.send(JSON.stringify(['EVENT', event]))
         },
-        (source) => onSource(id, source),
+        (source) => {
+          peer.source = source
+          peer.checked = null
+          onSource(id, source)
+          schedule()
+        },
         () => {
           peers.delete(key)
           onSource(id, null)
           progress(id, null)
+          if (secret) queueMicrotask(fill)
         },
         shouldSync,
         (next, pages) => progress(id, next, pages),
+        hints,
       )
       peers.set(key, peer)
     } catch {
-      /* Invalid keys or ciphertext cannot establish an RTC session. */
+      /* A failed RTC setup leaves the slot available. */
     }
   }
   function maintain() {
     if (!enabled || paused || !navigator.onLine) return
+    fill()
+    schedule()
     if (!secret) {
+      deadline = Date.now() + 45000
       secret = generateSecretKey()
       recipient = getPublicKey(secret)
     }
@@ -359,12 +499,26 @@ export function rtcHosts(onSource, shouldSync, progress) {
     }
   }
   function stop() {
-    secret = null
+    secret = recipient = null
+    deadline = 0
+    clearTimeout(rotation)
+    rotation = null
+    candidates.clear()
+    tried.clear()
     for (const { socket } of sockets.values()) socket.close()
     sockets.clear()
     for (const peer of peers.values()) peer.close()
   }
   return {
+    query(text) {
+      if (text === query) return
+      query = text
+      deadline = Date.now() + 45000
+      tried.clear()
+      clearTimeout(rotation)
+      rotation = null
+      schedule()
+    },
     configure(value) {
       enabled = value
       clearInterval(timer)

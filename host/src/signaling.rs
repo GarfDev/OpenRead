@@ -8,6 +8,7 @@ use nostr::{
 use serde_json::json;
 use std::{
     collections::{HashMap, HashSet},
+    sync::{Arc, Mutex},
     time::Duration,
 };
 use tokio::{
@@ -29,6 +30,7 @@ const IO: Duration = Duration::from_secs(10);
 pub struct Signer {
     keys: Keys,
     replies: broadcast::Sender<String>,
+    peers: Arc<Mutex<Vec<Event>>>,
 }
 impl Signer {
     fn presence(&self) -> String {
@@ -37,6 +39,39 @@ impl Signer {
             .finalize(&self.keys)
             .expect("local key");
         json!(["EVENT", event]).to_string()
+    }
+    fn remember(&self, event: Event) {
+        let now = Timestamp::now().as_secs();
+        if event.kind != Kind::Custom(20744)
+            || event.pubkey == self.keys.public_key()
+            || !event.content.is_empty()
+            || event.tags.len() != 1
+            || event
+                .tags
+                .first()
+                .is_none_or(|t| t.as_slice() != ["t", TOPIC])
+            || event.created_at.as_secs().abs_diff(now) > 30
+            || event.verify().is_err()
+        {
+            return;
+        }
+        let mut peers = self.peers.lock().unwrap();
+        peers.retain(|p| p.created_at.as_secs().abs_diff(now) <= 30);
+        if let Some(old) = peers.iter_mut().find(|p| p.pubkey == event.pubkey) {
+            if event.created_at > old.created_at {
+                *old = event;
+            }
+        } else if peers.len() < 32 {
+            peers.push(event);
+        }
+    }
+    pub fn sample(&self) -> Option<Vec<u8>> {
+        let now = Timestamp::now().as_secs();
+        let mut peers = self.peers.lock().unwrap();
+        peers.retain(|p| p.created_at.as_secs().abs_diff(now) <= 30);
+        let n = peers.len().min(4);
+        peers.rotate_right(n);
+        serde_json::to_vec(&peers[..n]).ok()
     }
     fn offer(&self, text: &str) -> Option<Event> {
         let (action, sub, event): (String, String, Event) = serde_json::from_str(text).ok()?;
@@ -57,7 +92,8 @@ impl Signer {
         Some(event)
     }
     pub fn answer(&self, offer: &Event, sdp: &str) -> Option<()> {
-        let payload = json!({"offer":offer.id.to_hex(),"sdp":sdp,"catalog":true}).to_string();
+        let payload =
+            json!({"offer":offer.id.to_hex(),"sdp":sdp,"catalog":true,"presence":true}).to_string();
         let body = nip44::encrypt(
             self.keys.secret_key(),
             &offer.pubkey,
@@ -85,7 +121,7 @@ async fn relay(url: &str, signer: &Signer, tx: &mpsc::Sender<String>) -> Option<
         .ok()?
         .ok()?;
     let mut replies = signer.replies.subscribe();
-    let sub = json!(["REQ",TOPIC,{"kinds":[OFFER],"#p":[signer.keys.public_key().to_hex()]}]);
+    let sub = json!(["REQ",TOPIC,{"kinds":[OFFER],"#p":[signer.keys.public_key().to_hex()]},{"kinds":[20744],"#t":[TOPIC]}]);
     timeout(IO, ws.send(Message::text(sub.to_string())))
         .await
         .ok()?
@@ -131,6 +167,7 @@ pub fn start(host: Host, urls: &[String]) {
     let stun = urls.iter().any(|url| url.starts_with("wss:"));
     let signer = Signer {
         keys: Keys::generate(),
+        peers: Default::default(),
         replies: broadcast::channel(32).0,
     };
     let (tx, mut rx) = mpsc::channel(64);
@@ -150,6 +187,7 @@ pub fn start(host: Host, urls: &[String]) {
         let mut sessions = tokio::task::JoinSet::new();
         let mut window = Instant::now();
         let mut budget = 64;
+        let mut announcements = 32;
         loop {
             let text = tokio::select! {
                 Some(done) = sessions.join_next(), if !sessions.is_empty() => {
@@ -161,9 +199,24 @@ pub fn start(host: Host, urls: &[String]) {
             };
             if window.elapsed() >= Duration::from_secs(5) {
                 window = Instant::now();
-                budget = 64
+                budget = 64;
+                announcements = 32;
             }
             if budget == 0 || sessions.len() >= LIMIT {
+                continue;
+            }
+            if text.len() <= 1024
+                && let Ok((action, sub, event)) =
+                    serde_json::from_str::<(String, String, Event)>(&text)
+                && action == "EVENT"
+                && sub == TOPIC
+                && event.kind == Kind::Custom(20744)
+            {
+                if announcements > 0 {
+                    announcements -= 1;
+                    budget -= 1;
+                    signer.remember(event);
+                }
                 continue;
             }
             budget -= 1;
@@ -194,9 +247,52 @@ pub fn start(host: Host, urls: &[String]) {
 mod tests {
     use super::*;
     #[test]
+    fn exchange_only_fresh_signed_presence() {
+        let signer = Signer {
+            keys: Keys::generate(),
+            replies: broadcast::channel(1).0,
+            peers: Default::default(),
+        };
+        let keys = Keys::generate();
+        let make = |keys: &Keys, time, content: &'static str| {
+            EventBuilder::new(Kind::Custom(20744), content)
+                .tag(Tag::hashtag(TOPIC))
+                .custom_created_at(time)
+                .finalize(keys)
+                .unwrap()
+        };
+        let now = Timestamp::now();
+        signer.remember(make(&keys, Timestamp::from_secs(1), ""));
+        signer.remember(make(&signer.keys, now, ""));
+        signer.remember(make(&keys, now, "https://example.invalid"));
+        let mut forged = make(&keys, now, "");
+        forged.pubkey = Keys::generate().public_key();
+        signer.remember(forged);
+        assert_eq!(signer.sample().unwrap(), b"[]");
+        let event = make(&keys, now, "");
+        signer.remember(event.clone());
+        signer.remember(event.clone());
+        assert_eq!(
+            signer.sample().unwrap(),
+            serde_json::to_vec(&[event]).unwrap()
+        );
+        for _ in 0..35 {
+            signer.remember(make(&Keys::generate(), now, ""));
+        }
+        assert_eq!(signer.peers.lock().unwrap().len(), 32);
+        let bytes = signer.sample().unwrap();
+        assert!(bytes.len() <= 4096);
+        assert_ne!(bytes, signer.sample().unwrap());
+        assert_eq!(
+            serde_json::from_slice::<Vec<Event>>(&bytes).unwrap().len(),
+            4
+        );
+    }
+    #[test]
     fn only_accept_fresh_offers_signed_for_this_process() {
         let signer = Signer {
             keys: Keys::generate(),
+            peers: Default::default(),
             replies: broadcast::channel(1).0,
         };
         let client = Keys::generate();
