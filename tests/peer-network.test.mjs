@@ -657,3 +657,57 @@ test('a changed routing mask respects the same peer search budget', async (t) =>
   assert.equal(times.length, 2)
   assert(times[1] - times[0] >= 300)
 })
+
+test('a positive first hint after a miss retries once for the same volunteer', async (t) => {
+  const { room, discovery, reply, asked, controller } = await routed(t, { a: 'unknown' })
+  const run = () => discovery.search('test', controller.signal, 'resume')
+  reply(() => (asked.length === 1 ? [] : [book]))
+  assert.equal(await run(), 0)
+  assert(!discovery.hasMore())
+  const bits = new Uint8Array(1024).fill(255)
+  room.actions.routing.message(bits, peer)
+  assert(discovery.hasMore())
+  assert.equal(await run(), 1)
+  room.actions.routing.message(bits.slice(), peer)
+  assert.equal(await run(), 1)
+  assert.equal(asked.length, 2)
+})
+
+test('recovery and a new search each wait for the previous reply and its cooldown', async (t) => {
+  const { discovery, controller, reply } = await routed(t, { a: true })
+  const times = []
+  reply(async () => {
+    if (!times.length) await new Promise((resolve) => setTimeout(resolve, 45))
+    times.push(performance.now())
+    return [book]
+  })
+  const { signal } = controller
+  await Promise.all([
+    discovery.search('test', signal),
+    discovery.recover(book.id, signal),
+    discovery.search('test', signal),
+  ])
+  assert.equal(times.length, 3)
+  for (const i of [1, 2]) assert(times[i] - times[i - 1] >= 300)
+})
+
+test('a refused text page offers one explicit retry instead of automatic retries', async (t) => {
+  const { room, discovery, controller } = await routed(t, { a: 'unknown' })
+  room.actions.catalog.message(
+    { items: [], volunteer: true, indexVersion: 1, textVersion: 1 },
+    peer,
+  )
+  let calls = 0
+  room.actions.textFind.request = async () => {
+    calls++
+    return null
+  }
+  const run = (mode) => discovery.search('test', controller.signal, mode)
+  assert.equal(await run('new'), 0)
+  assert(discovery.hasMore())
+  assert.equal(await run('resume'), 0)
+  assert.equal(calls, 1)
+  assert.equal(await run('more'), 0)
+  assert(!discovery.hasMore())
+  assert.equal(calls, 2)
+})

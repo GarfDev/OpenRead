@@ -89,6 +89,36 @@ export function createDiscovery({
   const revision = (peer) =>
     peer.routeKey ?? peer.textCoverage ?? peer.coverage ?? peer.request ?? peer
   const nextProbe = new WeakMap()
+  // Recovery and interactive searches spend the same allowance at the receiver.
+  async function paced(peer, send) {
+    const connection = peer.request ?? peer
+    const previous = nextProbe.get(connection)
+    let release
+    nextProbe.set(
+      connection,
+      new Promise((resolve) => {
+        release = resolve
+      }),
+    )
+    if (previous) {
+      const wait = (await previous) - performance.now()
+      if (wait >= 0) await new Promise((resolve) => setTimeout(resolve, Math.floor(wait) + 1))
+    }
+    try {
+      return await send()
+    } finally {
+      release(performance.now() + REQUEST_GAP)
+    }
+  }
+  function eligible(cursor, peer, manual) {
+    const state = cursor.seen.get(revision(peer))
+    if (!state) return true
+    if (state === 'refused') return manual
+    if (state !== 'unhinted') return false
+    return cursor.term && peer.textVersion
+      ? !!textScore(peer.textCoverage, cursor.term)
+      : covers(peer.coverage, cursor.query)
+  }
   let pass
   async function ask(query, signal, cursor, manual = false) {
     const routes = new Map()
@@ -100,7 +130,7 @@ export function createDiscovery({
     for (const [id, peer] of direct) {
       if (!peer.volunteer) continue
       const key = revision(peer)
-      if (cursor?.seen.has(key)) {
+      if (cursor && !eligible(cursor, peer, manual)) {
         const last = cursor.replies.get(id)
         if (!manual || last?.key !== key || !last.after) continue
       }
@@ -121,43 +151,42 @@ export function createDiscovery({
           const peer = direct.get(target)
           if (closed || signal.aborted || !peer?.volunteer) return
           const key = revision(peer)
-          const connection = peer.request ?? peer
-          const wait = (nextProbe.get(connection) ?? 0) - performance.now()
-          if (wait > 0) {
-            await new Promise((resolve) => setTimeout(resolve, Math.ceil(wait)))
+          return paced(peer, async () => {
             const current = direct.get(target)
             if (closed || signal.aborted || !current?.volunteer || revision(current) !== key) return
-          }
-          const timeoutMs = Math.floor(until - performance.now())
-          if (timeoutMs < 1) return
-          cursor?.seen.add(key)
-          nextProbe.set(connection, performance.now() + REQUEST_GAP + 1)
-          const options = { target, signal, timeoutMs }
-          if (term && peer.textVersion) {
-            const previous = cursor.replies.get(target)
-            const after = previous?.key === key ? previous.after : ''
-            const page = await textFind.request({ term, after }, options)
-            if (
-              performance.now() > until ||
-              !Array.isArray(page?.items) ||
-              page.items.length > LIMIT ||
-              !validCursor(page.after)
-            )
-              return
-            const books = readSummaries(page.items)
-            if (!books || (page.after && page.after <= after)) return
-            if (
-              page.after &&
-              page.after !== '~' &&
-              page.after.replace(/^~/, '') !== page.items.at(-1)?.id
-            )
-              return
-            return { key, books, after: page.after }
-          }
-          const raw = await find.request({ query, leaf: false }, options)
-          if (performance.now() > until || !Array.isArray(raw) || raw.length > LIMIT) return
-          const books = readSummaries(raw)
-          if (books) return { key, books }
+            const timeoutMs = Math.floor(until - performance.now())
+            if (timeoutMs < 1) return
+            const hint = term && current.textVersion ? current.textCoverage : current.coverage
+            const retry = cursor?.seen.get(key) === 'refused'
+            cursor?.seen.set(key, hint || retry ? 'done' : 'unhinted')
+            const options = { target, signal, timeoutMs }
+            if (term && peer.textVersion) {
+              const previous = cursor.replies.get(target)
+              const after = previous?.key === key ? previous.after : ''
+              const page = await textFind.request({ term, after }, options)
+              if (page === null && !retry) cursor.seen.set(key, 'refused')
+              if (
+                performance.now() > until ||
+                !Array.isArray(page?.items) ||
+                page.items.length > LIMIT ||
+                !validCursor(page.after)
+              )
+                return
+              const books = readSummaries(page.items)
+              if (!books || (page.after && page.after <= after)) return
+              if (
+                page.after &&
+                page.after !== '~' &&
+                page.after.replace(/^~/, '') !== page.items.at(-1)?.id
+              )
+                return
+              return { key, books, after: page.after }
+            }
+            const raw = await find.request({ query, leaf: false }, options)
+            if (performance.now() > until || !Array.isArray(raw) || raw.length > LIMIT) return
+            const books = readSummaries(raw)
+            if (books) return { key, books }
+          })
         }),
       )
       if (closed || signal.aborted) return
@@ -188,6 +217,7 @@ export function createDiscovery({
           const previous = cursor.replies.get(target)
           if (previous?.key === key)
             for (const [id, book] of previous.books) if (!books.has(id)) books.set(id, book)
+          if (books.size || result.value.after) cursor.seen.set(key, 'done')
           cursor.replies.set(target, { key, books, after: result.value.after })
         }
       }
@@ -371,7 +401,7 @@ export function createDiscovery({
         query,
         signal,
         term: chooseTerm(query, masks),
-        seen: new WeakSet(),
+        seen: new WeakMap(),
         replies: new Map(),
       }
     }
@@ -393,7 +423,7 @@ export function createDiscovery({
     hasMore() {
       if (closed || !pass?.query || pass.signal.aborted) return false
       for (const [id, peer] of direct)
-        if (peer.volunteer && (!pass.seen.has(revision(peer)) || pass.replies.get(id)?.after))
+        if (peer.volunteer && (eligible(pass, peer, true) || pass.replies.get(id)?.after))
           return true
       return false
     },
