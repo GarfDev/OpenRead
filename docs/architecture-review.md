@@ -1,6 +1,6 @@
 # Architecture review and release gates
 
-Register revision 12 · 2026-12-19 · source baseline `49566f2` (0.29.0)
+Register revision 14 · core baseline `2f90140` (0.30.1)
 
 OpenRead can keep serving a verified file after its original host leaves. Three independent conditions determine whether a **new** reader can obtain it. Someone must retain an authorized copy, both parties need a shared way to meet, and ICE must find a usable path. A search listing proves none of these. An existing transfer surviving a relay outage proves only that its established path still works.
 
@@ -79,13 +79,15 @@ At `2f6b465`, ticket and direct uploads shared a daily allowance of 1 MiB and re
 
 A saved personal file matching a bundled story must remain withdrawn after reload. Treat an older sharing preference for those bytes as ambiguous and require fresh approval, including after switching languages.
 
-Check late routing hints before and after the 300 ms request boundary. The first hint must preserve valid hits. Subsequent changes must respect the request budget and withdrawal. Test bad manifests with a healthy second source and durable pin aliases. Simulate pressure during a Rust index rebuild and require a current catalog, immediate denial of removed pieces and recovery on rescan. The [cold entry comparison](capacity.md#cold-entry-in-029) met the ordinary p95 target under favorable conditions. Slower connections, ambiguous terms and misses can take longer.
+At `49566f2`, a timer waking at 299.98 ms waited until 300.98 ms to send the next volunteer request in a simulated test. A canceled request that never reached the transport spent no additional interval. In a separate ten-profile Chrome run on loopback, 33 of 45 idle connections opened. Explicit continuation reached a source outside the initial neighborhood. A different member left during transfer. The reader kept all 54 existing channel endpoints between the remaining profiles and verified 16,777,223 bytes.
+
+Keep the receiver's own request budget. On a slow link, a miss can still need another search. Under memory or descriptor pressure, the Rust host can defer text indexing until a healthy rescan. Digest lookup and reads of current files remain available. A failed repair source no longer disqualifies a healthy source that advertises the same file. The [cold entry comparison](capacity.md#cold-entry-in-029) met the ordinary p95 target under favorable conditions. Slower connections, ambiguous terms and misses can take longer.
 
 ## 0.30 · First search and reading
 
-The 0.30.0 tag is retained for reproducibility. Its downloads were held after a reload during withdrawal restored a saved seed. For 0.30.1, interrupt the database write after Stop seeding, reload and check both the restored permission and the source count on another reader. Repeat for a personal copy matching a sample and for an unrelated file. A new approval for the same bytes under another name must never revive the old name if both database writes are interrupted. See [browser storage](../SECURITY.md#browser-storage).
+At `301ffbc`, the bundled story opened locally with the keyboard. Editing the automatic sample query restored the privacy notice and the normal search path. The Chrome check also replaced the sample with an identical personal file. The personal entry showed file details, required permission to share and stayed withdrawn after a completed stop. The private TURN control rejected bad credentials, verified a transfer through a relay pair and omitted the relay on new connections after clearing it.
 
-Keep the book list, paper colors, type and familiar controls. The empty search form offers a local sample. Only the built-in text can appear inline. Opening a story must never enroll a reader as a source. Check the outgoing search count against a typed query, restore the privacy notice on edits and verify that filters cannot open a hidden story. Keep file information accessible and personal files separate. Test phone, tablet and desktop layouts with the same stories and synthetic editions in both languages and themes.
+The 0.30.0 tag remains available, but its release assets were withheld. Reloading before a stop finished could restore a seed on that version. At `2f90140`, Stop seeding removes the local grant flag before announcing withdrawal. Each approval must match its own database record. Interrupting both a stop and a new approval for identical bytes under a different name must not restore the older name. The file must stay private when reopened, including on a second reader. Earlier copies ignore the new flag. See [browser storage](../SECURITY.md#browser-storage) before reconnecting.
 
 ## Roadmap to 1.0
 
@@ -110,9 +112,18 @@ Community TURN is outside OpenRead core and is not a prerequisite for OpenRead v
 
 Any future integration needs a separate security decision. Require explicit enrollment, independent verification of reciprocal service, isolated relay credentials and processes, pair-only forwarding, enforceable quotas and prompt revocation. No core release grants approval to operate that service.
 
-## Outstanding before v1
+## Decisions for 1.0
+
+- **Privacy and reach.** Keep discovery on, with persistent Off and a first-open invitation path. Discovery never grants file rights. A new reader still needs an introduction and a reachable source. A working connection may outlive its rendezvous. Do not count these as the same test.
+- **Latency and cost.** Keep adaptive entry. In the [100,000-ID simulation](capacity.md#cold-entry-in-029), ordinary cold search met the two-second p95 target with fast handshakes. Misses and slower setups exceeded it. Earlier connections increase traffic and can expose a search to more participants. Keep explicit continuation and give no WAN latency guarantee.
+- **Storage and rollback.** Use the same profile and URL when testing saved permissions. Check the [upgrade rule](../SECURITY.md) before reconnecting older tabs. Retain a verified previous release. Before rolling back to a version without contribution limits, stop sharing. Before rolling back to a host without backup origins, retain one approved origin per pinned digest. Never replace a share directory or discard a cache to test rollback.
+- **Supported evidence.** Desktop Chrome and loopback fixtures are the primary browser checks. Tablet and phone viewports are emulated. Record WebKit separately. Firefox and background-tab harnesses that cannot start in a local sandbox are unverified. No public network, physical-device or independent-operator guarantee follows from these tests.
+
+## Core release checklist
+
+Run the [local verification commands](../CONTRIBUTING.md#local-verification) in a clean checkout. Record the exact commit and input hashes. Keep failures alongside passing reruns. A release requires all four checks below. The release record and published checksums identify the actual artifacts.
 
 1. **P0 · Security and privacy.** Security reviewers must check the [discovery and storage boundaries](../SECURITY.md) on the candidate. Keep discovery on by default, honor browser opt-out across reloads and Rust `--no-discovery`. Verify that discovery never enables `--p2p`, file sharing or replication. Check withdrawal, directory replacement, untrusted input, screening and resource pressure. Test direct WebRTC and optional private TURN separately. Keep TURN credentials out of persistent storage, signaling and logs.
 2. **P0 · Compatibility and resilience.** Run a clean candidate against older HTML and native hosts, including peers without optional capabilities. Exercise signaling loss separately from complete restarts, interrupted transfers, disk and memory pressure, stale hints and invalid payloads. Require digest equality, clear failure with retry, preserved opt-outs, bounded pending work, and recovery after pressure clears. Record supported browser and OS combinations and any untested ones.
 3. **P1 · Performance and UX.** Compare cold and warm time to a usable result, verified completion, bytes, CPU, memory and open descriptors under the same workload. Include a saturated large catalog, offline sources and churn. In English and Vietnamese, check keyboard and narrow-screen access from first open through search, edition comparison, download, retry and explicit sharing or withdrawal. Report task success, retries and time to completion alongside screenshots. A faster first hit can hide slower misses or higher total traffic.
-4. **P0 · Release owner and independent review.** Tie the test matrix, dependency review, standalone HTML, four native packages and verified checksums to one immutable candidate. Record remaining limitations and rollback compatibility. Keep unverified features closed and leave the v1 gate open until mandatory evidence is complete.
+4. **P0 · Release owner and independent review.** Tie the test matrix, dependency review, standalone HTML, four native packages and verified checksums to one immutable candidate. Record remaining limitations and rollback compatibility. Keep unverified features closed. Collect all required evidence before publication and verify the downloaded assets afterwards.
