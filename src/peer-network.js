@@ -6,6 +6,7 @@ import {
   validMask,
   fullMask,
 } from './peer-index.js'
+import { createProviders } from './providers.js'
 import { createDiscovery } from './discovery.js'
 import {
   CHUNK,
@@ -67,6 +68,7 @@ function postingsChanged(previous, books, shards) {
 // connection must never remove or update a peer in the replacement room.
 export function createPeerNetwork({
   joinRoom,
+  community,
   getRelaySockets,
   online,
   onSource,
@@ -104,6 +106,7 @@ export function createPeerNetwork({
     reconnecting = true
     const ids = [...direct.keys()]
     direct.clear()
+    previous?.providers?.close()
     previous?.discovery.close()
     if (previous) leaving = previous.session.leave().catch(() => {})
     for (const id of ids) onSource('peer:' + id, null)
@@ -152,6 +155,7 @@ export function createPeerNetwork({
   function announce(target) {
     if (!room || !direct.size) return
     const current = room
+    current.providers?.changed()
     const all = snapshot()
     // Clients predating large files reject an entire catalog containing one.
     const small = (book) => book.size <= LEGACY_FILE_BYTES
@@ -161,6 +165,7 @@ export function createPeerNetwork({
       books: [],
       wanted: all.wanted,
       largeFiles: true,
+      ...current.providers?.capability(),
       items: [...all.books, ...all.extra].map(summary),
       ...(volunteer ? { volunteer: true, indexVersion: 1 } : {}),
     }
@@ -216,6 +221,14 @@ export function createPeerNetwork({
       index = buildIndex(volunteer ? direct : [])
       publishRoutes()
     }
+    if (community)
+      room.providers = createProviders({
+        session,
+        direct,
+        community,
+        snapshot,
+        volunteering: () => volunteer && active(),
+      })
     room.discovery = createDiscovery({
       lookup(query, exclude, limit) {
         const hits = index.find(query, exclude, limit)
@@ -269,11 +282,16 @@ export function createPeerNetwork({
         largeFiles,
         compact,
         volunteer: accepts,
+        providerKey:
+          accepts && state.providers === 1 && goodHash(state.providerKey)
+            ? state.providerKey
+            : undefined,
         routeKey: accepts ? (previous.routeKey ?? {}) : undefined,
         indexed,
         shards,
         coverage: accepts ? previous.coverage : undefined,
       })
+      room.providers?.update(peerId, previous.providerKey)
       if (volunteer && postingsChanged(previous, data.books, shards)) room.reindex()
       if (!!previous.indexed !== indexed) announce()
       if (previous.volunteer && !accepts) room.discovery.withdraw(peerId)
@@ -316,6 +334,7 @@ export function createPeerNetwork({
       if (!active()) return
       const departed = direct.get(peerId)
       direct.delete(peerId)
+      room.providers?.update(peerId)
       onSource('peer:' + peerId, null)
       if (volunteer && departed?.shards && departed.books.size) room.reindex()
       if (departed?.indexed) announce()
@@ -337,9 +356,15 @@ export function createPeerNetwork({
     setVolunteer(value) {
       if (volunteer === value) return
       volunteer = value === true
-      if (!volunteer) room?.discovery.clearIncoming()
+      if (!volunteer) {
+        room?.providers?.withdraw()
+        room?.discovery.clearIncoming()
+      }
       room?.reindex()
       announce()
+    },
+    lookupProviders(digest, signal) {
+      return room?.providers?.lookup(digest, signal) ?? Promise.resolve(false)
     },
     finishDiscovery() {
       room?.discovery.finish()

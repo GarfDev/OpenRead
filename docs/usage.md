@@ -26,6 +26,8 @@ Search by title, original title, author, ISBN, filename or a full SHA-256 digest
 
 In a large group, the first list covers only some sources. A miss, **Search more** or a stalled download can open more connections. New peers can see your network address and any files you already share.
 
+Searching by SHA-256 or resuming a stalled download can reveal that digest to volunteers farther away. Their short-lived hints help the reader find a direct source. When you help others search, your tab can publish hints for files you already share. Turning off search help stops new hints. Use the sharing controls to stop serving a file.
+
 Press **Enter** in the search field to focus the first result. Press **Tab** to reach its next action. Focusing a title never starts a download.
 
 After a 350 ms pause, OpenRead sends queries of 3–192 characters to compatible hosts and volunteer peers up to two hops away. They can record your terms. Each remote search can return 50 matches per host. This limit does not apply to local filtering. Each volunteer can return up to 20 listings per response. A missing result may mean the source is offline or outside search range. Rust hosts without synced catalogs and volunteer peers are queried in separate batches of three. On a miss all eligible peers may see your query. Changing or clearing it cancels further batches.

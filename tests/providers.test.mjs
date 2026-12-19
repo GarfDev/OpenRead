@@ -1,0 +1,251 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { createProviders } from '../src/providers.js'
+import { createProviderSigner, readProvider } from '../src/provider-records.js'
+
+const digest = 'a'.repeat(64)
+const self = 'A'.repeat(20)
+const origin = 'B'.repeat(20)
+const reader = 'C'.repeat(20)
+function setup(t) {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1700000000000 })
+  const actions = {}
+  const sent = []
+  const session = {
+    makeAction(name) {
+      return (actions[name] = {
+        onReceive(fn) {
+          this.allow = fn
+        },
+        onRequest(fn) {
+          this.respond = fn
+        },
+        onMessage(fn) {
+          this.receive = fn
+        },
+        async send(event, opts) {
+          sent.push({ event, ...opts })
+        },
+      })
+    },
+  }
+  const community = { self: () => self, prefer: assert.fail }
+  const signer = createProviderSigner(origin)
+  const direct = new Map()
+  const add = (id, key, ids = []) =>
+    direct.set(id, {
+      compact: true,
+      providerKey: key,
+      books: new Map(ids.map((id) => [id, { id }])),
+    })
+  add(origin, signer.key, [digest])
+  add(reader, 'c'.repeat(64))
+  const books = []
+  let enabled = true
+  const directory = createProviders({
+    session,
+    community,
+    direct,
+    snapshot: () => ({ books, extra: [] }),
+    volunteering: () => enabled,
+  })
+  const off = () => {
+    enabled = false
+    directory.withdraw()
+  }
+  t.after(() => {
+    signer.close()
+    directory.close()
+  })
+  return {
+    directory,
+    add,
+    signer,
+    direct,
+    community,
+    sent,
+    books,
+    off,
+    put: actions.providerPut,
+    find: actions.providerGet,
+  }
+}
+
+test('only opted-in seeds publish to capable neighbors, refresh and withdraw', (t) => {
+  const { directory, add, sent, books, off } = setup(t)
+  add('Z'.repeat(20), undefined)
+  const { providerKey } = directory.capability()
+  directory.changed()
+  t.mock.timers.tick(100)
+  assert.equal(sent.length, 0)
+  books.push({ id: digest, name: 'Never put titles in a provider record.txt' })
+  directory.changed()
+  t.mock.timers.tick(100)
+  assert.deepEqual(new Set(sent.map((x) => x.target)), new Set([origin, reader]))
+  assert(!JSON.stringify(sent).includes('titles'))
+  assert.equal(readProvider(sent[0].event).key, providerKey)
+  t.mock.timers.tick(30000)
+  assert.equal(sent.length, 4)
+  assert.equal(readProvider(sent[2].event).seq, 2)
+  books.pop()
+  directory.changed()
+  t.mock.timers.tick(100)
+  assert.equal(readProvider(sent.at(-1).event).available, false)
+  books.push({ id: digest })
+  directory.changed()
+  t.mock.timers.tick(100)
+  off()
+  assert.deepEqual(directory.capability(), {})
+  assert.equal(readProvider(sent.at(-1).event).available, false)
+  const count = sent.length
+  t.mock.timers.tick(90000)
+  assert.equal(sent.length, count)
+})
+
+test('replies require direct agreement and current sequence, TTL, membership and consent', async (t) => {
+  const { put, find, signer, directory, direct, off } = setup(t)
+  const reply = async () => (await find.respond(digest, { peerId: reader }))?.events
+  const issue = (event) => put.receive(event, { peerId: origin })
+  assert(!put.allow({ byteLength: 513 }))
+  assert(!find.allow({ kind: 'request', byteLength: 97 }))
+  assert(!find.allow({ kind: 'response', byteLength: 2049 }))
+  const initial = signer.sign(digest, true)
+  put.receive(initial, { peerId: reader })
+  issue({ ...initial, sig: '0'.repeat(128) })
+  issue(signer.sign('f'.repeat(64), true))
+  assert.deepEqual(await reply(), [])
+  const live = signer.sign(digest, true)
+  issue(live)
+  assert.deepEqual(await reply(), [live])
+  issue(signer.sign(digest, false))
+  issue(live)
+  assert.deepEqual(await reply(), [])
+  issue(signer.sign(digest, true))
+  t.mock.timers.tick(60000)
+  assert.deepEqual(await reply(), [])
+  issue(signer.sign(digest, true))
+  direct.get(origin).books.clear()
+  directory.update(origin, signer.key)
+  assert.deepEqual(await reply(), [])
+  direct.delete(origin)
+  directory.update(origin)
+  issue(live)
+  assert.deepEqual(await reply(), [])
+  off()
+  assert.equal(await reply(), undefined)
+})
+
+test('a verified referral still requires the matching live key and digest', async (t) => {
+  const { directory, signer, direct, community, find, add } = setup(t)
+  direct.delete(origin)
+  const id = signer.key
+  let dials = 0
+  const lookup = () => directory.lookup(digest, new AbortController().signal)
+  find.request = async () => ({ events: [signer.sign('b'.repeat(64), true)] })
+  assert.equal(await lookup(), false)
+  const event = signer.sign(digest, true)
+  find.request = async (q, { target }) => {
+    assert.equal(q, digest)
+    assert.equal(target, reader)
+    return { events: [event] }
+  }
+  community.prefer = (peerId) => {
+    assert.equal(peerId, origin)
+    dials++
+    queueMicrotask(() => {
+      add(origin, dials === 1 ? 'f'.repeat(64) : id, dials === 2 ? [] : [digest])
+      directory.update(origin)
+    })
+    return true
+  }
+  for (const expected of [false, false, true]) {
+    direct.delete(origin)
+    assert.equal(await lookup(), expected)
+  }
+  assert.equal(dials, 3)
+})
+
+test('shutting down cancels pending dials and prevents further requests', async (t) => {
+  const { directory, community, direct, find, signer } = setup(t)
+  direct.delete(origin)
+  const started = Promise.withResolvers()
+  community.prefer = (_, signal) => {
+    started.resolve(signal)
+    return true
+  }
+  find.request = async () => ({ events: [signer.sign(digest, true)] })
+  const run = directory.lookup(digest, new AbortController().signal)
+  const signal = await started.promise
+  directory.close()
+  assert.equal(await run, false)
+  assert(signal.aborted)
+  assert.equal(await directory.lookup(digest, new AbortController().signal), false)
+})
+
+test('bound work before signature checks and stop returning records on key rotation', async (t) => {
+  t.mock.method(performance, 'now', () => Date.now())
+  const { put, find, signer, directory, direct } = setup(t)
+  const event = signer.sign(digest, true)
+  const read = () => find.respond(digest, { peerId: reader })
+  for (let i = 0; i < 64; i++) put.receive({ ...event, sig: '' }, { peerId: origin })
+  put.receive(event, { peerId: origin })
+  assert.deepEqual((await read()).events, [])
+  for (let i = 1; i < 32; i++) assert(await read())
+  assert.equal(await read(), null)
+  t.mock.timers.tick(1000)
+  const old = direct.get(origin).providerKey
+  direct.get(origin).providerKey = 'f'.repeat(64)
+  directory.update(origin, old)
+  put.receive(event, { peerId: origin })
+  assert.deepEqual((await read()).events, [])
+})
+
+test('viewing a referral before expiry does not extend its validity through slow dialing', async (t) => {
+  const { directory, signer, direct, community, find, add } = setup(t)
+  direct.delete(origin)
+  const event = signer.sign(digest, true)
+  t.mock.timers.tick(59000)
+  find.request = async () => ({ events: [event] })
+  const started = Promise.withResolvers()
+  community.prefer = () => {
+    started.resolve()
+    return true
+  }
+  const run = directory.lookup(digest, new AbortController().signal)
+  await started.promise
+  t.mock.timers.tick(1000)
+  add(origin, signer.key, [digest])
+  directory.update(origin)
+  assert.equal(await run, false)
+})
+
+test('a second volunteer supplies a signed route while the first path is unresponsive', async (t) => {
+  const { directory, signer, direct, community, find, add } = setup(t)
+  direct.delete(origin)
+  const slow = 'S'.repeat(20)
+  const via = 'V'.repeat(20)
+  add(slow, 'a'.repeat(64))
+  const requests = []
+  let stalled
+  find.request = async (id, { target, signal }) => {
+    assert.equal(id, digest)
+    requests.push(target)
+    if (target === slow) {
+      stalled = signal
+      return new Promise(() => {})
+    }
+    if (target === reader) return { events: [], contacts: [{ peerId: via, key: 'b'.repeat(64) }] }
+    assert.equal(target, via)
+    return { events: [signer.sign(digest, true)] }
+  }
+  community.prefer = (id) => {
+    if (id === via) add(via, 'b'.repeat(64))
+    else if (id === origin) add(origin, signer.key, [digest])
+    else return false
+    directory.update(id)
+    return true
+  }
+  assert(await directory.lookup(digest, new AbortController().signal))
+  assert.deepEqual(requests, [slow, reader, via])
+  assert(stalled.aborted)
+})

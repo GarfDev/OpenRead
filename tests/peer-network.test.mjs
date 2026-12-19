@@ -529,3 +529,23 @@ test('withdrawal during Search more removes only the departed route and rejects 
   assert.ok(!catalog.sources.has('discovery'))
   assert.ok(discovery.hasMore())
 })
+
+test('a direct digest hit skips legacy disclosure until explicit continuation', async () => {
+  const { rtc, rooms } = setup()
+  await rtc.connect()
+  const room = rooms[0]
+  room.join(peer)
+  const { catalog, find } = room.actions
+  catalog.message({ items: [book], volunteer: true }, peer)
+  let calls = 0
+  find.request = async () => {
+    calls++
+    return []
+  }
+  const { signal } = new AbortController()
+  await rtc.discovery.search(book.id, signal, 'resume')
+  assert.equal(calls, 0)
+  await rtc.discovery.search(book.id, signal, 'more')
+  assert.equal(calls, 1)
+  rtc.disconnect()
+})

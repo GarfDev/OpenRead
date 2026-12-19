@@ -36,7 +36,7 @@
     "puppeteer-core": "26.3.0",
     "ws": "8.23.3"
   },
-  "version": "0.24.0",
+  "version": "0.25.0",
   "license": "MIT",
   "description": "Browser-based, peer-to-peer library for redistributable books",
   "engines": {

@@ -40,7 +40,7 @@ These tests use synthetic data, [loopback signaling](tests/fixtures/private-rela
 | `npm run test:background` | Chrome freezes a hidden tab for 35 seconds, resumes the transfer and checks for repeated piece requests                                                                          |
 | `npm run test:ipad`       | Desktop WebKit emulates iPad Pro and mini touch layouts and reloads a damaged checkpoint. Only missing and corrupt pieces should transfer again.                                 |
 
-Run `npm run test:sparse -- --more` to exercise **Search more** after a direct match. The second source declines introductions, so the reader must negotiate a new direct channel.
+Run `npm run test:sparse -- --digest` to observe signed hints and a direct connection outside the initial neighborhood. Run `npm run test:sparse -- --more` to exercise **Search more** after a direct match. The second source declines introductions, so the reader must negotiate a new direct channel.
 
 ### Physical iPad
 

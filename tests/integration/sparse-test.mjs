@@ -11,7 +11,8 @@ const count = 10 // Test workload, not an application limit.
 const full = (count * (count - 1)) / 2
 const baseline = process.argv.includes('--baseline')
 const more = process.argv.includes('--more')
-assert(!(baseline && more))
+const byDigest = process.argv.includes('--digest')
+assert([baseline, more, byDigest].filter(Boolean).length <= 1)
 const html = new URL('../../OpenRead.html', import.meta.url)
 const hash = (data) => createHash('sha256').update(data).digest('hex')
 const digest = hash(await readFile(html))
@@ -33,6 +34,21 @@ function observe(allowed) {
       globalThis.wsAttempt(target === allowed)
       if (target !== allowed) throw Error('Unapproved relay')
       super(url, ...args)
+    }
+  }
+  // Count provider actions without retaining signaling or file contents.
+  const routing = (globalThis.routing = { puts: 0, queries: 0, replies: 0, records: 0 })
+  const decoder = new TextDecoder()
+  const count = (data, incoming) => {
+    const bytes = new Uint8Array(data)
+    if (bytes[0] !== 3 || bytes.length < 36) return
+    const name = decoder.decode(bytes.subarray(2, 34))
+    if (name.includes('providerPut') && !incoming) routing.puts++
+    if (name.includes('providerGet') && !incoming) routing.queries++
+    if (incoming && name.includes('@_response') && bytes.length < 2200) {
+      const reply = decoder.decode(bytes.subarray(36))
+      if (reply.includes('"events":[') && reply.includes('"contacts":[')) routing.replies++
+      if (reply.includes('openread-provider-v1')) routing.records++
     }
   }
   const rows = []
@@ -63,6 +79,12 @@ function observe(allowed) {
     track(dc) {
       const r = rows.find((x) => x.pc === this)
       r.dc = dc
+      const send = dc.send.bind(dc)
+      dc.send = (data) => {
+        count(data, false)
+        return send(data)
+      }
+      dc.addEventListener('message', ({ data }) => count(data, true))
       const opened = () => {
         r.end ??= Date.now()
       }
@@ -164,8 +186,8 @@ async function graph(pages) {
   }
   return { stats, linked, channels }
 }
-async function search(p, row) {
-  await p.fill('#query', 'orchardneedle')
+async function search(p, row, query = 'orchardneedle') {
+  await p.fill('#query', query)
   await p.press('#query', 'Enter')
   await p.waitForSelector(row + ' .primary', { timeout: 45000 })
 }
@@ -241,6 +263,16 @@ try {
     assert((await graph(pages)).linked(reader, owner))
     assert.equal(await p.locator(first).count(), 1)
     console.log('PASS explicit continuation connected to a non-volunteer after the first hit')
+  } else if (byDigest) {
+    await search(p, row, id)
+    const published = await seed.evaluate(() => globalThis.routing)
+    const readerStats = await p.evaluate(() => globalThis.routing)
+    const linked = (await graph(pages)).linked(reader, owner)
+    console.log('provider lookup', JSON.stringify({ published, readerStats, linked }))
+    assert.equal(published.puts, 2)
+    assert(
+      readerStats.queries >= 2 && readerStats.queries <= 12 && readerStats.replies > 0 && linked,
+    )
   } else await search(p, row)
   console.log(
     'search',

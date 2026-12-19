@@ -30,6 +30,7 @@ import {
   formats,
   MAX_BOOKS,
   goodFile,
+  goodHash,
   inspectFile,
   makeTransfer,
   receive,
@@ -70,6 +71,7 @@ let relay = null
 const tickets = new Set()
 const community = createCommunity(candidatesChanged)
 const rtc = createPeerNetwork({
+  community,
   joinRoom(config, id) {
     const options = roomConfig({ ...config, turnConfig: turnServers }, relay)
     if (id === 'community') {
@@ -261,7 +263,7 @@ function candidatesChanged() {
 function updateDemand() {
   // A stalled transfer needs alternatives even if the visible query has a hit.
   const wanted = relay !== null && (job?.waitingForPeers ? job.id : pendingSearch?.demand)
-  community.expand(!!wanted)
+  community.expand(!!wanted && !job?.locating)
   nativeHosts.query(wanted || '')
 }
 function stopSearch() {
@@ -287,7 +289,7 @@ function searchNetwork(immediate = false) {
   const { signal } = controller
   const rust = hostSearch(peers, query, signal, (source) => source.search(query, signal))
   const sent = new WeakMap()
-  let timer, started, running, changed, failed, limited, extending
+  let timer, started, running, changed, failed, limited, extending, routed
   pendingSearch = {
     query,
     signal,
@@ -348,9 +350,14 @@ function searchNetwork(immediate = false) {
     text('searchScope', t('Searching connected sources…', 'Đang tìm trên các nguồn…'))
     do {
       changed = false
-      const discovery = rtc.discovery
       const proceed = more || (extending && rust.needsPeers())
       const requests = []
+      if (goodHash(query) && !routed && rust.needsPeers()) {
+        routed = true
+        await rtc.lookupProviders(query, signal)
+        if (signal.aborted) return
+      }
+      const discovery = rtc.discovery
       if (discovery)
         requests.push(
           discovery.search(query, signal, proceed ? 'more' : 'resume').then(() => undefined),
@@ -1125,6 +1132,15 @@ async function download(id, reseed, restored) {
       waiting: (count) => {
         if (!transfer.waitingForPeers) {
           transfer.waitingForPeers = true
+          const controller = new AbortController()
+          transfer.locating = controller
+          rtc
+            .lookupProviders(id, AbortSignal.any([controller.signal, transfer.controller.signal]))
+            .finally(() => {
+              if (job !== transfer || transfer.locating !== controller) return
+              transfer.locating = null
+              updateDemand()
+            })
           updateDemand()
         }
         transfer.findRust()
@@ -1142,6 +1158,8 @@ async function download(id, reseed, restored) {
       progress: (count, numSources, index) => {
         if (transfer.waitingForPeers) {
           transfer.waitingForPeers = false
+          transfer.locating?.abort()
+          transfer.locating = null
           updateDemand()
         }
         checkpointPiece(transfer, index)

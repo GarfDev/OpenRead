@@ -296,6 +296,9 @@ export function createDiscovery({
     const current = pass
     const count = collect(current)
     if (!query || (mode !== 'more' && count)) return count
+    // A provider lookup may already have connected the exact source.
+    if (mode !== 'more' && goodHash(query))
+      for (const peer of direct.values()) if (peer.books.has(query)) return count
     await ask(query, signal, current)
     if (closed || signal.aborted || current !== pass) return
     return collect(current)

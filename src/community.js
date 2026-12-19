@@ -49,12 +49,18 @@ function join(config, id, changed) {
     const ring = expanded ? null : neighborIds(self, [...live, ...roster.keys()], live.size)
     let next
     for (const [peer, entry] of roster) {
-      if (live.has(peer) || pending.has(peer) || (ring && !ring.has(peer))) continue
+      const requested = entry.signal && !entry.signal.aborted
+      if (live.has(peer) || pending.has(peer) || (ring && !ring.has(peer) && !requested)) continue
       if (![...entry.routes].some(([c, expiry]) => expiry > now() && c.socket?.readyState === 1))
         continue
+      if (requested) {
+        next = entry
+        break
+      }
       if (!next || entry.attempt < next.attempt) next = entry
     }
     if (!next) return
+    next.signal = null
     next.attempt = time
     pending.set(next.peerId, time + offerLease)
     // The core shares one offer across the relays that actually saw this peer.
@@ -279,6 +285,17 @@ function join(config, id, changed) {
   return {
     room,
     sockets: manager.getSockets,
+    self: () => self,
+    prefer(peerId, signal) {
+      // A referral only changes priority inside the existing presence roster.
+      const entry = roster.get(peerId)
+      if (stopped || !entry || signal.aborted) return false
+      if (!pending.has(peerId) && !live.has(peerId)) {
+        entry.signal = signal
+        wake()
+      }
+      return true
+    },
     expand(value) {
       if (expanded === value) return
       expanded = value
@@ -299,6 +316,8 @@ export function createCommunity(candidatesChanged = () => {}) {
       return current.room
     },
     getRelaySockets: () => current?.sockets() ?? {},
+    self: () => current?.self(),
+    prefer: (peerId, signal) => current?.prefer(peerId, signal),
     expand: (value) => current?.expand(value),
     hasMore: () => current?.hasMore() ?? false,
   }

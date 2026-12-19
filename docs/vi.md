@@ -34,6 +34,8 @@ Khi bạn ngừng gõ 350 ms, OpenRead gửi từ khóa dài 3–192 ký tự đ
 
 **Xem host** hiển thị tựa sách khớp trên một host khác. Kiểm tra địa chỉ trước khi lưu. Sau khi lưu, host đó có thể thấy IP và từ khóa của bạn.
 
+Khi bạn tìm bằng SHA-256 hoặc lượt tải bị kẹt, các máy hỗ trợ tìm kiếm ở xa hơn hai chặng có thể thấy mã tệp. Mã này có thể cho biết bạn tìm sách nào. Nếu bật hỗ trợ tìm kiếm, thẻ của bạn có thể báo cho các máy khác về những tệp bạn đang chia sẻ. Tắt hỗ trợ để ngừng gửi thông báo mới. Muốn dừng chia sẻ, hãy rút từng tệp.
+
 ## Khi tải bị gián đoạn
 
 Đóng tab sẽ dừng seed. Chuyển ứng dụng có thể khiến trình duyệt tạm dừng truyền tệp. OpenRead tự kết nối lại khi có mạng, nhưng vẫn phải chờ nguồn có đủ các phần còn thiếu. Một số mạng chặn kết nối WebRTC trực tiếp.
