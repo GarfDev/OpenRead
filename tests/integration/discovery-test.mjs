@@ -163,8 +163,41 @@ try {
   assert.equal(await fallback.count(), 0)
   await a.fill('#query', 'NUOC marigold author')
   await fallback.waitFor({ timeout: 10000 })
+  // The previous transfer was unmetered. The ticket and a direct reader now share one budget.
+  await c.click('#manageHosts')
+  await c.locator('#contributionEnabled').waitFor({ state: 'attached' })
+  await c.click('#contributionPanel summary')
+  await c.waitForFunction(() => !globalThis.document.querySelector('#contributionEnabled').disabled)
+  assert.equal(await c.isChecked('#contributionEnabled'), false)
+  assert.match(await c.textContent('#contributionUsage'), /0 B reserved/)
+  await c.check('#contributionEnabled')
+  await c.fill('#contributionDaily', '1')
+  await c.fill('#contributionRate', '256')
+  await c.click('#saveHosts')
+  await c.waitForSelector('#hosts', { state: 'hidden' })
   await download(a, fallback, second, secondTitle, secondBytes)
   console.log('PASS stale negative routing mask, fallback to C via B, exact bytes')
+  const remaining = Buffer.alloc(1024 * 1024 - secondBytes.length, 97)
+  const last = 'last.txt'
+  await publish(c, b, last, 'Last piece', remaining)
+  await b.locator('#rows tr').filter({ hasText: last }).locator('.primary').click()
+  const [direct] = await Promise.all([b.waitForEvent('download'), b.click('#download')])
+  assert.deepEqual(await readFile(await direct.path()), remaining)
+  const over = 'extra.txt'
+  await publish(c, b, over, 'Extra byte', Buffer.from('x'))
+  let leaked = false
+  b.on('download', () => {
+    leaked = true
+  })
+  await b.locator('#rows tr').filter({ hasText: over }).locator('.primary').click()
+  await b.click('#download')
+  await c.locator('#notice').filter({ hasText: 'Upload paused' }).waitFor()
+  await c.click('#manageHosts')
+  await c.waitForFunction(() => !globalThis.document.querySelector('#contributionEnabled').disabled)
+  assert.equal(await c.isChecked('#contributionEnabled'), true)
+  assert.match(await c.textContent('#contributionUsage'), /1,048,576 B reserved/)
+  assert.equal(leaked, false)
+  console.log('PASS ticket + direct = 1048576 B, next byte refused')
   await volunteer(b, false)
   await a.waitForFunction(
     () =>

@@ -398,3 +398,27 @@ test('losing the only replacement cancels its request even if the invalid source
   assert.ok(e.published.every((ids) => !ids.length))
   await assert.rejects(e.r.readPiece({ id: second.id, index: 0 }))
 })
+
+test('lowering space retires newest reservations first, including a pending copy', async (t) => {
+  const { r, add } = setup()
+  add('peer:a', book)
+  assert.ok(r.approve(book))
+  await until(t, () => state(r) === 'ready')
+  const hold = Promise.withResolvers()
+  add('peer:b', second, { manifest: () => hold.promise })
+  assert.ok(r.approve(second))
+  assert.equal(state(r, second), 'copying')
+  assert.equal(r.used(), book.size + 1)
+  assert.throws(() => r.setCapacity(0))
+  assert.equal(r.setCapacity(book.size), true)
+  hold.resolve(second)
+  await setImmediate()
+  assert.equal(r.capacity, book.size)
+  assert.equal(r.used(), book.size)
+  assert.equal(state(r, second), undefined)
+  assert.equal(r.approve(second), false)
+  assert.deepEqual(
+    r.books().map((b) => b.id),
+    [book.id],
+  )
+})

@@ -18,6 +18,7 @@ const matches = (book, item) => item?.name === book.name && sameListing(book, it
 export function createReplicas({ library, busy, changed }) {
   const entries = new Map()
   const verified = new Map()
+  let capacity = QUOTA
   let active
 
   function current(book, key) {
@@ -58,6 +59,30 @@ export function createReplicas({ library, busy, changed }) {
     )
   }
 
+  function used() {
+    let bytes = 0
+    for (const entry of entries.values()) bytes += entry.book.size
+    return bytes
+  }
+
+  function setCapacity(bytes) {
+    if (!Number.isSafeInteger(bytes) || bytes < 1 || bytes > QUOTA)
+      throw Error('Invalid space limit')
+    capacity = bytes
+    let reserved = used()
+    if (reserved <= capacity) return false
+    // A different tab lowered the limit. Retire the newest approvals first.
+    for (const [id, entry] of [...entries].reverse()) {
+      clearTimeout(entry.timer)
+      entries.delete(id)
+      verified.delete(id)
+      reserved -= entry.book.size
+      if (reserved <= capacity) break
+    }
+    reconcile(true)
+    return true
+  }
+
   function approve(book) {
     if (
       !goodFile(book) ||
@@ -68,10 +93,9 @@ export function createReplicas({ library, busy, changed }) {
       entries.size + library.seeds.size >= MAX_BOOKS
     )
       return false
-    let reserved = book.size
-    for (const entry of entries.values()) reserved += entry.book.size
+    const reserved = book.size + used()
     const count = direct(book).size
-    if (reserved > QUOTA || !count) return false
+    if (reserved > capacity || !count) return false
     entries.set(book.id, {
       book: Object.freeze(summary(library.books.get(book.id))),
       state: count >= TARGET ? 'standby' : 'waiting',
@@ -243,5 +267,19 @@ export function createReplicas({ library, busy, changed }) {
     return bytes.slice(index * CHUNK, (index + 1) * CHUNK)
   }
 
-  return { approve, revoke, clear, reconcile, entries, readPiece, books, copies }
+  return {
+    approve,
+    revoke,
+    clear,
+    reconcile,
+    entries,
+    readPiece,
+    books,
+    copies,
+    used,
+    setCapacity,
+    get capacity() {
+      return capacity
+    },
+  }
 }

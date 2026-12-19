@@ -34,12 +34,21 @@ export const vietnamese = {
   'TURN password': 'Mật khẩu TURN',
   'Enable TURN': 'Bật TURN',
   'Disable TURN': 'Tắt TURN',
+  'Contribution limits': 'Giới hạn đóng góp',
+  'Apply these limits': 'Áp dụng các giới hạn này',
+  'Replica space per tab (MiB)': 'Dung lượng bản sao mỗi tab (MiB)',
+  'Upload rate (KiB/s)': 'Tốc độ tải lên (KiB/s)',
+  'Daily upload (MiB)': 'Tải lên mỗi ngày (MiB)',
+  'The rate limit allows a one-piece burst (256 KiB).':
+    'Giới hạn tốc độ vẫn cho phép gửi ngay một phần tệp (256 KiB).',
+  'When enabled, this browser stores the total across tabs. No automatic sharing or tracking.':
+    'Khi bật, trình duyệt lưu tổng dung lượng của các tab. Không tự chia sẻ tệp hay theo dõi bạn.',
   'Withdraw all replicas': 'Thu hồi mọi bản sao',
   'Share in this tab': 'Chia sẻ trong tab này',
   'I have permission to download and redistribute this file.':
     'Tôi có quyền tải và phân phối lại tệp này.',
-  'Below three sources, this tab downloads, verifies and publicly shares a copy until you withdraw it or leave. Total limit 64 MiB.':
-    'Khi còn dưới 3 nguồn, tab tải, kiểm tra và chia sẻ công khai bản sao đến khi bạn thu hồi hoặc rời trang. Hạn mức chung 64 MiB.',
+  'Below three sources, this tab downloads, verifies and publicly shares a copy until you withdraw it or leave. The default limit is 64 MiB per tab.':
+    'Khi còn dưới 3 nguồn, tab tải, kiểm tra và chia sẻ công khai bản sao đến khi bạn thu hồi hoặc rời trang. Hạn mức mặc định là 64 MiB mỗi tab.',
   'Connected relays': 'Các relay đã kết nối',
   Previous: 'Trang trước',
   Next: 'Trang sau',

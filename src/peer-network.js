@@ -356,9 +356,9 @@ export function createPeerNetwork({
     piece.onReceive(
       ({ kind, byteLength }) => byteLength <= (kind === 'request' ? CONTROL_BYTES : CHUNK),
     )
-    piece.onRequest(async (request) => {
+    piece.onRequest(async (request, { signal } = {}) => {
       if (!active()) throw Error('Room closed')
-      const data = await readPiece(request ?? {})
+      const data = await readPiece(request ?? {}, signal)
       if (!active()) throw Error('Room closed')
       return data
     })

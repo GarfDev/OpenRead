@@ -24,6 +24,10 @@ Only share redistributable books. [Browser storage](src/storage.js) can retain c
 
 An unfinished download leaves a temporary manifest and its sharing selection in the current tab’s session storage. Saved pieces in IndexedDB can contain readable portions of a book. Reloading this tab can resume a pending request and its selected sharing mode. Cancel to clear the pending request. Old pieces are eligible for cleanup on the next visit after 24 hours from the start. Clear site data to remove local records, including saved books. Files already saved to Downloads are separate.
 
+The browser checks [contribution limits](docs/usage.md#contribution-limits) before approving a session copy or returning a file piece, including through introduction rooms. The local budget stores limits, a timestamp, pacing credit and a byte total without file or peer identifiers. No central service receives these counters. A storage error, corrupt record or backward clock can block approvals and uploads. With limits enabled, interrupted requests can still use reserved capacity. A busy tab rejects excess work after eight pending reservations or seven seconds of waiting.
+
+These settings depend on a shared IndexedDB storage area and the local clock. Clearing or losing storage resets the settings and usage. Other profiles, origins, isolated file URLs and older clients may ignore the limits. Close older copies and check the settings after moving the HTML file. Use operating system controls if you need a hard limit on all network traffic.
+
 ## Reporting vulnerabilities
 
 Report vulnerabilities privately to the maintainer through the channel that supplied your copy or GitHub private vulnerability reporting if enabled. Include the version, impact and a minimal synthetic reproduction. Keep sensitive data and exploit details out of public issues.

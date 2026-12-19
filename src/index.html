@@ -665,6 +665,22 @@
       display: block;
       margin-top: 4px;
     }
+    #contributionPanel div label {
+      display: grid;
+      grid-template-columns: 1fr 8em;
+      gap: 8px;
+      align-items: center;
+      margin: 6px 0;
+    }
+    #contributionPanel input[type='number'] {
+      width: 100%;
+      margin: 0;
+      text-align: right;
+    }
+    #contributionUsage {
+      font-variant-numeric: tabular-nums;
+      margin: 8px 0 0;
+    }
     #hosts details button,
     #example {
       margin: 4px 0;
@@ -882,6 +898,7 @@
       #metadata :is(input, select),
       #filters select,
       dialog label:has(input[type='checkbox']),
+      #contributionPanel input[type='number'],
       td button,
       form > * {
         min-height: 44px;
@@ -1142,7 +1159,7 @@
       <button id="nextPage">Next</button>
     </div>
     <div id="moreHosts" class="links" hidden></div>
-    <footer><span id="version">OpenRead · v0.27.0 · MIT</span></footer>
+    <footer><span id="version">OpenRead · v0.28.0 · MIT</span></footer>
   </main>
   <dialog id="disclaimer" aria-labelledby="disclaimerTitle">
     <h2 id="disclaimerTitle" tabindex="-1" autofocus>Your responsibilities</h2>
@@ -1262,6 +1279,52 @@
       <button id="turnClear">Disable TURN</button>
       <p id="turnStatus" role="status"></p>
     </details>
+    <details id="contributionPanel">
+      <summary>Contribution limits</summary>
+      <label
+        ><input type="checkbox" id="contributionEnabled" autocomplete="off" /> Apply these
+        limits</label
+      >
+      <div>
+        <label
+          >Replica space per tab (MiB)<input
+            type="number"
+            id="contributionSpace"
+            inputmode="numeric"
+            min="1"
+            max="64"
+            required
+            autocomplete="off"
+        /></label>
+        <label
+          >Upload rate (KiB/s)<input
+            type="number"
+            id="contributionRate"
+            inputmode="numeric"
+            min="256"
+            max="65536"
+            required
+            autocomplete="off"
+        /></label>
+        <label
+          >Daily upload (MiB)<input
+            type="number"
+            id="contributionDaily"
+            inputmode="numeric"
+            min="1"
+            max="1048576"
+            required
+            autocomplete="off"
+        /></label>
+      </div>
+      <small>The rate limit allows a one-piece burst (256 KiB).</small>
+      <p id="contributionUsage"></p>
+      <small
+        >When enabled, this browser stores the total across tabs. No automatic sharing or
+        tracking.</small
+      >
+      <p role="alert" id="contributionError"></p>
+    </details>
     <p id="replicaUsage"></p>
     <ul id="replicaList" aria-live="polite"></ul>
     <button id="clearReplicas" hidden>Withdraw all replicas</button>
@@ -1380,7 +1443,7 @@
     <section id="replicaOffer" hidden>
       <p>
         Below three sources, this tab downloads, verifies and publicly shares a copy until you
-        withdraw it or leave. Total limit 64 MiB.
+        withdraw it or leave. The default limit is 64 MiB per tab.
       </p>
       <label
         ><input type="checkbox" autocomplete="off" id="replicaRights" /> I have permission to

@@ -1,3 +1,6 @@
+import { readContribution, saveContribution, authorizeUpload } from './contributions.js'
+import { createContributionPanel } from './contribution-panel.js'
+import { uploadReader } from './upload.js'
 import { bootstrapRelay, isolateRelay, relayEndpoint, roomConfig, saveRelay } from './bootstrap.js'
 import { turnServer } from './turn.js'
 import { hostSearch } from './host-search.js'
@@ -113,8 +116,7 @@ const rtc = createPeerNetwork({
     warn(t('Could not send the catalog to a peer.', 'Chưa gửi được danh mục cho một peer.')),
   snapshot: () =>
     snapshot([...Array.from(seeds, (id) => catalog.get(id)), ...replicas.books()], job?.id ?? ''),
-  readPiece: (request) =>
-    seeds.has(request?.id) ? library.readPiece(request) : replicas.readPiece(request),
+  readPiece: uploadReader(library, replicas, accountUpload),
 })
 function announce() {
   replicas.reconcile()
@@ -529,6 +531,76 @@ function syncHosts() {
   showHosts()
 }
 
+const limits = createContributionPanel()
+let editingLimits
+const limitInputs = $('contributionPanel').querySelectorAll('input')
+const unavailableLimits = () =>
+  t(
+    'Cannot verify limits. Check browser storage and clock.',
+    'Không kiểm tra được hạn mức. Hãy kiểm tra bộ nhớ và giờ trên máy.',
+  )
+function applyLimits(settings) {
+  const space = settings.enabled ? settings.space : 64 * 1024 * 1024
+  if (space !== replicas.capacity) {
+    if (replicas.setCapacity(space))
+      warn(
+        t(
+          'Lower space limit in another tab. Newest replicas withdrawn.',
+          'Tab khác đã giảm hạn mức. Đã thu hồi các bản sao mới nhất.',
+        ),
+      )
+    showReplicas()
+  }
+  limits.update(settings)
+}
+async function accountUpload(size, signal) {
+  try {
+    applyLimits(await authorizeUpload(size, signal))
+  } catch {
+    if (!signal?.aborted)
+      warn(
+        t(
+          'Upload paused. Check contribution limits and storage in Hosts.',
+          'Tạm dừng tải lên. Kiểm tra hạn mức và bộ nhớ trong Host.',
+        ),
+      )
+    throw Error('Piece unavailable')
+  }
+}
+
+async function loadLimits() {
+  const edit = (editingLimits = {})
+  for (const input of limitInputs) input.disabled = true
+  try {
+    const settings = await readContribution()
+    if (editingLimits !== edit) return
+    applyLimits(settings)
+    edit.initial = settings
+    limits.show(settings)
+    for (const input of limitInputs) input.disabled = false
+  } catch {
+    if (editingLimits === edit) limits.error(unavailableLimits())
+  }
+}
+$('hosts').addEventListener('close', () => {
+  editingLimits = null
+})
+async function refreshLimits() {
+  if (!replicas.entries.size && !$('hosts').open) return
+  try {
+    applyLimits(await readContribution())
+  } catch {
+    if ($('hosts').open) limits.error(unavailableLimits())
+  }
+}
+let budgetChanges
+try {
+  budgetChanges = new BroadcastChannel('openread.contributions')
+  budgetChanges.onmessage = refreshLimits
+} catch {
+  // Each upload still reads the current limits in its own transaction.
+}
+
 function showReplicas() {
   const states = {
     standby: t('Standby', 'Dự phòng'),
@@ -556,7 +628,11 @@ function showReplicas() {
   $('replicaList').replaceChildren(...rows)
   text(
     'replicaUsage',
-    t('Session replicas · ', 'Bản sao trong phiên · ') + fmt(reserved) + ' / 64 MiB',
+    t('Session replicas · ', 'Bản sao trong phiên · ') +
+      fmt(reserved) +
+      ' / ' +
+      replicas.capacity / (1024 * 1024) +
+      ' MiB',
   )
   show('clearReplicas', !!rows.length)
 }
@@ -683,10 +759,12 @@ $('manageHosts').onclick = () => {
   text('hostError', '')
   showHosts()
   $('hosts').showModal()
+  loadLimits()
 }
-$('saveHosts').onclick = () => {
+$('saveHosts').onclick = async () => {
+  let nextHosts
   try {
-    hostList = parseHosts($('hostAddresses').value)
+    nextHosts = parseHosts($('hostAddresses').value)
   } catch {
     text(
       'hostError',
@@ -697,6 +775,36 @@ $('saveHosts').onclick = () => {
     )
     return
   }
+  const edit = editingLimits
+  if (edit?.initial) {
+    let next
+    try {
+      next = limits.values()
+    } catch {
+      return
+    }
+    if (Object.keys(next).some((key) => next[key] !== edit.initial[key])) {
+      if (next.enabled && replicas.used() > next.space)
+        return limits.error(
+          t(
+            'Withdraw replicas before lowering this limit.',
+            'Hãy thu hồi bản sao trước khi giảm hạn mức.',
+          ),
+        )
+      $('saveHosts').disabled = true
+      try {
+        applyLimits(await saveContribution(next))
+        budgetChanges?.postMessage(null)
+      } catch {
+        if (editingLimits === edit) limits.error(unavailableLimits())
+        return
+      } finally {
+        $('saveHosts').disabled = false
+      }
+      if (editingLimits !== edit || !$('hosts').open) return
+    }
+  }
+  hostList = nextHosts
   if ((findRtc && !$('findRtc').checked) || (rtc.volunteering && !$('volunteer').checked)) {
     stopSearch()
     text(
@@ -980,8 +1088,24 @@ function details(id) {
     $('replicaApprove').disabled = !$('replicaRights').checked
   }
   text('replicaError', '')
-  $('replicaApprove').onclick = () => {
+  $('replicaApprove').onclick = async function approve() {
     if (!$('replicaRights').checked) return
+    $('replicaApprove').disabled = true
+    try {
+      applyLimits(await readContribution())
+    } catch {
+      if ($('replicaApprove').onclick === approve) text('replicaError', unavailableLimits())
+      return
+    } finally {
+      if ($('replicaApprove').onclick === approve)
+        $('replicaApprove').disabled = !$('replicaRights').checked
+    }
+    if (
+      !$('details').open ||
+      $('replicaApprove').onclick !== approve ||
+      !$('replicaRights').checked
+    )
+      return
     if (!replicas.approve(b))
       return text(
         'replicaError',
@@ -1277,6 +1401,7 @@ async function start() {
   window.addEventListener('offline', rtc.disconnect)
   window.addEventListener('online', rtc.recover)
   const resume = () => {
+    refreshLimits()
     if (!navigator.onLine) {
       if (rtc.connected) rtc.disconnect()
       return

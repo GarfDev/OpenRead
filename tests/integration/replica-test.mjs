@@ -125,6 +125,7 @@ async function checkQuota(origin, standby) {
     await writeFile(path, extra)
     await publish(origin, 'boundary.txt', path)
     await consent(standby, selector)
+    await standby.locator('#replicaError').filter({ hasText: /quota/ }).waitFor()
     assert.match(await standby.textContent('#replicaError'), /quota/)
     await standby.click('#details [data-close]')
     await standby.click('#manageHosts')

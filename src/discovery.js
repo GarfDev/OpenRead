@@ -248,10 +248,10 @@ export function createDiscovery({
       if (!enabled() || key !== id || !book) throw Error('Withdrawn')
       return book
     })
-    room.piece.onRequest(async (req) => {
+    room.piece.onRequest(async (req, { signal } = {}) => {
       if (!enabled() || req?.id !== id) throw Error('Unavailable')
       room.touch()
-      const bytes = await readPiece(req)
+      const bytes = await readPiece(req, signal)
       if (!enabled()) throw Error('Withdrawn')
       return bytes
     })

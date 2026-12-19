@@ -99,6 +99,8 @@ Volunteering is on by default. Disabling **Help peers search** clears the in-mem
 
 A search returns up to 50 local matches and five neighboring hosts per page. The browser contacts a suggested host only after the user saves its address. Index replicas hold listings. Operators can separately [pin individual files on disk](host/README.md#durable-file-copies) to serve them after the origin goes offline.
 
+Use [Contribution limits](docs/usage.md#contribution-limits) in **Hosts** to cap session replica space, upload rate and daily file uploads. Only files you choose to share can use these allowances.
+
 ## Piece verification and recovery
 
 <picture>

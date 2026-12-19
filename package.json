@@ -17,6 +17,7 @@
     "test:large": "npm run build && cargo build --release --locked --manifest-path host/Cargo.toml && node tests/integration/large-test.mjs",
     "test:host": "cargo build --locked --manifest-path host/Cargo.toml && node tests/integration/host-test.mjs",
     "test:turn": "npm run build && node tests/integration/turn-test.mjs",
+    "test:limits": "npm run build && node tests/integration/discovery-test.mjs && node tests/integration/replica-test.mjs",
     "test:repair": "npm run build && cargo build --locked --manifest-path host/Cargo.toml && node tests/integration/cache-test.mjs --repair && node tests/integration/replica-test.mjs",
     "test:replicas": "npm run build && node tests/integration/replica-test.mjs",
     "test:rotation": "npm run build && cargo build --locked --manifest-path host/Cargo.toml && node tests/integration/discovery-rotation.mjs && ROTATION_EXCHANGE=1 node tests/integration/discovery-rotation.mjs",
@@ -38,7 +39,7 @@
     "puppeteer-core": "26.3.0",
     "ws": "8.23.3"
   },
-  "version": "0.27.0",
+  "version": "0.28.0",
   "license": "MIT",
   "description": "Browser-based, peer-to-peer library for redistributable books",
   "engines": {

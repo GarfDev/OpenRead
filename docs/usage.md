@@ -81,7 +81,21 @@ Open a book's title and check the filename, size and SHA-256 digest. For a book 
 
 **Hosts** shows the reserved space and each file's status. **Withdraw** removes a single approval and its bytes. **Withdraw all replicas** clears the tab's list immediately, even if you later cancel the Hosts dialog. Leaving the page also clears it. No replica is restored on reload or saved to Downloads. Other recipients may retain copies.
 
-The quota is 64 MiB of approved file contents per tab. Personal seeds take priority within the 50-file announcement format. A file can pass all integrity and content checks and still be unsafe. Only approve files you trust and have permission to distribute.
+The default quota is 64 MiB of approved file contents per tab. Personal seeds take priority within the 50-file announcement format. A file can pass all integrity and content checks and still be unsafe. Only approve files you trust and have permission to distribute.
+
+## Contribution limits
+
+Choose **Hosts → Contribution limits**, check **Apply these limits**, set the three values and save. The controls start off. They never select a book for sharing. To stop sharing a file, withdraw it or stop seeding it in each tab. Turning limits off removes the upload restrictions.
+
+| Control       | What it covers                                                                                            |
+| ------------- | --------------------------------------------------------------------------------------------------------- |
+| Replica space | 1–64 MiB of approved session copies per tab, including standby reservations. Personal files are separate. |
+| Upload rate   | 256–65,536 KiB/s across tabs sharing browser storage. One piece of up to 256 KiB can start immediately.   |
+| Daily upload  | 1–1,048,576 MiB of book pieces per UTC day, including retries. Each piece must fit in full.               |
+
+The counter shows bytes reserved before sending, including interrupted sends. Only uploads with limits enabled count. The total survives turning limits off and back on. Discovery, signaling, transport overhead, downloads, other browser profiles and Rust hosts have separate costs. A private TURN provider may bill more than this counter shows.
+
+Withdraw copies before reducing space below current use. Other open tabs remove their newest approvals first when they learn of a lower limit. If an upload pauses, check the daily total, device clock and browser storage. [Storage boundaries](../SECURITY.md#browser-storage) explain when counters can reset.
 
 ## Optional TURN relay
 
