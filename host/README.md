@@ -189,6 +189,12 @@ cargo build --release --locked --manifest-path host/Cargo.toml
 
 For packaging, run `mkdir package` at the repository root and run `(cd host && node notices.mjs) > package/THIRD-PARTY.txt` with Node 24 on the build platform. Use `host/README.md` as the package README. See `.github/workflows/host.yml` in the source tree for the archive layout.
 
+## Search under resource pressure
+
+During an index rebuild the host checks for severe memory or file descriptor pressure before opening SQLite, every 4,096 listings and before committing. If it defers indexing, the updated catalog, exact SHA-256 lookups and authorized file reads remain available. Text search can return HTTP 503 or an unavailable response over WebRTC. Free resources and retry after the next scan. A complete index with unchanged metadata can be reused.
+
+Leave room for two index generations during a healthy rescan. The pressure checks are best effort and depend on OS signals. The neighboring catalog storage limit does not cap process memory.
+
 ## Durable file copies
 
 Discovery and neighbor indexes never authorize file replication. To keep a specific file available after its source goes offline, verify redistribution rights and obtain the exact filename, byte length and lowercase SHA-256 independently. Run the host under a dedicated account. Give it read-only access to the share and write access to a separate, private directory with mode 0700. Keep their parent directories under trusted ownership.
@@ -205,6 +211,8 @@ To authorize a backup source, repeat the exact digest, size and filename with an
 ```sh
 --replicate "$BACKUP_ORIGIN" "$SHA256" "$BYTES" "$FILENAME"
 ```
+
+Since 0.29, an explicit default port and an omitted port count as the same origin. Remove duplicate pins such as `https://books.example` and `https://books.example:443` before upgrading.
 
 The host reserves the file size once. It tries one approved origin per file per scan, in command-line order. After a failure, it waits at least three seconds before the next distinct origin. Each attempt fetches a fresh manifest and all pieces from that origin. Pins with fewer configured sources go first. The number of origins cannot establish how many independent copies exist. Restarting resets the retry schedule. Older hosts reject repeated digests, so remove backup entries before rolling back and keep the primary only if still authorized.
 

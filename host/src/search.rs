@@ -57,9 +57,21 @@ fn term(text: &str) -> String {
 }
 
 impl SearchIndex {
-    pub fn build<'a>(
+    #[cfg(test)]
+    fn build<'a>(
         names: impl Iterator<Item = (&'a str, Option<String>, Option<String>)>,
     ) -> Result<Self> {
+        Ok(Self::build_checked(names, || false)?.unwrap())
+    }
+
+    // Only a complete transaction can supply row numbers for the new revision.
+    pub fn build_checked<'a>(
+        names: impl Iterator<Item = (&'a str, Option<String>, Option<String>)>,
+        mut under_pressure: impl FnMut() -> bool,
+    ) -> Result<Option<Self>> {
+        if under_pressure() {
+            return Ok(None);
+        }
         let mut db = Connection::open_in_memory()?;
         db.execute_batch("CREATE VIRTUAL TABLE titles USING fts5(shared,legacy,extra,content='',columnsize=0,tokenize='trigram case_sensitive 1')")?;
         let tx = db.transaction()?;
@@ -67,6 +79,9 @@ impl SearchIndex {
             let mut insert =
                 tx.prepare("INSERT INTO titles(rowid,shared,legacy,extra) VALUES (?1,?2,?3,?4)")?;
             for (i, (name, title, extra)) in names.enumerate() {
+                if i != 0 && i % 4096 == 0 && under_pressure() {
+                    return Ok(None);
+                }
                 let mut original = name.to_lowercase();
                 if let Some(title) = title {
                     original.push('\n');
@@ -89,8 +104,11 @@ impl SearchIndex {
                 insert.execute(((i + 1) as i64, shared, legacy, extra))?;
             }
         }
+        if under_pressure() {
+            return Ok(None);
+        }
         tx.commit()?;
-        Ok(Self(Mutex::new(db)))
+        Ok(Some(Self(Mutex::new(db))))
     }
 
     pub fn find(&self, query: &str, limit: usize, text_search: bool) -> Result<Vec<usize>> {
@@ -122,6 +140,29 @@ impl SearchIndex {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn pressure_never_publishes_partial_postings() {
+        for stop in 1..=3 {
+            let mut probes = 0;
+            let mut visited = 0;
+            let names = (0..5000).map(|_| {
+                visited += 1;
+                ("Book.txt", None, None)
+            });
+            let index = SearchIndex::build_checked(names, || {
+                probes += 1;
+                probes == stop
+            })
+            .unwrap();
+            assert!(index.is_none());
+            match stop {
+                1 => assert_eq!(visited, 0),
+                2 => assert!(visited > 0 && visited < 5000),
+                _ => assert_eq!(visited, 5000),
+            }
+        }
+    }
+
     #[test]
     fn vietnamese_forms_fold_without_stripping_unrelated_letters() {
         for value in ["ĐƯỜNG", "đu\u{31b}o\u{31b}\u{300}ng", "đườNg"] {

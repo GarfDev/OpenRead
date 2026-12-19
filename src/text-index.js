@@ -37,6 +37,8 @@ export function textScore(coverage, term) {
 export function chooseTerm(query, coverages) {
   if (goodHash(query)) return ''
   const terms = searchTerms(query).filter((s) => Array.from(s).length >= 3)
+  // With just one partial view, a common term can appear to be the only match.
+  if (coverages.filter(Boolean).length < 2) coverages = []
   let best = '',
     rank = Infinity
   for (const term of terms) {

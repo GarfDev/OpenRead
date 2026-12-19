@@ -7,7 +7,7 @@ import {
 } from '@trystero-p2p/core'
 import { defaultRelayUrls } from 'trystero'
 import { finalizeEvent, generateSecretKey, verifyEvent } from 'nostr-tools/pure'
-import { neighborIds } from './neighbors.js'
+import { demandGap, demandStart, neighborIds } from './neighbors.js'
 
 // The Nostr room and directed topics must use the same kinds as Trystero 0.27.
 function kind(topic) {
@@ -33,6 +33,7 @@ function join(config, id, changed) {
   let self,
     timer,
     nextDial = 0,
+    lastDial,
     expanded = false,
     stopped = false
   let second, roots, signals
@@ -40,6 +41,13 @@ function join(config, id, changed) {
   function wake() {
     if (!timer && !stopped)
       timer = setTimeout(pump, Math.max(expanded ? 0 : 450, nextDial - Date.now()))
+  }
+
+  function reschedule(deadline) {
+    clearTimeout(timer)
+    timer = null
+    nextDial = deadline
+    wake()
   }
 
   function pump() {
@@ -67,7 +75,8 @@ function join(config, id, changed) {
     for (const [client, expiry] of next.routes)
       if (expiry > now() && client.socket?.readyState === 1)
         client.forward(client.root, { peerId: next.peerId })
-    nextDial = time + 160 * (1 + Math.sqrt(pending.size))
+    lastDial = { peerId: next.peerId, attempt: time }
+    nextDial = time + demandGap(pending.size, false)
     wake()
   }
 
@@ -235,11 +244,15 @@ function join(config, id, changed) {
     relay && 'url' in relay && !relay.urls ? { ...relay, urls: [relay.url] } : relay
   const room = strategy({ ...config, relayConfig, identity: 'none' }, id)
   // Collect the initial presence burst before choosing neighbors.
-  nextDial = Date.now() + 850
+  const joinedAt = Date.now()
+  nextDial = joinedAt + 850
   room.onPeerJoin(({ peerId }) => {
     if (stopped) return
     live.add(peerId)
+    const initiated =
+      lastDial?.peerId === peerId && pending.get(peerId) === lastDial.attempt + offerLease
     pending.delete(peerId)
+    if (expanded && initiated && !pending.size) reschedule(lastDial.attempt + demandGap(0, true))
     changed()
   })
   room.onPeerLeave(({ peerId }) => {
@@ -299,7 +312,9 @@ function join(config, id, changed) {
     expand(value) {
       if (expanded === value) return
       expanded = value
-      wake()
+      if (!lastDial) reschedule(joinedAt + (expanded ? demandStart : 850))
+      else if (!expanded) reschedule(nextDial)
+      else wake()
     },
     hasMore() {
       for (const peer of roster.keys()) if (!live.has(peer)) return true

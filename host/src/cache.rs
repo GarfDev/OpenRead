@@ -38,6 +38,23 @@ impl Options {
         };
         let origin = replicas::origin(&next()?)
             .map_err(|_| "Expected HTTPS or loopback HTTP replica origin")?;
+        // Treat an explicit default port and its implicit spelling as one source.
+        let uri = origin
+            .parse::<axum::http::Uri>()
+            .map_err(|_| "Invalid origin")?;
+        let host = uri.host().ok_or("Missing host")?;
+        let scheme = uri.scheme_str().ok_or("Missing scheme")?;
+        let default_port = if scheme == "https" { 443 } else { 80 };
+        let origin = match uri.port_u16() {
+            None if uri.authority().is_none_or(|a| a.as_str() != host) => {
+                return Err("Invalid origin port".into());
+            }
+            Some(0) => return Err("Invalid origin port".into()),
+            Some(port) if port != default_port => {
+                format!("{scheme}://{host}:{port}")
+            }
+            _ => format!("{scheme}://{host}"),
+        };
         let id = next()?;
         let size = next()?.parse::<u64>().map_err(|_| "Invalid replica size")?;
         let name = next()?;
@@ -510,6 +527,21 @@ mod tests {
                 .is_some()
         );
         assert!(parse(&[opts.as_slice(), &first, &first].concat()).is_err());
+        for (a, b) in [
+            ("https://example.org", "https://EXAMPLE.org:443/"),
+            ("https://example.org:8443", "https://example.org:08443"),
+            ("http://[::1]:80", "http://[::1]"),
+            ("http://localhost", "http://localhost:080/"),
+        ] {
+            let mut one = first;
+            one[1] = a;
+            let mut two = first;
+            two[1] = b;
+            assert!(
+                parse(&[opts.as_slice(), &one, &two].concat()).is_err(),
+                "{a} and {b}"
+            );
+        }
         let exact = ["--replica-dir", "cache", "--replica-bytes", "3"];
         let backup = ["--replicate", "https://backup.invalid", &id, "3", "a.txt"];
         let plan = parse(&[exact.as_slice(), &first, &backup].concat())
@@ -529,6 +561,8 @@ mod tests {
         }
         for (index, bad) in [
             (1, "http://example.org"),
+            (1, "https://example.org:0"),
+            (1, "https://example.org:99999"),
             (1, "https://u@host"),
             (1, "https://x/catalog"),
             (1, "http://127.1"),

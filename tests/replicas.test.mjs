@@ -422,3 +422,96 @@ test('lowering space retires newest reservations first, including a pending copy
     [book.id],
   )
 })
+
+// Let asynchronous hashing finish without advancing the repair clock.
+async function settle(r, b) {
+  const deadline = performance.now() + 2000
+  while (state(r, b) === 'copying') {
+    assert.ok(performance.now() < deadline, 'copy still pending')
+    await setImmediate()
+  }
+}
+
+test('a poisoned manifest cannot disqualify a healthy peer already present', async (t) => {
+  t.mock.method(Math, 'random', () => 0.5)
+  for (const withdraw of [true, false]) {
+    const { r, library, add, reads, published } = setup()
+    const manifests = []
+    for (const key of ['peer:a', 'peer:b']) {
+      add(key, summary(book), {
+        async manifest() {
+          manifests.push(key)
+          return key === 'peer:a' ? { ...book, parts: book.parts.map(() => 'f'.repeat(64)) } : book
+        },
+      })
+    }
+    t.mock.timers.enable({ apis: ['Date', 'setTimeout'] })
+    assert.ok(r.approve(book))
+    await settle(r)
+    assert.equal(state(r), 'failed')
+    assert.deepEqual(manifests, ['peer:a'])
+    assert.deepEqual([...new Set(reads.map(([key]) => key))], ['peer:a'])
+    if (withdraw) library.updateSource('peer:a', null)
+    r.reconcile()
+    const delay = withdraw ? 2500 : 7000
+    t.mock.timers.tick(delay - 1)
+    assert.equal(state(r), 'failed')
+    assert(published.every((ids) => !ids.length))
+    t.mock.timers.tick(1)
+    assert.equal(state(r), 'copying')
+    t.mock.timers.reset()
+    await until(t, () => state(r) === 'ready')
+    assert.deepEqual(manifests, ['peer:a', 'peer:b'])
+    assert.equal(reads.filter(([key]) => key === 'peer:b').length, book.parts.length)
+    assert.deepEqual(r.books()[0].parts, book.parts)
+    assert.deepEqual(await r.readPiece({ id: book.id, index: 1 }), bytes.slice(CHUNK))
+  }
+})
+
+test('two failed advertisers cannot block a new source or trigger repeated attempts', async (t) => {
+  const { r, add, reads, published } = setup()
+  const tried = []
+  function bad(key) {
+    add(key, summary(second), {
+      async manifest() {
+        tried.push(key)
+        return key === 'peer:a' ? { ...second, parts: [] } : second
+      },
+      async request() {
+        tried.push('bad piece')
+        return Uint8Array.of(0)
+      },
+    })
+  }
+  t.mock.method(Math, 'random', () => 0.5)
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'] })
+  bad('peer:a')
+  assert.ok(r.approve(second))
+  await settle(r, second)
+  assert.equal(state(r, second), 'failed')
+  bad('peer:b')
+  t.mock.timers.tick(7000)
+  await settle(r, second)
+  for (let i = 0; i < 10; i++) {
+    r.reconcile()
+    t.mock.timers.tick(90000)
+  }
+  assert.equal(state(r, second), 'failed')
+  assert.deepEqual(tried, ['peer:a', 'peer:b', 'bad piece'])
+  add('peer:c', summary(second), {
+    async manifest() {
+      tried.push('peer:c')
+      return second
+    },
+  })
+  t.mock.timers.tick(12999)
+  assert.equal(state(r, second), 'failed')
+  assert(published.every((ids) => !ids.length))
+  t.mock.timers.tick(1)
+  assert.equal(state(r, second), 'copying')
+  t.mock.timers.reset()
+  await until(t, () => state(r, second) === 'ready')
+  assert.deepEqual(tried, ['peer:a', 'peer:b', 'bad piece', 'peer:c'])
+  assert.deepEqual(reads, [['peer:c', second.id, 0]])
+  assert.deepEqual(await r.readPiece({ id: second.id, index: 0 }), Uint8Array.of(97))
+})

@@ -21,7 +21,7 @@ const HTML: &str = include_str!("../../OpenRead.html");
 const PAGE_SIZE: usize = 50;
 
 // Older replicas verify only IDs and filenames. Keep that digest on the wire.
-#[derive(Serialize, PartialEq)]
+#[derive(Clone, Serialize, PartialEq)]
 struct Revision {
     revision: String,
     #[serde(rename = "titleRevision", skip_serializing_if = "Option::is_none")]
@@ -94,20 +94,19 @@ fn add_trigrams(bits: &mut [u8; ROUTING_BYTES], text: &str, remaining: &mut usiz
 
 struct Catalog {
     books: Arc<Books>,
-    ordered: Vec<Arc<Book>>,
+    ordered: Arc<Vec<Arc<Book>>>,
     revision: Revision,
     index: Option<Arc<SearchIndex>>,
     routing: [u8; ROUTING_BYTES],
 }
 
 impl Catalog {
-    fn summary_page(&self, page: usize) -> Option<Vec<u8>> {
-        let pages = self.ordered.len().div_ceil(PAGE_SIZE).max(1);
+    fn summary_page(ordered: &[Arc<Book>], revision: &Revision, page: usize) -> Option<Vec<u8>> {
+        let pages = ordered.len().div_ceil(PAGE_SIZE).max(1);
         if page >= pages {
             return None;
         }
-        let books = self
-            .ordered
+        let books = ordered
             .iter()
             .skip(page * PAGE_SIZE)
             .take(PAGE_SIZE)
@@ -120,44 +119,62 @@ impl Catalog {
             wanted: None,
             index_revision: None,
             identity: None,
-            revision: &self.revision,
+            revision,
             page,
             pages,
         })
         .ok()
     }
 
-    fn new(books: Books, previous: Option<&Self>) -> rusqlite::Result<Self> {
+    fn new(
+        books: Books,
+        previous: Option<&Self>,
+        under_pressure: impl FnMut() -> bool,
+    ) -> rusqlite::Result<Self> {
         let revision = Revision::new(&books);
         let (index, routing) = match previous {
             Some(old) if old.revision == revision && old.index.is_some() => {
                 (old.index.clone(), old.routing)
             }
             _ => {
+                let index = SearchIndex::build_checked(
+                    books.values().map(|b| {
+                        let m = &b.manifest;
+                        (
+                            m.name.as_str(),
+                            crate::edition::index_text(m.title.as_deref(), m.edition.as_deref()),
+                            m.edition.as_ref().map(|e| e.search_extra()),
+                        )
+                    }),
+                    under_pressure,
+                )?;
+                if index.is_none() {
+                    eprintln!("Resource pressure. Deferring text search until a later scan.");
+                }
+                // Clients cache this by revision even if the SQLite build was interrupted.
                 let mut routing = [0; ROUTING_BYTES];
                 let mut remaining = ROUTING_BYTES * 8;
-                let index = SearchIndex::build(books.values().map(|b| {
-                    let m = &b.manifest;
-                    let text = crate::edition::index_text(m.title.as_deref(), m.edition.as_deref());
-                    if remaining > 0 {
-                        add_trigrams(&mut routing, &m.name.to_lowercase(), &mut remaining);
-                        for field in text.as_deref().unwrap_or_default().lines() {
+                for book in books.values() {
+                    if remaining == 0 {
+                        break;
+                    }
+                    let m = &book.manifest;
+                    add_trigrams(&mut routing, &m.name.to_lowercase(), &mut remaining);
+                    if let Some(text) =
+                        crate::edition::index_text(m.title.as_deref(), m.edition.as_deref())
+                    {
+                        for field in text.lines() {
                             add_trigrams(&mut routing, field, &mut remaining);
                         }
                     }
-                    (
-                        m.name.as_str(),
-                        text,
-                        m.edition.as_ref().map(|e| e.search_extra()),
-                    )
-                }))?;
-                (Some(Arc::new(index)), routing)
+                }
+                (index.map(Arc::new), routing)
             }
         };
         Ok(Self {
             index,
             routing,
-            ordered: books.values().cloned().collect(),
+            ordered: Arc::new(books.values().cloned().collect()),
             books: Arc::new(books),
             revision,
         })
@@ -321,10 +338,15 @@ async fn manifest(
 
 // One immutable revision per request. Only encode the next page as the client reads.
 async fn catalog_stream(State(host): State<Host>) -> Response {
-    let current = host.catalog.read().await.clone();
-    let pages = current.ordered.len().div_ceil(PAGE_SIZE).max(1);
+    // A slow reader needs only the listing, not a retired SQLite index.
+    let (ordered, revision) = {
+        let current = host.catalog.read().await;
+        (current.ordered.clone(), current.revision.clone())
+    };
+    let pages = ordered.len().div_ceil(PAGE_SIZE).max(1);
     let chunks = futures_util::stream::iter((0..pages).map(move |page| {
-        let mut line = current.summary_page(page).expect("in-range summary page");
+        let mut line =
+            Catalog::summary_page(&ordered, &revision, page).expect("in-range summary page");
         line.push(b'\n');
         Ok::<_, std::convert::Infallible>(line)
     }));
@@ -476,7 +498,8 @@ impl Host {
         .ok()?
     }
     pub async fn rtc_page(&self, page: usize) -> Option<Vec<u8>> {
-        self.catalog.read().await.clone().summary_page(page)
+        let current = self.catalog.read().await.clone();
+        Catalog::summary_page(&current.ordered, &current.revision, page)
     }
 
     pub async fn revision(&self) -> String {
@@ -527,7 +550,11 @@ impl Host {
     ) -> rusqlite::Result<Self> {
         Ok(Self {
             replicas: crate::replicas::Replicas::new(identity),
-            catalog: Arc::new(RwLock::new(Arc::new(Catalog::new(books, None)?))),
+            catalog: Arc::new(RwLock::new(Arc::new(Catalog::new(
+                books,
+                None,
+                crate::signaling::under_pressure,
+            )?))),
             slots: Arc::new(Semaphore::new(MAX_PIECE_READS)),
             searches: Arc::new(Semaphore::new(4)),
         })
@@ -538,15 +565,26 @@ impl Host {
     }
 
     pub async fn replace(&self, books: Books) {
+        self.replace_checked(books, crate::signaling::under_pressure)
+            .await
+    }
+
+    async fn replace_checked(
+        &self,
+        books: Books,
+        under_pressure: impl FnMut() -> bool + Send + 'static,
+    ) {
         let previous = self.catalog.read().await.clone();
-        let updated = task::spawn_blocking(move || Catalog::new(books, Some(&previous))).await;
+        let updated =
+            task::spawn_blocking(move || Catalog::new(books, Some(&previous), under_pressure))
+                .await;
         let updated = match updated {
             Ok(Ok(catalog)) => Arc::new(catalog),
             _ => {
                 eprintln!("Catalog indexing failed. Withdrawing stale entries.");
                 Arc::new(Catalog {
                     books: Arc::new(Books::new()),
-                    ordered: Vec::new(),
+                    ordered: Arc::default(),
                     revision: Revision::new(&Books::new()),
                     index: None,
                     routing: [0; ROUTING_BYTES],
@@ -557,7 +595,10 @@ impl Host {
         if updated.revision != current.revision {
             println!("{} book(s) indexed", updated.books.len());
         }
-        *current = updated;
+        let retired = std::mem::replace(&mut *current, updated);
+        drop(current);
+        // Releasing a large SQLite database must not block piece readers.
+        let _ = task::spawn_blocking(move || drop(retired)).await;
     }
 
     pub fn http_router(self, listen: SocketAddr, public: bool) -> Router {
@@ -691,6 +732,62 @@ mod tests {
         assert!(host.local_search("ngoc\tvi", false).await.is_none());
         for query in ["ab", "a\0b", "a\x01b", &"x".repeat(193)] {
             assert!(host.local_search(query, true).await.is_none());
+        }
+    }
+
+    #[tokio::test]
+    async fn pressure_keeps_unchanged_search_and_withdraws_before_retrying() {
+        let dir = tempfile::tempdir().unwrap();
+        let scan = || crate::library::scan(dir.path(), &Books::new(), None).unwrap();
+        let removed = dir.path().join("withdrawn.txt");
+        std::fs::write(&removed, "Old").unwrap();
+        let first = scan();
+        let withdrawn = first.keys().next().unwrap().clone();
+        std::fs::write(dir.path().join("survivor.txt"), "Keep").unwrap();
+        let host = Host::new(scan(), None).unwrap();
+        let old = Arc::downgrade(host.catalog.read().await.index.as_ref().unwrap());
+        let stream = catalog_stream(State(host.clone())).await;
+        host.replace_checked(scan(), || panic!("unchanged revision"))
+            .await;
+        assert!(Arc::ptr_eq(
+            &old.upgrade().unwrap(),
+            host.catalog.read().await.index.as_ref().unwrap()
+        ));
+        let expected = host.local_search("survivor", true).await.unwrap();
+        let previous = host.revision().await;
+
+        std::fs::remove_file(removed).unwrap();
+        let survivor = scan().keys().next().unwrap().clone();
+        host.replace_checked(scan(), || true).await;
+        assert!(old.upgrade().is_none(), "slow stream retained old index");
+        drop(stream);
+        let revision = host.revision().await;
+        assert_ne!(previous, revision);
+        let mask = host.routing(false).await;
+        assert_eq!(&mask[..64], revision.as_bytes());
+        assert_eq!(
+            host.read_piece(&withdrawn, 0).await,
+            Err(StatusCode::NOT_FOUND)
+        );
+        assert_eq!(host.read_piece(&survivor, 0).await.unwrap(), b"Keep");
+        assert!(host.rtc_page(0).await.is_some());
+        for mode in [false, true] {
+            assert_eq!(host.local_search(&survivor, mode).await.unwrap(), expected);
+            assert_eq!(host.local_search(&withdrawn, mode).await.unwrap(), b"[]");
+            assert!(host.local_search("survivor", mode).await.is_none());
+        }
+        assert_eq!(
+            search(State(host.clone()), None, "survivor".into())
+                .await
+                .unwrap_err(),
+            StatusCode::SERVICE_UNAVAILABLE
+        );
+
+        host.replace_checked(scan(), || false).await;
+        assert_eq!(host.routing(false).await, mask);
+        for mode in [false, true] {
+            assert_eq!(host.local_search("survivor", mode).await.unwrap(), expected);
+            assert_eq!(host.local_search("withdrawn", mode).await.unwrap(), b"[]");
         }
     }
 

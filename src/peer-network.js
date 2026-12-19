@@ -216,6 +216,7 @@ export function createPeerNetwork({
       if (!active() || !peer || !(mask instanceof Uint8Array) || mask.length !== ROUTING_BYTES)
         return
       if (peer.coverage?.every((byte, i) => byte === mask[i])) return
+      if (peer.coverage && !peer.textVersion) peer.routeKey = {}
       peer.coverage = mask
       if (peer.volunteer) onVolunteers()
     })
@@ -231,6 +232,7 @@ export function createPeerNetwork({
       )
         return
       if (peer.textCoverage?.every((value, i) => value === mask[i])) return
+      if (peer.textCoverage) peer.routeKey = {}
       peer.textCoverage = mask
       onVolunteers()
     })
@@ -307,6 +309,7 @@ export function createPeerNetwork({
       let shards = null
       if (accepts && !indexed) shards = fullMask
       if (indexed && validMask(state.shards)) shards = state.shards
+      const sameRoute = previous.volunteer && previous.textVersion === textVersion
       update(peerId, {
         ...data,
         largeFiles,
@@ -319,7 +322,7 @@ export function createPeerNetwork({
           accepts && state.providers === 1 && goodHash(state.providerKey)
             ? state.providerKey
             : undefined,
-        routeKey: accepts ? (previous.routeKey ?? {}) : undefined,
+        routeKey: accepts ? (sameRoute ? previous.routeKey : {}) : undefined,
         indexed,
         shards,
         coverage: accepts ? previous.coverage : undefined,
@@ -334,7 +337,7 @@ export function createPeerNetwork({
       else if (volunteer && textVersion && !previous.textVersion) publishRoutes(peerId)
       if (!!previous.indexed !== indexed || !!previous.textVersion !== textVersion) announce()
       if (previous.volunteer && !accepts) room.discovery.withdraw(peerId)
-      if (!!previous.volunteer !== accepts) onVolunteers()
+      if (accepts ? !sameRoute : previous.volunteer) onVolunteers()
       // v1 ignores items. Reply once with the supported full manifests.
       if (!compact && (previous.compact === undefined || (largeFiles && !previous.largeFiles)))
         announce(peerId)

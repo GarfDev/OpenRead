@@ -5,6 +5,7 @@ import { CHUNK, REQUEST_TIMEOUT_MS, goodHash, readSummaries, summary } from './s
 
 const SEARCH_BATCH = 3
 const LIMIT = 20
+const REQUEST_GAP = 300
 const request = (session, name, input, output) => {
   const action = session.makeAction(name, { kind: 'request' })
   action.onReceive(({ kind, byteLength }) => byteLength <= (kind === 'request' ? input : output))
@@ -79,15 +80,15 @@ export function createDiscovery({
     const source = direct.get(peer)
     const times = recent.get(source.request) ?? {}
     const now = performance.now()
-    if ((times[action] ?? -Infinity) > now - 300) return false
+    if ((times[action] ?? -Infinity) > now - REQUEST_GAP) return false
     times[action] = now
     recent.set(source.request, times)
     return true
   }
-  // A repeated announcement keeps the same request function and coverage object.
-  // New coverage or a new connection is eligible again.
+  // The initial hint describes the same route, even when it arrives after a hit.
   const revision = (peer) =>
-    peer.textCoverage ?? peer.coverage ?? peer.routeKey ?? peer.request ?? peer
+    peer.routeKey ?? peer.textCoverage ?? peer.coverage ?? peer.request ?? peer
+  const nextProbe = new WeakMap()
   let pass
   async function ask(query, signal, cursor, manual = false) {
     const routes = new Map()
@@ -117,11 +118,20 @@ export function createDiscovery({
       const until = performance.now() + 4000
       const results = await Promise.allSettled(
         targets.map(async (target) => {
-          const timeoutMs = Math.floor(until - performance.now())
           const peer = direct.get(target)
-          if (closed || signal.aborted || timeoutMs < 1 || !peer?.volunteer) return
+          if (closed || signal.aborted || !peer?.volunteer) return
           const key = revision(peer)
+          const connection = peer.request ?? peer
+          const wait = (nextProbe.get(connection) ?? 0) - performance.now()
+          if (wait > 0) {
+            await new Promise((resolve) => setTimeout(resolve, Math.ceil(wait)))
+            const current = direct.get(target)
+            if (closed || signal.aborted || !current?.volunteer || revision(current) !== key) return
+          }
+          const timeoutMs = Math.floor(until - performance.now())
+          if (timeoutMs < 1) return
           cursor?.seen.add(key)
+          nextProbe.set(connection, performance.now() + REQUEST_GAP + 1)
           const options = { target, signal, timeoutMs }
           if (term && peer.textVersion) {
             const previous = cursor.replies.get(target)

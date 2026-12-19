@@ -124,3 +124,20 @@ The 2 s p95 goal held only for warm queries in this simulation. At 10,000 IDs si
 With continuation, the largest fixture found 48 of 48 ordinary targets versus 12 on 0.25, and 455 of 455 listings for a common title versus 392. First-wave ordering alone cannot ensure complete results. One selective search sent a common term instead, taking 94 requests and 265,082 JSON bytes to exhaust the results. Median warm first-search traffic fell from 1,376 to 595 bytes. A miss rose from 1,344 to 1,920 bytes. Receiving all 32 volunteers' old and new masks costs 65,536 bytes before framing, versus 32,768 before.
 
 On macOS ARM64 the main workload, including setup and continuation, took 748 ms of CPU versus 516 ms on the earlier code. Sampled RSS was 116.9 versus 115.4 MiB and the process used 12 versus 11 sampled file descriptors. These include the fixture and omit real RTC sockets. A separate Rust debug test with one million synthetic names measured 3.29 ms p95 for `search2`. Index construction rose from 8.49 to 32.20 seconds and peak RSS from about 234 to 452 MiB. The extra postings for short terms increase resource use, including on hosts that only serve older clients. Allow for overlapping catalogs during a rescan.
+
+## Cold entry in 0.29
+
+Run `node benchmarks/text-benchmark.mjs 100000` and substitute the smaller roster sizes below. The [0.26 workload](#distributed-text-search-in-026) still uses known contacts, synthetic 20 ms setup and request times, and 48 ordinary queries. At 100,000 IDs the simulation materializes one reader's 32 neighbors, 424 sources and 455 listings. The timer starts at search dispatch, after typing. It includes any explicit continuation needed for the first usable hit.
+
+|     IDs | Cold p95 before | Cold p95 now | Over 2 s now | Warm p95 now | Cold miss now |
+| ------: | --------------: | -----------: | -----------: | -----------: | ------------: |
+|     100 |        3,130 ms |       838 ms |         0/48 |        60 ms |      1,094 ms |
+|   1,000 |        4,730 ms |     1,158 ms |         0/48 |        80 ms |      1,478 ms |
+|  10,000 |        9,300 ms |     1,606 ms |         0/48 |       120 ms |      1,990 ms |
+| 100,000 |        8,250 ms |     1,862 ms |         1/48 |       160 ms |      2,374 ms |
+
+The browser can start expanding 350 ms after joining. During a search, a successful outbound setup can shorten the interval between starts to 64 ms when no other negotiation is pending. Stalls keep the slower schedule. With only one volunteer's counters, term selection favors the longer word. All 48 targets were found after continuation at each size. Reversing which word was most selective at 100,000 IDs raised usable p95 to 2,804 ms. With 80 ms setup, reaching the 24th channel took 2,313 ms. The 2 s target depends on the query and connection conditions.
+
+Earlier connections have a cost. In a separate mock of a miss, starts in the first two seconds rose from 4 to 26 and outgoing catalog and routing data from 16,620 to 209,274 bytes. The largest ordinary workload on macOS ARM64 took about 734 ms of CPU versus 737 ms previously. Peak RSS was about 117 MiB for both. The Node process reached 12 sampled descriptors including the stress run. These measurements exclude real ICE and network costs.
+
+In a separate loopback run, ten Chrome profiles opened 30 of 45 possible idle connections. A search reached a source outside the reader's initial neighbors in 49 ms. An unrelated member left during transfer. The reader verified 16,777,223 bytes in 1,376 ms from search. This single-machine check cannot predict Internet latency or NAT traversal.

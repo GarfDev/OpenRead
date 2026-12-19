@@ -12,6 +12,8 @@ import { neighborIds } from '../src/neighbors.js'
 const n = Number(process.argv[2] ?? 1000)
 assert(Number.isSafeInteger(n) && n >= 100)
 const legacy = process.argv.includes('--legacy')
+const pacing = await import('../src/neighbors.js')
+const adaptive = !legacy && !!pacing.demandGap
 const text = legacy ? null : await import('../src/text-index.js')
 const cpu = process.cpuUsage()
 const wall = () => Number(process.hrtime.bigint()) / 1e6
@@ -179,10 +181,11 @@ async function run(input, mode = 'warm') {
   const start = clock,
     begin = wall()
   if (mode === 'cold') {
-    // Known roster, no inbound offers. First dial at 850 ms, 20 ms setup.
-    // Demand pacing at one negotiation in flight: 160 * (1 + sqrt(1)).
+    // Known roster, no inbound offers. Each successful setup takes 20 ms.
+    const initial = adaptive ? pacing.demandStart : 850
+    const gap = adaptive ? pacing.demandGap(0, true) : 320
     for (const [i, id] of order.entries()) {
-      clock = start + 870 + i * 320
+      clock = Math.max(clock, start + initial + 20 + i * gap)
       add(id)
       await client.search(query, signal, i ? 'resume' : 'new')
       if (found.size) break
@@ -368,6 +371,7 @@ console.log(
   JSON.stringify({
     n,
     legacy,
+    adaptive,
     neighbors: order.length,
     providers: sources.size,
     books: books.length,

@@ -16,3 +16,10 @@ export function neighborIds(self, candidates, connected = 0) {
 export function idleTargets(preferred, connected) {
   return connected >= preferred.length ? preferred.slice(0, 2) : preferred
 }
+
+// A connected outbound dial can release its own slot early while searching.
+// An offer, timeout or unrelated inbound join never earns that credit.
+export const demandStart = 350
+export function demandGap(pending, joined) {
+  return joined && !pending ? 64 : 160 * (1 + Math.sqrt(pending))
+}

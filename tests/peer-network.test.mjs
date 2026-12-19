@@ -615,3 +615,45 @@ test('an unassigned volunteer summary remains searchable until withdrawal', asyn
   rtc.setVolunteer(false)
   assert.equal(await textFind.respond(request, peer), null)
 })
+
+test('the first routing hints preserve pending and accepted volunteer hits', async (t) => {
+  const { room, discovery, controller, catalog } = await routed(t, { a: 'unknown' })
+  const { catalog: list, textRouting, textFind, routing } = room.actions
+  list.message({ items: [], volunteer: true, indexVersion: 1, textVersion: 1 }, peer)
+  let calls = 0
+  textFind.request = async () => {
+    calls++
+    return { items: [book], after: '' }
+  }
+  const run = () => discovery.search('test', controller.signal, 'resume')
+  const first = run()
+  routing.message(new Uint8Array(1024), peer)
+  assert.equal(await first, 1)
+  textRouting.message(new Uint8Array(1024), peer)
+  assert.equal(await run(), 1)
+  assert.equal(calls, 1)
+  assert(catalog.sources.get('discovery').books.has(book.id))
+  assert(!discovery.hasMore())
+  textRouting.message(new Uint8Array(1024).fill(1), peer)
+  assert(discovery.hasMore())
+  const again = run()
+  list.message({ items: [], volunteer: false }, peer)
+  assert.equal(await again, 0)
+  assert.equal(calls, 1)
+  assert(!catalog.sources.has('discovery'))
+})
+
+test('a changed routing mask respects the same peer search budget', async (t) => {
+  const { room, discovery, controller, reply } = await routed(t, { a: true })
+  const run = () => discovery.search('test', controller.signal, 'resume')
+  const times = []
+  reply(() => {
+    times.push(performance.now())
+    return times.length === 1 ? [] : [book]
+  })
+  assert.equal(await run(), 0)
+  room.actions.routing.message(new Uint8Array(1024), peer)
+  assert.equal(await run(), 1)
+  assert.equal(times.length, 2)
+  assert(times[1] - times[0] >= 300)
+})

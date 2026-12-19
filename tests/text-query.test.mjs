@@ -259,3 +259,12 @@ test('a saturated index still finds a tail item outside the posting budget', () 
   assert.deepEqual(index.page('zzztail', 'reader'), { items: [tail], after: '' })
   assert.deepEqual(index.page('abc', 'reader', '', 0), { items: [], after: '' })
 })
+
+test('a lone partial index cannot steer a cold lookup toward a common short term', () => {
+  const partial = new Uint8Array(1024)
+  partial[hash('ngu') % 1024] = 1
+  assert.equal(chooseTerm('NGUYỄN Vườn000055', [partial, null]), 'vuon000055')
+  const others = new Uint8Array(1024).fill(5)
+  others[hash('ngu') % 1024] = 1
+  assert.equal(chooseTerm('NGUYỄN Vườn000055', [partial, others]), 'nguyen')
+})

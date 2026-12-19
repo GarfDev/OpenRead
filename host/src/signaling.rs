@@ -212,7 +212,7 @@ fn fd_pressure(used: u64, limit: u64) -> bool {
     limit.saturating_sub(used) <= (limit / 20).max(1)
 }
 
-fn under_pressure() -> bool {
+pub(crate) fn under_pressure() -> bool {
     let directory = if cfg!(target_os = "linux") {
         "/proc/self/fd"
     } else {
