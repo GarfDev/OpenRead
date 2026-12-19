@@ -83,7 +83,7 @@ Check late routing hints before and after the 300 ms request boundary. The first
 
 ## 0.30 · First search and reading
 
-The 0.30.0 tag is retained for reproducibility. Its downloads were held after a reload during withdrawal restored a saved seed. For 0.30.1, interrupt the database write after Stop seeding, reload and check both the restored permission and the source count on another reader. Repeat for a personal copy matching a sample and for an unrelated file. See [browser storage](../SECURITY.md#browser-storage).
+The 0.30.0 tag is retained for reproducibility. Its downloads were held after a reload during withdrawal restored a saved seed. For 0.30.1, interrupt the database write after Stop seeding, reload and check both the restored permission and the source count on another reader. Repeat for a personal copy matching a sample and for an unrelated file. A new approval for the same bytes under another name must never revive the old name if both database writes are interrupted. See [browser storage](../SECURITY.md#browser-storage).
 
 Keep the book list, paper colors, type and familiar controls. The empty search form offers a local sample. Only the built-in text can appear inline. Opening a story must never enroll a reader as a source. Check the outgoing search count against a typed query, restore the privacy notice on edits and verify that filters cannot open a hidden story. Keep file information accessible and personal files separate. Test phone, tablet and desktop layouts with the same stories and synthetic editions in both languages and themes.
 

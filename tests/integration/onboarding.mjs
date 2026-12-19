@@ -195,6 +195,34 @@ try {
   await title.click()
   assert.match(await p.textContent('#toggle'), /I have permission/)
   console.log('PASS interrupted withdrawal prevents automatic sharing')
+  // Approving a renamed copy must not reactivate an older filename if neither
+  // the withdrawal nor the replacement makes it to disk before the reload.
+  await p.click('#toggle')
+  await p.waitForSelector('#details', { state: 'hidden' })
+  await title.click()
+  await p.evaluate(() => {
+    globalThis.pendingWrites = 0
+    globalThis.indexedDB.open = () => {
+      globalThis.pendingWrites++
+      return {}
+    }
+  })
+  await p.click('#toggle')
+  await p.keyboard.press('Escape')
+  await p.click('#add')
+  await p.setInputFiles('#file', {
+    name: 'Renamed.txt',
+    mimeType: 'text/plain',
+    buffer: await readFile(await sample.path()),
+  })
+  await p.check('#remember')
+  await p.check('#rights')
+  await p.click('#publish')
+  await p.waitForFunction(() => globalThis.pendingWrites === 2)
+  await reload()
+  await title.click()
+  assert.match(await p.textContent('#toggle'), /I have permission/)
+  console.log('PASS new permission cannot revive an old filename')
   // Simulate an ambiguous pre-upgrade record and switch language before reopening.
   await p.evaluate(async () => {
     const db = await new Promise((resolve, reject) => {

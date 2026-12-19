@@ -51,23 +51,27 @@ function revoke(id) {
 
 function rememberSeed(id) {
   try {
-    localStorage.setItem(seedKey(id), '1')
-    return true
+    // Identical bytes can have different names. Each approval belongs only
+    // to its own database write, even when two saves overlap.
+    const token = crypto.randomUUID()
+    localStorage.setItem(seedKey(id), token)
+    return token
   } catch {
-    return false
+    return null
   }
 }
 
 export async function saveBook({ books, local, seeds }, id) {
   const book = books.get(id)
   const file = local.get(id)
-  const remembered = seeds.has(id) && rememberSeed(id)
+  const sharingToken = seeds.has(id) ? rememberSeed(id) : null
   const put = (data) =>
     storage((store) =>
       store.put({
         ...book,
         file: data,
-        sharing: remembered && seeds.has(id),
+        sharing: !!sharingToken && seeds.has(id),
+        sharingToken,
         sharingVersion: 2,
         requiresFlag: true,
       }),
@@ -80,7 +84,7 @@ export async function saveBook({ books, local, seeds }, id) {
     const bytes = await file.arrayBuffer()
     if (local.get(id) === file) await put(bytes)
   }
-  if (seeds.has(id) && !remembered) throw new Error('Sharing preference unavailable')
+  if (seeds.has(id) && !sharingToken) throw new Error('Sharing preference unavailable')
 }
 
 export function stopSharing(id) {
@@ -122,13 +126,20 @@ export async function* savedBooks() {
         if (row?.sharing !== true || !goodHash(id)) return
         if (oldSamples.has(id) && row.sharingVersion !== 2) {
           row.sharing = false
-        } else if (!row.requiresFlag) {
+        } else if (!('requiresFlag' in row) && !('sharingToken' in row)) {
           // Migrate a saved grant before enabling the Stop button.
-          row.sharing = rememberSeed(id)
+          row.sharingToken = rememberSeed(id)
+          row.sharing = !!row.sharingToken
           row.requiresFlag = true
         } else {
           try {
-            if (localStorage.getItem(seedKey(id)) === '1') return
+            if (
+              row.requiresFlag === true &&
+              typeof row.sharingToken === 'string' &&
+              row.sharingToken.length === 36 &&
+              localStorage.getItem(seedKey(id)) === row.sharingToken
+            )
+              return
           } catch {
             // Without both records the file stays private.
           }
