@@ -358,7 +358,7 @@ export function createPeerNetwork({
     )
     piece.onRequest(async (request, { signal } = {}) => {
       if (!active()) throw Error('Room closed')
-      const data = await readPiece(request ?? {}, signal)
+      const data = await readPiece(request ?? {}, signal, active)
       if (!active()) throw Error('Room closed')
       return data
     })

@@ -553,11 +553,11 @@ function applyLimits(settings) {
   }
   limits.update(settings)
 }
-async function accountUpload(size, signal) {
+async function accountUpload(size, signal, approved) {
   try {
-    applyLimits(await authorizeUpload(size, signal))
+    applyLimits(await authorizeUpload(size, signal, approved))
   } catch {
-    if (!signal?.aborted)
+    if (!signal?.aborted && approved())
       warn(
         t(
           'Upload paused. Check contribution limits and storage in Hosts.',

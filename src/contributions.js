@@ -55,7 +55,7 @@ function update(rows, limits, size, initial) {
 }
 
 // Serialize settings and reservations across tabs. Never hold the transaction while pacing.
-function run(limits, size, signal, initial) {
+function run({ limits, size, signal, initial, approved } = {}) {
   return new Promise((resolve, reject) => {
     const deadline = performance.now() + 7000
     const timer = setTimeout(() => finish(Error('Contribution timeout')), 7000)
@@ -85,6 +85,8 @@ function run(limits, size, signal, initial) {
       read.onsuccess = () => {
         if (stopped()) return
         try {
+          // A queued piece can lose its seed, replica or room while waiting for credit.
+          if (approved && !approved()) throw Error('Piece withdrawn')
           const { record, wait, result } = update(read.result, limits, size, initial)
           if (record) store.put(record, 1)
           tx.oncomplete = () => {
@@ -130,15 +132,15 @@ export async function readContribution() {
 }
 
 export async function saveContribution(limits, initial) {
-  return run(settings(limits), 0, undefined, initial && settings(initial))
+  return run({ limits: settings(limits), initial: initial && settings(initial) })
 }
 
 let pending = 0
-export async function authorizeUpload(size, signal) {
+export async function authorizeUpload(size, signal, approved) {
   if (!between(size, 1, CHUNK) || pending >= 8) throw Error('Invalid or busy upload')
   pending++
   try {
-    return await run(null, size, signal)
+    return await run({ size, signal, approved })
   } finally {
     pending--
   }

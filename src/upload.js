@@ -3,7 +3,7 @@ import { CHUNK } from './swarm.js'
 // Direct peers and ticket rooms use the same gate. Check the identity of the
 // file again after pacing, before reading bytes into memory.
 export function uploadReader(library, replicas, authorize) {
-  return async ({ id, index } = {}, signal) => {
+  return async ({ id, index } = {}, signal, active = () => true) => {
     const owner = library.seeds.has(id) ? library : replicas
     const current = () =>
       owner === library
@@ -19,11 +19,11 @@ export function uploadReader(library, replicas, authorize) {
     )
       throw Error('Piece unavailable')
     const size = Math.min(CHUNK, book.size - index * CHUNK)
-    await authorize(size, signal)
-    if (signal?.aborted || current() !== book) throw Error('Piece withdrawn')
+    const approved = () => active() && current() === book
+    await authorize(size, signal, approved)
+    if (signal?.aborted || !approved()) throw Error('Piece withdrawn')
     const data = await owner.readPiece({ id, index })
-    if (signal?.aborted || current() !== book || data.length !== size)
-      throw Error('Piece withdrawn')
+    if (signal?.aborted || !approved() || data.length !== size) throw Error('Piece withdrawn')
     return data
   }
 }

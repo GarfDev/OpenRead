@@ -251,7 +251,7 @@ export function createDiscovery({
     room.piece.onRequest(async (req, { signal } = {}) => {
       if (!enabled() || req?.id !== id) throw Error('Unavailable')
       room.touch()
-      const bytes = await readPiece(req, signal)
+      const bytes = await readPiece(req, signal, () => enabled() && incoming.has(room))
       if (!enabled()) throw Error('Withdrawn')
       return bytes
     })

@@ -257,3 +257,33 @@ test('a concurrent reservation changes usage but leaves an open settings form va
   assert.equal(updated.space, 2 * MiB)
   assert.equal(updated.bytes, 17)
 })
+
+test('withdrawal during pacing cancels all unpaid pieces before the next debit', async (t) => {
+  const state = setup(t)
+  const { uploadReader } = await import('../src/upload.js')
+  const book = { id: 'a'.repeat(64), parts: ['part'], size: CHUNK }
+  let ready = true
+  const read = uploadReader(
+    { seeds: new Set() },
+    {
+      books: () => (ready ? [book] : []),
+      readPiece: assert.fail,
+    },
+    authorizeUpload,
+  )
+  await saveContribution(limits)
+  await authorizeUpload(CHUNK)
+  const before = state.writes
+  const waits = Array.from({ length: 3 }, () =>
+    assert.rejects(read({ id: book.id, index: 0 }), /withdrawn/),
+  )
+  await setImmediate()
+  ready = false
+  for (let i = 0; i < 3; i++) {
+    t.mock.timers.tick(1000)
+    await setImmediate()
+  }
+  await Promise.all(waits)
+  assert.equal(state.writes, before)
+  assert.equal((await readContribution()).bytes, CHUNK)
+})
