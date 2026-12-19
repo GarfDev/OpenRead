@@ -65,6 +65,14 @@ fn description(sdp: &str) -> Option<RTCSessionDescription> {
     serde_json::from_value(serde_json::json!({"type":"offer","sdp":sdp})).ok()
 }
 
+fn host_settings() -> SettingEngineBuilder {
+    SettingEngineBuilder::new()
+        .with_sctp_max_receive_buffer_size(128 * 1024)
+        // rtc 0.21.4 excludes the last stream ID. Leave ID 1 usable by a
+        // reader in the DTLS server role while serving only one channel.
+        .with_sctp_max_inbound_streams(3)
+}
+
 pub async fn serve(
     host: Host,
     signer: Signer,
@@ -96,12 +104,7 @@ pub async fn serve(
                 closed,
             }))
             .with_configuration(config.build())
-            .with_setting_engine(
-                SettingEngineBuilder::new()
-                    .with_sctp_max_receive_buffer_size(128 * 1024)
-                    .with_sctp_max_inbound_streams(2)
-                    .build(),
-            )
+            .with_setting_engine(host_settings().build())
             .with_data_channel_send_buffer_limit(512 * 1024)
             .with_udp_addrs(vec!["0.0.0.0:0"])
             .build(),
@@ -251,6 +254,61 @@ async fn send(channel: &dyn DataChannel, seq: u32, data: Option<&[u8]>) -> Optio
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn full_ice_reader_can_open_the_first_data_channel() {
+        use rtc_ice::mdns::MulticastDnsMode;
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+        let peer = |settings: SettingEngineBuilder| async move {
+            let (gathered, ready) = mpsc::channel(1);
+            let (channels, incoming) = mpsc::channel(1);
+            let (closed, _) = mpsc::channel(1);
+            let pc = PeerConnectionBuilder::new()
+                .with_udp_addrs(vec!["127.0.0.1:0"])
+                .with_handler(Arc::new(Handler {
+                    gathered,
+                    channels,
+                    closed,
+                }))
+                .with_setting_engine(
+                    settings
+                        .with_multicast_dns_mode(MulticastDnsMode::Disabled)
+                        .build(),
+                )
+                .build()
+                .await
+                .unwrap();
+            (pc, ready, incoming)
+        };
+        let (reader, mut offered, _) = peer(SettingEngineBuilder::new()).await;
+        let (host, mut answered, mut incoming) = peer(host_settings()).await;
+        let opened = timeout(Duration::from_secs(18), async {
+            let dc = reader.create_data_channel(LABEL, None).await.unwrap();
+            reader
+                .set_local_description(reader.create_offer(None).await.unwrap())
+                .await
+                .unwrap();
+            offered.recv().await.unwrap();
+            host.set_remote_description(reader.local_description().await.unwrap())
+                .await
+                .unwrap();
+            host.set_local_description(host.create_answer(None).await.unwrap())
+                .await
+                .unwrap();
+            answered.recv().await.unwrap();
+            reader
+                .set_remote_description(host.local_description().await.unwrap())
+                .await
+                .unwrap();
+            assert!(matches!(dc.poll().await, Some(DataChannelEvent::OnOpen)));
+            assert_eq!(incoming.recv().await.unwrap().label().await.unwrap(), LABEL);
+        })
+        .await;
+        reader.close().await.unwrap();
+        host.close().await.unwrap();
+        opened.expect("full ICE did not open the in-band data channel");
+    }
+
     #[test]
     fn routing_is_an_optional_separate_request() {
         assert!(matches!(

@@ -1,6 +1,6 @@
 [package]
 name = "openread-host"
-version = "0.23.0"
+version = "0.23.1"
 edition = "2024"
 license = "MIT"
 description = "A read-only web seed for OpenRead on Linux and macOS"
@@ -26,6 +26,9 @@ serde_json = "1"
 sha2 = "0.10"
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "time", "sync"] }
 rusqlite = { version = "0.44.0", default-features = false, features = ["bundled"] }
+
+[dev-dependencies]
+rtc-ice = "=0.21.4"
 
 [profile.release]
 strip = true
