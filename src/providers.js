@@ -121,6 +121,16 @@ export function createProviders({ session, direct, community, snapshot, voluntee
   function lookup(digest, signal) {
     if (!goodHash(digest) || shutdown.signal.aborted) return Promise.resolve(false)
     const candidates = new Map()
+    function current({ key, peerId }) {
+      const latest = candidates.get(key)
+      return (
+        latest?.available &&
+        latest.peerId === peerId &&
+        latest.digest === digest &&
+        latest.expires > Date.now() &&
+        !known.has(peerId)
+      )
+    }
     const known = new Set([...direct].filter(([, p]) => p.books.has(digest)).map(([id]) => id))
     return lookupProviders({
       digest,
@@ -138,21 +148,37 @@ export function createProviders({ session, direct, community, snapshot, voluntee
           reply.events.length > 2
         )
           return
-        const providers = []
+        // Keep withdrawals across paths. A room key identifies one peer
+        // for this lookup, even if a referral claims a newer sequence.
+        const updates = []
         for (const event of reply.events) {
           const record = readProvider(event)
-          if (!record?.available || record.digest !== digest || known.has(record.peerId)) continue
-          if (record.seq <= (candidates.get(record.key)?.seq ?? 0)) continue
+          if (!record || record.digest !== digest) continue
+          const old = candidates.get(record.key)
+          if (old === null) continue
+          if (
+            old &&
+            (old.peerId !== record.peerId ||
+              (old.seq === record.seq &&
+                (old.available !== record.available || old.expires !== record.expires)))
+          ) {
+            candidates.set(record.key, null)
+            continue
+          }
+          if (old && old.seq >= record.seq) continue
           candidates.set(record.key, record)
-          providers.push(record)
+          updates.push(record)
         }
+        const providers = updates.filter(
+          (record) => candidates.get(record.key) === record && current(record),
+        )
         return { providers, contacts: reply.contacts }
       },
       async confirm(contact, abort) {
         return (
-          candidates.get(contact.key)?.expires > Date.now() &&
+          !!current(contact) &&
           (await reach(contact, abort)) &&
-          candidates.get(contact.key)?.expires > Date.now() &&
+          !!current(contact) &&
           direct.get(contact.peerId)?.providerKey === contact.key &&
           !abort.aborted &&
           !!direct.get(contact.peerId)?.books.has(digest)

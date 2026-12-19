@@ -249,3 +249,75 @@ test('a second volunteer supplies a signed route while the first path is unrespo
   assert.deepEqual(requests, [slow, reader, via])
   assert(stalled.aborted)
 })
+
+test('merge signed withdrawals before selecting routes in either order', async (t) => {
+  const { directory, signer, direct, community, find } = setup(t)
+  direct.delete(origin)
+  let dials = 0
+  community.prefer = () => {
+    dials++
+    return false
+  }
+  const offer = signer.sign(digest, true)
+  const withdrawal = signer.sign(digest, false)
+  for (const events of [
+    [offer, withdrawal],
+    [withdrawal, offer],
+  ]) {
+    find.request = async () => ({ events })
+    assert.equal(await directory.lookup(digest, new AbortController().signal), false)
+  }
+  assert.equal(dials, 0)
+})
+
+test('a signer cannot lend a later expiry to a different peer', async (t) => {
+  const { directory, direct, community, find } = setup(t)
+  direct.delete(origin)
+  const { generateSecretKey, finalizeEvent } = await import('nostr-tools/pure')
+  const key = generateSecretKey()
+  const event = (peer, seq) =>
+    finalizeEvent(
+      {
+        kind: 20747,
+        tags: [],
+        created_at: Math.floor(Date.now() / 1000),
+        content: JSON.stringify(['openread-provider-v1', peer, digest, true, seq]),
+      },
+      key,
+    )
+  const offer = event(origin, 1)
+  t.mock.timers.tick(59000)
+  const conflict = event('Z'.repeat(20), 2)
+  key.fill(0)
+  let dials = 0
+  community.prefer = () => {
+    dials++
+    return false
+  }
+  find.request = async () => ({ events: [offer, conflict] })
+  assert.equal(await directory.lookup(digest, new AbortController().signal), false)
+  assert.equal(dials, 0)
+})
+
+test('withdrawal on another path invalidates a pending confirmation', async (t) => {
+  const { directory, signer, direct, community, find, add } = setup(t)
+  direct.delete(origin)
+  add('V'.repeat(20), 'd'.repeat(64))
+  const offer = signer.sign(digest, true)
+  const withdrawal = signer.sign(digest, false)
+  const pending = Promise.withResolvers()
+  community.prefer = () => {
+    pending.resolve()
+    return true
+  }
+  find.request = async (_, { target }) => {
+    if (target === reader) return { events: [offer] }
+    await pending.promise
+    setImmediate(() => {
+      add(origin, signer.key, [digest])
+      directory.update(origin)
+    })
+    return { events: [withdrawal] }
+  }
+  assert.equal(await directory.lookup(digest, new AbortController().signal), false)
+})
