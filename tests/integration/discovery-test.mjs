@@ -113,14 +113,20 @@ try {
   await publish(c, b, fixture, title, bytes)
   const match = a.locator('#rows tr').filter({ hasText: fixture })
   assert.equal(await match.count(), 0)
-  await a.waitForSelector('#searchScope:visible')
   await checkRoute(a, 'test author', true)
   await a.fill('#query', 'test author')
   await match.waitFor()
   await volunteer(c, false)
   await match.waitFor({ state: 'hidden' })
   await volunteer(c, true)
-  await b.waitForSelector('#searchScope:visible')
+  await b.waitForFunction(
+    (file) =>
+      [...globalThis.testPeers.values()].some(
+        (p) => p.volunteer && [...p.books.values()].some((book) => book.name === file),
+      ),
+    fixture,
+  )
+  await checkRoute(a, 'through the orchard', true)
   await a.fill('#query', 'through the orchard')
   await match.waitFor()
   console.log('PASS two-hop search with both volunteers, no direct catalog entry')
@@ -155,6 +161,10 @@ try {
   await download(a, fallback, second, secondTitle, secondBytes)
   console.log('PASS stale negative routing mask, fallback to C via B, exact bytes')
   await volunteer(b, false)
+  await a.waitForFunction(
+    () =>
+      globalThis.testPeers.size === 1 && [...globalThis.testPeers.values()][0].volunteer === false,
+  )
   await a.waitForSelector('#searchScope', { state: 'hidden' })
   assert.deepEqual(errors, [])
   console.log('PASS intermediary opt-out')
