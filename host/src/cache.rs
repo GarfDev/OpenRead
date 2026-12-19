@@ -24,7 +24,7 @@ pub struct Options {
 }
 
 struct Pin {
-    origin: String,
+    origins: Vec<String>,
     id: String,
     size: u64,
     name: String,
@@ -47,14 +47,26 @@ impl Options {
                 .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
             || !(1..=openread_screen::MAX_FILE_BYTES as u64).contains(&size)
             || !openread_screen::supported(&name)
-            || self.pins.contains_key(&id)
         {
             return Err("Invalid or duplicate replica pin".into());
+        }
+        if let Some(pin) = self.pins.get_mut(&id) {
+            if pin.size != size
+                || pin.name != name
+                || pin
+                    .origins
+                    .iter()
+                    .any(|url| url.eq_ignore_ascii_case(&origin))
+            {
+                return Err("Conflicting or duplicate replica pin".into());
+            }
+            pin.origins.push(origin);
+            return Ok(());
         }
         self.pins.insert(
             id.clone(),
             Pin {
-                origin,
+                origins: vec![origin],
                 id,
                 size,
                 name,
@@ -92,7 +104,32 @@ pub struct Cache {
     plan: Plan,
     root: File,
     revoked: Mutex<bool>,
-    retries: Mutex<BTreeMap<String, (Instant, Duration)>>,
+    retries: Mutex<BTreeMap<String, Retry>>,
+}
+
+struct Retry {
+    when: Instant,
+    origin: usize,
+    delay: Duration,
+}
+
+impl Retry {
+    // Try one approved origin per scan. Back off after a complete failed round.
+    fn after_failure(now: Instant, count: usize, previous: Option<&Self>) -> Self {
+        let origin = previous.map_or(1, |p| p.origin + 1) % count;
+        let mut delay = previous.map_or(Duration::ZERO, |p| p.delay);
+        let wait = if origin == 0 {
+            delay = (delay * 2).clamp(Duration::from_secs(30), Duration::from_secs(3600));
+            delay
+        } else {
+            Duration::from_secs(3)
+        };
+        Self {
+            when: now + wait,
+            origin,
+            delay,
+        }
+    }
 }
 
 fn private_dir(path: &Path) -> io::Result<fs::Metadata> {
@@ -224,15 +261,18 @@ impl Cache {
     ) -> Option<std::thread::JoinHandle<()>> {
         let now = Instant::now();
         let retries = self.retries.lock().ok()?;
-        let missing: Vec<_> = self
+        let mut missing: Vec<_> = self
             .plan
             .pins
             .keys()
             .filter(|id| {
-                !books.contains_key(*id) && retries.get(*id).is_none_or(|(when, _)| now >= *when)
+                !books.contains_key(*id) && retries.get(*id).is_none_or(|retry| now >= retry.when)
             })
-            .cloned()
+            .map(|id| (id.clone(), retries.get(id).map_or(0, |retry| retry.origin)))
             .collect();
+        drop(retries);
+        // Fewer authorized options first. No remote counts or untrusted URLs.
+        missing.sort_by_key(|(id, _)| self.plan.pins[id].origins.len());
         if missing.is_empty() || self.check().is_err() {
             return None;
         }
@@ -243,7 +283,7 @@ impl Cache {
                 let Ok(mut left) = cache.remaining() else {
                     return;
                 };
-                for id in missing {
+                for (id, origin) in missing {
                     let pin = &cache.plan.pins[&id];
                     if left < pin.size
                         || !cache
@@ -256,7 +296,7 @@ impl Cache {
                         continue;
                     }
                     let started = Instant::now();
-                    let bytes = cache.fetch(pin, clamd.as_deref(), |url, limit| {
+                    let bytes = cache.fetch(pin, origin, clamd.as_deref(), |url, limit| {
                         if started.elapsed() >= Duration::from_secs(300) {
                             return None;
                         }
@@ -279,12 +319,12 @@ impl Cache {
                         left -= pin.size;
                         retries.remove(&id);
                     } else {
-                        let delay = retries
-                            .get(&id)
-                            .map_or(Duration::from_secs(30), |(_, delay)| {
-                                (*delay * 2).min(Duration::from_secs(3600))
-                            });
-                        retries.insert(id, (Instant::now() + delay, delay));
+                        let retry = Retry::after_failure(
+                            Instant::now(),
+                            pin.origins.len(),
+                            retries.get(&id),
+                        );
+                        retries.insert(id, retry);
                         eprintln!(
                             "Approved replica unavailable, invalid or unwritable. Retrying later."
                         );
@@ -297,10 +337,11 @@ impl Cache {
     fn fetch(
         &self,
         pin: &Pin,
+        origin: usize,
         clamd: Option<&Path>,
         mut get: impl FnMut(String, usize) -> Option<Vec<u8>>,
     ) -> Option<Vec<u8>> {
-        download(pin, clamd, |url, limit| {
+        download(pin, origin, clamd, |url, limit| {
             self.check().ok()?;
             let data = get(url, limit)?;
             self.check().ok()?;
@@ -352,11 +393,13 @@ struct Manifest {
 
 fn download(
     pin: &Pin,
+    origin: usize,
     clamd: Option<&Path>,
     mut get: impl FnMut(String, usize) -> Option<Vec<u8>>,
 ) -> Option<Vec<u8>> {
+    let origin = pin.origins.get(origin)?;
     let manifest: Manifest = serde_json::from_slice(&get(
-        format!("{}/openread/v2/manifest/{}", pin.origin, pin.id),
+        format!("{}/openread/v2/manifest/{}", origin, pin.id),
         96 * 1024,
     )?)
     .ok()?;
@@ -371,7 +414,7 @@ fn download(
     for (i, hash) in manifest.parts.iter().enumerate() {
         let size = CHUNK.min(pin.size as usize - data.len());
         let part = get(
-            format!("{}/openread/v1/pieces/{}/{}", pin.origin, pin.id, i),
+            format!("{}/openread/v1/pieces/{}/{}", origin, pin.id, i),
             size,
         )?;
         if part.len() != size || format!("{:x}", Sha256::digest(&part)) != *hash {
@@ -401,7 +444,7 @@ mod tests {
     }
     fn pin(data: &[u8]) -> Pin {
         Pin {
-            origin: "https://approved.invalid".into(),
+            origins: vec!["https://approved.invalid".into()],
             id: hash(data),
             size: data.len() as u64,
             name: "title.txt".into(),
@@ -420,6 +463,25 @@ mod tests {
         let dir = root.path().join("replicas");
         fs::create_dir(&share).unwrap();
         (root, share, dir)
+    }
+
+    #[test]
+    fn retry_rotates_only_between_approved_origins_then_backs_off() {
+        let now = Instant::now();
+        let mut state = None;
+        for (i, seconds) in [3, 3, 30, 3, 3, 60, 3, 3, 120].into_iter().enumerate() {
+            let retry = Retry::after_failure(now, 3, state.as_ref());
+            assert_eq!(retry.origin, (i + 1) % 3);
+            assert_eq!(retry.when - now, Duration::from_secs(seconds));
+            state = Some(retry);
+        }
+        state = None;
+        for i in 0..12 {
+            let retry = Retry::after_failure(now, 1, state.as_ref());
+            assert_eq!(retry.origin, 0);
+            assert_eq!(retry.when - now, Duration::from_secs((30 << i).min(3600)));
+            state = Some(retry);
+        }
     }
 
     #[test]
@@ -448,6 +510,23 @@ mod tests {
                 .is_some()
         );
         assert!(parse(&[opts.as_slice(), &first, &first].concat()).is_err());
+        let exact = ["--replica-dir", "cache", "--replica-bytes", "3"];
+        let backup = ["--replicate", "https://backup.invalid", &id, "3", "a.txt"];
+        let plan = parse(&[exact.as_slice(), &first, &backup].concat())
+            .unwrap()
+            .unwrap()
+            .cache
+            .unwrap();
+        assert_eq!(plan.pins.len(), 1);
+        assert_eq!(
+            plan.pins[&id].origins,
+            ["https://example.org", "https://backup.invalid"]
+        );
+        for (i, v) in [(1, "https://EXAMPLE.ORG/"), (3, "2"), (4, "other.txt")] {
+            let mut bad = backup;
+            bad[i] = v;
+            assert!(parse(&[exact.as_slice(), &first, &bad].concat()).is_err());
+        }
         for (index, bad) in [
             (1, "http://example.org"),
             (1, "https://u@host"),
@@ -481,14 +560,14 @@ mod tests {
             "origin":"https://other.invalid","urls":["http://127.0.0.1:1/"]});
         let read = |p: &Pin, m: &serde_json::Value, clamd: Option<&Path>| {
             let mut i = 0;
-            download(p, clamd, |url, limit| {
-                if url == format!("{}/openread/v2/manifest/{}", p.origin, p.id) {
+            download(p, 0, clamd, |url, limit| {
+                if url == format!("{}/openread/v2/manifest/{}", p.origins[0], p.id) {
                     assert_eq!(limit, 96 * 1024);
                     return Some(m.to_string().into_bytes());
                 }
                 assert_eq!(
                     url,
-                    format!("{}/openread/v1/pieces/{}/{}", p.origin, p.id, i)
+                    format!("{}/openread/v1/pieces/{}/{}", p.origins[0], p.id, i)
                 );
                 let part = bytes.chunks(CHUNK).nth(i)?.to_vec();
                 i += 1;
@@ -518,7 +597,7 @@ mod tests {
         let p = pin(script);
         let m = json!({"id":p.id,"size":p.size,"name":p.name,"parts":[p.id]});
         assert!(
-            download(&p, None, |url, _| Some(if url.contains("/manifest/") {
+            download(&p, 0, None, |url, _| Some(if url.contains("/manifest/") {
                 m.to_string().into_bytes()
             } else {
                 script.to_vec()
@@ -584,7 +663,7 @@ mod tests {
         let m = json!({"id":p.id,"size":p.size,"name":p.name,"parts":[p.id]});
         assert!(
             cache
-                .fetch(&p, None, |_, _| {
+                .fetch(&p, 0, None, |_, _| {
                     count += 1;
                     cache.revoke();
                     Some(m.to_string().into_bytes())

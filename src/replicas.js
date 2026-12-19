@@ -23,7 +23,11 @@ export function createReplicas({ library, busy, changed }) {
   function current(book, key) {
     const source = library.sources.get(key)
     const item = source?.books.get(book.id)
-    if (matches(book, item) && (item.parts ? valid(item) : typeof source.manifest === 'function'))
+    if (
+      typeof source?.request === 'function' &&
+      matches(book, item) &&
+      (item.parts ? valid(item) : typeof source.manifest === 'function')
+    )
       return source
   }
 
@@ -92,24 +96,26 @@ export function createReplicas({ library, busy, changed }) {
     changed()
   }
 
-  function eligible(entry) {
+  function eligible({ entry, sources }) {
     const { book } = entry
-    const count = direct(book).size
+    const live = direct(book)
     return (
       entries.get(book.id) === entry &&
       !library.local.has(book.id) &&
       !busy() &&
       entries.size + library.seeds.size <= MAX_BOOKS &&
-      count > 0 &&
-      count < TARGET
+      live.size < TARGET &&
+      [...live.keys()].some((key) => sources.has(key) && !entry.failedPeers?.has(key))
     )
   }
 
-  async function copy(entry, controller) {
+  async function copy(task) {
+    const { entry, controller, sources } = task
     const { book } = entry
-    const peers = direct(book)
+    const peers = new Map()
     try {
-      for (const [key, source] of peers) {
+      for (const [key, source] of sources) {
+        if (entry.failedPeers?.has(key)) continue
         peers.set(key, {
           books: source.books,
           async manifest(id, signal) {
@@ -120,7 +126,7 @@ export function createReplicas({ library, busy, changed }) {
       }
       const manifest = await resolveManifest(book, peers, controller.signal)
       controller.signal.throwIfAborted()
-      if (!eligible(entry)) throw Error('Source unavailable')
+      if (!eligible(task)) throw Error('Source unavailable')
       // Never keep a mutable part list from a remote catalog.
       const pinned = Object.freeze({ ...book, parts: Object.freeze([...manifest.parts]) })
       const job = makeTransfer(pinned, false)
@@ -135,21 +141,45 @@ export function createReplicas({ library, busy, changed }) {
         progress: () => {},
       })
       controller.signal.throwIfAborted()
-      if (!eligible(entry) || ![...peers.keys()].some((key) => current(pinned, key)))
+      if (!eligible(task) || ![...peers.keys()].some((key) => current(pinned, key)))
         throw Error('Source unavailable')
       verified.set(book.id, job.bytes)
       entry.book = pinned
+      entry.failedPeers = null
       entry.state = 'ready'
     } catch {
       if (entry.state === 'copying') {
         entry.state = 'failed'
-        entry.failedPeers = new Set(peers.keys())
+        entry.failedPeers = new Set(sources.keys())
         entry.attempts++
       }
     } finally {
       active = null
       reconcile(true)
     }
+  }
+
+  function schedule(entry, count) {
+    if (entry.timer && entry.count === count) return
+    // Keep one deadline origin and jitter sample across source-count changes.
+    if (!entry.timer) {
+      entry.since = Date.now()
+      entry.jitter = Math.random()
+    }
+    clearTimeout(entry.timer)
+    entry.count = count
+    const base = count === 1 ? 1000 : 3000
+    const delay = Math.min(60000, base * 2 ** entry.attempts) + entry.jitter * count * 1000
+    const elapsed = Math.max(0, Date.now() - entry.since)
+    entry.timer = setTimeout(
+      () => {
+        entry.timer = null
+        if (entries.get(entry.book.id) !== entry) return
+        entry.state = 'waiting'
+        reconcile(true)
+      },
+      Math.max(0, delay - elapsed),
+    )
   }
 
   function reconcile(notify = false) {
@@ -162,11 +192,12 @@ export function createReplicas({ library, busy, changed }) {
       verified.delete(id)
       notify = true
     }
-    if (active && !active.controller.signal.aborted && !eligible(active.entry)) {
+    if (active && !active.controller.signal.aborted && !eligible(active)) {
       active.entry.state = busy() ? 'waiting' : 'standby'
       notify = true
       active.controller.abort()
     }
+    let next
     for (const entry of entries.values()) {
       if (entry.state === 'ready' || entry.state === 'copying') continue
       const sources = direct(entry.book)
@@ -183,25 +214,18 @@ export function createReplicas({ library, busy, changed }) {
         entry.state = 'failed'
         continue
       }
-      if (entry.state === 'waiting' || entry.timer) continue
-      const delay = Math.min(60000, 3000 * 2 ** entry.attempts) + Math.random() * 2000
-      entry.timer = setTimeout(() => {
-        entry.timer = null
-        if (entries.get(entry.book.id) !== entry) return
-        entry.state = 'waiting'
-        reconcile(true)
-      }, delay)
-    }
-    if (!active && !busy()) {
-      for (const entry of entries.values()) {
-        if (entry.state !== 'waiting' || !eligible(entry)) continue
-        entry.failedPeers = null
-        entry.state = 'copying'
-        active = { entry, controller: new AbortController() }
-        copy(entry, active.controller)
-        notify = true
-        break
+      if (entry.state !== 'waiting') {
+        schedule(entry, sources.size)
+        continue
       }
+      // Map order breaks ties. A rarer arrival never interrupts a running copy.
+      if (!next || sources.size < next.sources.size) next = { entry, sources }
+    }
+    if (next && !active && !busy()) {
+      next.entry.state = 'copying'
+      active = { ...next, controller: new AbortController() }
+      copy(active)
+      notify = true
     }
     if (notify) changed()
   }

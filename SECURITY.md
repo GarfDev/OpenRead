@@ -64,7 +64,7 @@ A first open contacts the default network unless you start with `#invite` or a s
 
 **Hosts → Community relay → Forget relay and turn off discovery** also stops automatic web catalogs. Unreadable relay preferences fail closed. If writing the off setting fails, the app stops the current tab and warns that the setting may not persist. A saved seed can be advertised again on the next connected session. Withdraw it before switching communities if that audience is inappropriate.
 
-A Rust file pin tells the host to serve the approved copy until restarted without that pin. Operators must independently verify redistribution rights and withdraw the copy if permission ends. The authorized source may be contacted again after failure. Use a trusted origin, a private quota-controlled cache separate from the read-only share, and [review withdrawal procedures](host/README.md#durable-file-copies). Metadata replication alone grants no such permission.
+A Rust file pin tells the host to serve the approved copy until restarted without that pin. Operators must independently verify redistribution rights and withdraw the copy if permission ends. A failure can disclose the digest to the next explicitly approved origin for that file. Remove every entry for the digest to withdraw the pin. Catalog hints and redirects cannot add a backup. Use a trusted origin, a private quota-controlled cache separate from the read-only share, and [review withdrawal procedures](host/README.md#durable-file-copies). Metadata replication alone grants no such permission.
 
 ## Directory identity
 

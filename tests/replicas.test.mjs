@@ -269,3 +269,132 @@ test('withdrawal cancels a pending repair and a failed source alone cannot trigg
   assert.equal(r.entries.size, 0)
   assert.equal(reads.length, 0)
 })
+
+test('waiting copies prefer fewer direct sources, without interrupting a running copy', async (t) => {
+  const e = setup()
+  const gate = Promise.withResolvers()
+  let signal
+  e.busy = true
+  e.add()
+  e.add('peer:b')
+  e.add('peer:c', second, {
+    request: (_, index, abort) => {
+      signal = abort
+      return gate.promise
+    },
+  })
+  e.add('rtc:remote', second)
+  e.add('peer:invalid', second, { request: undefined })
+  assert.ok(e.r.approve(book))
+  assert.ok(e.r.approve(second))
+  assert.equal(e.r.copies(second), 1)
+  assert.equal(state(e.r), 'waiting')
+  assert.equal(state(e.r, second), 'waiting')
+  e.busy = false
+  e.r.reconcile()
+  await until(t, () => signal)
+  assert.deepEqual(e.reads, [])
+  e.add('peer:d', second)
+  e.library.updateSource('peer:b', null)
+  for (let i = 0; i < 10; i++) e.r.reconcile()
+  assert.equal(signal.aborted, false)
+  assert.equal(state(e.r, second), 'copying')
+  assert.equal(state(e.r), 'waiting')
+  gate.resolve(Uint8Array.of(97))
+  await until(t, () => e.r.books().length === 2)
+  assert.deepEqual(
+    e.published.find((ids) => ids.length),
+    [second.id],
+  )
+  assert.deepEqual(await e.r.readPiece({ id: second.id, index: 0 }), Uint8Array.of(97))
+})
+
+test('a changing repair count uses the original deadline and jitter without restarting the wait', async (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'] })
+  const random = t.mock.method(Math, 'random', () => 0.5)
+  for (const returns of [false, true]) {
+    const { r, add, library } = setup()
+    add()
+    add('peer:b')
+    add('peer:c')
+    assert.ok(r.approve(book))
+    library.updateSource('peer:c', null)
+    r.reconcile()
+    t.mock.timers.tick(900)
+    library.updateSource('peer:b', null)
+    r.reconcile()
+    t.mock.timers.tick(200)
+    if (returns) add('peer:b')
+    for (let i = 0; i < 10; i++) r.reconcile()
+    const delay = returns ? 4000 : 1500
+    t.mock.timers.tick(delay - 1101)
+    assert.equal(state(r), 'standby')
+    t.mock.timers.tick(1)
+    assert.equal(state(r), 'copying')
+    r.clear()
+    await setImmediate()
+  }
+  assert.equal(random.mock.calls.length, 2)
+})
+
+test('a corrupt source is skipped on delayed repairs and repeated failures back off', async (t) => {
+  const e = setup()
+  const tried = []
+  const bad = (key) =>
+    e.add(key, second, {
+      request: async () => {
+        tried.push(key)
+        return Uint8Array.of(0)
+      },
+    })
+  bad('peer:a')
+  assert.ok(e.r.approve(second))
+  await until(t, () => state(e.r, second) === 'failed')
+  t.mock.method(Math, 'random', () => 0.5)
+  for (const delay of [7000, 13000]) {
+    t.mock.timers.enable({ apis: ['Date', 'setTimeout'] })
+    if (delay === 7000) bad('peer:b')
+    else {
+      e.library.updateSource('peer:b', null)
+      e.add('peer:c', second)
+    }
+    e.r.reconcile()
+    t.mock.timers.tick(delay - 1)
+    assert.equal(state(e.r, second), 'failed')
+    assert.deepEqual(e.r.books(), [])
+    t.mock.timers.tick(1)
+    assert.equal(state(e.r, second), 'copying')
+    t.mock.timers.reset()
+    await until(t, () => state(e.r, second) !== 'copying')
+  }
+  assert.deepEqual(tried, ['peer:a', 'peer:b'])
+  assert.deepEqual(e.reads, [['peer:c', second.id, 0]])
+  assert.equal(state(e.r, second), 'ready')
+})
+
+test('losing the only replacement cancels its request even if the invalid source still advertises', async (t) => {
+  const e = setup()
+  e.add('peer:bad', second, { request: async () => Uint8Array.of(0) })
+  assert.ok(e.r.approve(second))
+  await until(t, () => state(e.r, second) === 'failed')
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const gate = Promise.withResolvers()
+  let signal
+  e.add('peer:new', second, {
+    request: (_, index, abort) => {
+      signal = abort
+      return gate.promise
+    },
+  })
+  t.mock.timers.tick(8001)
+  t.mock.timers.reset()
+  await until(t, () => signal)
+  e.library.updateSource('peer:new', null)
+  e.r.reconcile()
+  assert.ok(signal.aborted)
+  gate.resolve(Uint8Array.of(97))
+  await setImmediate()
+  assert.equal(state(e.r, second), 'failed')
+  assert.ok(e.published.every((ids) => !ids.length))
+  await assert.rejects(e.r.readPiece({ id: second.id, index: 0 }))
+})

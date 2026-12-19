@@ -17,7 +17,8 @@ Nostr discovery is on by default. Relays and discovered hosts see your IP.
 --relay URL replaces the default relays. Repeat for multiple WSS relays.
 --no-discovery disables Nostr. Explicit index peers still sync.
 --replica-dir DIR --replica-bytes N --replicate ORIGIN SHA256 SIZE NAME
-opts into durable sharing of each explicitly approved file. Repeat --replicate for more.
+opts into durable sharing of each explicitly approved file. Repeat for each file.
+Repeat the same digest, size and name with another trusted origin to approve a fallback.
 Use a private 0700 directory outside the share. Remove a pin to stop serving it on restart.
 --check indexes the directory and exits without opening a network socket.
 For public HTTP access use a reverse proxy with HTTPS. Ctrl-C stops the host.";

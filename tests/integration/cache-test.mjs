@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { lstat, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -169,6 +170,49 @@ try {
   console.log(
     'PASS cold restart and rescan without source, piece and full SHA-256, partial and full withdrawal',
   )
+
+  if (process.argv.includes('--repair')) {
+    // The original has stopped. Only the first host's durable cache can supply A.
+    const restored = join(root, 'restored')
+    const attempts = []
+    const gone = createServer((req, res) => {
+      attempts.push(req.url)
+      res.writeHead(404, { Connection: 'close' }).end()
+    })
+    await new Promise((resolve, reject) =>
+      gone.once('error', reject).listen(0, '127.0.0.1', resolve),
+    )
+    const first = 'http://127.0.0.1:' + gone.address().port
+    const approval = (origin, file = a) => [
+      '--replicate',
+      origin,
+      file.id,
+      String(file.size),
+      file.name,
+    ]
+    const args = [...grants([], a.size, restored), ...approval(first)]
+    try {
+      await withHost(share, grants([a, b]), async (live) => {
+        rejected([...args, ...approval(live, { ...a, name: b.name })], /conflicting/i)
+        rejected([...args, ...approval(live, { ...a, size: a.size - 1 })], /conflicting/i)
+        rejected([...args, ...approval(first)], /duplicate/i)
+        await withHost(share, [...args, ...approval(live)], async (url) => {
+          await check(url, [mine, a], [b, unapproved], true)
+          assert.deepEqual(attempts, ['/openread/v2/manifest/' + a.id])
+        })
+      })
+      assert.deepEqual(await readdir(restored), [a.id])
+      await withHost(share, args, (url) => check(url, [mine, a], [b, unapproved]))
+      assert.equal(attempts.length, 1)
+      await withHost(share, [], (url) => check(url, [mine], [a, b, unapproved]))
+      assert.deepEqual(await snapshot(), before)
+      console.log(
+        'PASS one pin at exact quota, approved fallback after 404, independent restart and withdrawal',
+      )
+    } finally {
+      await new Promise((resolve) => gone.close(resolve))
+    }
+  }
 
   const file = join(cache, a.id)
   const stat = await lstat(file)

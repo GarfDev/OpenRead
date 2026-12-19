@@ -174,3 +174,9 @@ Operator-pinned disk copies use the existing manifest and piece formats. A verif
 The Rust host advertises `routingCompact: 1` alongside `routing: 1` in its encrypted answer. Only clients seeing both values may send `routing2`. The legacy `routing` operation always returns the 64-byte revision followed by all 1,024 mask bytes.
 
 A `routing2` response has the same layout unless every bit is set. In that case a single `0xff` follows the revision. Accept the short form only for that operation, exact length and matching heartbeat revision. Treat the reconstructed mask as a possible match for every query. Ignore malformed or stale summaries and retain direct search eligibility. A full mask still costs one search per host on a miss.
+
+## Repair from approved sources (0.27)
+
+No new permission travels over the wire. Browser repair selects among approved files with one or two matching direct browser sources. It favors fewer sources and breaks ties in approval order. An active copy finishes before another starts unless it loses eligibility or a user download takes priority. After failure the tab needs a new source and applies exponential backoff. Standby times have jitter. The target of three is an estimate based on announcements.
+
+A durable host pin may list additional operator-approved origins with the same digest, size and filename. The host never follows a hint to obtain file bytes. It tries each origin separately and checks the entire download before publication. See [durable file copies](host/README.md#durable-file-copies) for restart, backoff and withdrawal.

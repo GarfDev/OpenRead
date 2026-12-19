@@ -543,7 +543,7 @@ function showReplicas() {
     reserved += book.size
     const row = document.createElement('li')
     row.dataset.state = state
-    const status = states[state] + ' · ' + replicas.copies(book) + '/3'
+    const status = states[state] + ' · ≈' + replicas.copies(book) + '/3'
     row.textContent = book.name + ' · ' + status + ' '
     if ($('replicaStatus').dataset.id === id)
       text('replicaStatus', t('Session replica · ', 'Bản sao trong phiên · ') + status)

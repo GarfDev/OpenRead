@@ -200,7 +200,15 @@ Discovery and neighbor indexes never authorize file replication. To keep a speci
 
 Each additional `--replicate` approves one file for download from that HTTPS origin (HTTP only on loopback) and public distribution through the enabled host transports. Treat the origin as trusted operator input. The source sees requests for that digest. The host checks the manifest, pieces, full digest, local screening and any configured ClamAV scan. A verified file is committed without replacing an existing file. On startup it can be verified and served without the origin. A matching file in the regular share takes priority.
 
-Stop the process and restart without the relevant pin to withdraw it. To disable all copies, omit all three options. An upstream withdrawal does not remove the local pin. Withdraw the copy yourself if your permission ends. Removing a pin leaves bytes on disk and does not withdraw files independently shared from the main directory. Inspect the cache offline before cleaning it. Stale, corrupt and interrupted files also count against the quota. A corrupt destination blocks replacement until the operator resolves it. The quota covers logical file lengths. Allow extra disk space for filesystem overhead, memory for verification and network capacity for retries. Failed downloads back off from 30 seconds to one hour. A fetch stops starting requests after five minutes.
+To authorize a backup source, repeat the exact digest, size and filename with another trusted origin. Each origin can learn which file you request. For example, add the following option to the command above.
+
+```sh
+--replicate "$BACKUP_ORIGIN" "$SHA256" "$BYTES" "$FILENAME"
+```
+
+The host reserves the file size once. It tries one approved origin per file per scan, in command-line order. After a failure, it waits at least three seconds before the next distinct origin. Each attempt fetches a fresh manifest and all pieces from that origin. Pins with fewer configured sources go first. The number of origins cannot establish how many independent copies exist. Restarting resets the retry schedule. Older hosts reject repeated digests, so remove backup entries before rolling back and keep the primary only if still authorized.
+
+Stop the process and restart without **any** entries for that digest to withdraw it. To disable all copies, omit all three options. An upstream withdrawal does not remove the local pin. Withdraw the copy yourself if your permission ends. Removing a pin leaves bytes on disk and does not withdraw files independently shared from the main directory. Inspect the cache offline before cleaning it. Stale, corrupt and interrupted files also count against the quota. A corrupt destination blocks replacement until the operator resolves it. The quota covers logical file lengths. Allow extra disk space for filesystem overhead, memory for verification and network capacity for retries. After each failed round, the host waits 30 seconds, doubling the delay up to one hour. A fetch stops starting requests after five minutes.
 
 ## Replacing the share directory
 
