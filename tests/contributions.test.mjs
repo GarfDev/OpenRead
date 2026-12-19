@@ -231,3 +231,29 @@ test('aborted transactions, corrupt records and unavailable storage fail closed'
   delete globalThis.indexedDB
   await assert.rejects(authorizeUpload(1))
 })
+
+test('a stale form cannot undo a newer daily limit or silently disable it', async (t) => {
+  const state = setup(t)
+  const stale = await readContribution()
+  const enabled = await saveContribution({ ...limits, daily: 8 * MiB }, stale)
+  await saveContribution(limits, enabled)
+  for (let i = 0; i < 4; i++) {
+    await authorizeUpload(CHUNK)
+    t.mock.timers.tick(1000)
+  }
+  const writes = state.writes
+  for (const form of [stale, enabled]) {
+    assert.equal(await saveContribution({ ...form, space: 2 * MiB }, form), null)
+    await assert.rejects(authorizeUpload(1), /Daily/)
+  }
+  assert.equal(state.writes, writes)
+})
+
+test('a concurrent reservation changes usage but leaves an open settings form valid', async (t) => {
+  setup(t)
+  const initial = await saveContribution(limits)
+  await authorizeUpload(17)
+  const updated = await saveContribution({ ...limits, space: 2 * MiB }, initial)
+  assert.equal(updated.space, 2 * MiB)
+  assert.equal(updated.bytes, 17)
+})

@@ -793,7 +793,18 @@ $('saveHosts').onclick = async () => {
         )
       $('saveHosts').disabled = true
       try {
-        applyLimits(await saveContribution(next))
+        const saved = await saveContribution(next, edit.initial)
+        if (!saved) {
+          if (editingLimits === edit)
+            limits.error(
+              t(
+                'Limits changed in another tab. Reopen Hosts to review them.',
+                'Tab khác đã đổi hạn mức. Mở lại Host để kiểm tra.',
+              ),
+            )
+          return
+        }
+        applyLimits(saved)
         budgetChanges?.postMessage(null)
       } catch {
         if (editingLimits === edit) limits.error(unavailableLimits())

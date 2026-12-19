@@ -17,7 +17,7 @@ function settings({ enabled, space, rate, daily }) {
   return { enabled, space, rate, daily }
 }
 
-function update(rows, limits, size) {
+function update(rows, limits, size, initial) {
   const now = Date.now()
   const saved = rows.length ? rows[0] : { ...defaults, bytes: 0, at: now, credit: burst }
   const previous = settings(saved)
@@ -30,6 +30,10 @@ function update(rows, limits, size) {
     !between(bytes, 0, 1048576 * MiB)
   )
     throw Error('Invalid contribution usage or clock rollback')
+
+  // Compare only the four editable fields inside the reservation transaction.
+  if (initial && Object.keys(previous).some((key) => initial[key] !== previous[key]))
+    return { result: null }
 
   const day = utc(now)
   const rollover = utc(at) !== day
@@ -51,7 +55,7 @@ function update(rows, limits, size) {
 }
 
 // Serialize settings and reservations across tabs. Never hold the transaction while pacing.
-function run(limits, size, signal) {
+function run(limits, size, signal, initial) {
   return new Promise((resolve, reject) => {
     const deadline = performance.now() + 7000
     const timer = setTimeout(() => finish(Error('Contribution timeout')), 7000)
@@ -81,7 +85,7 @@ function run(limits, size, signal) {
       read.onsuccess = () => {
         if (stopped()) return
         try {
-          const { record, wait, result } = update(read.result, limits, size)
+          const { record, wait, result } = update(read.result, limits, size, initial)
           if (record) store.put(record, 1)
           tx.oncomplete = () => {
             if (stopped()) return
@@ -125,8 +129,8 @@ export async function readContribution() {
   return run()
 }
 
-export async function saveContribution(limits) {
-  return run(settings(limits))
+export async function saveContribution(limits, initial) {
+  return run(settings(limits), 0, undefined, initial && settings(initial))
 }
 
 let pending = 0
