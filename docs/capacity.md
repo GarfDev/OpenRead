@@ -89,3 +89,19 @@ Run `node benchmarks/capacity-benchmark.mjs hosts 80 --compact --saturated` with
 In six Chrome and Rust loopback runs the same 714,000-byte file verified each time. With 165 synthetic files chosen to fill the mask, only the new browser paired with the new host used 95 bytes for routing. The three pairings with at least one older endpoint used 1,117 bytes each. A sparse mask used 1,118 bytes for the new pair. Manifest and piece traffic stayed unchanged. A million repetitive Vietnamese titles used only 1,089 of the 8,192 bits, so title count alone cannot predict saturation.
 
 The tablet touch layout now folds the filters initially. At 768×1024 and 1024×768 the first download action in the same edition group ended at 618 and 562 CSS pixels. In the previous layout it ended at 697 and 641. Keyboard retry retained the query across all six viewport sizes. Changing language preserved the chosen group in 150 checks covering 25 widths, two languages and three theme choices.
+
+## Sparse discovery in 0.24
+
+Run `node benchmarks/neighbors-benchmark.mjs 1000` with Node 24. This is a graph model using the application's neighbor selection. Each requested edge succeeds, both ends share it and healthy links stay open. It models neither ICE nor transmission time.
+
+| Synthetic members | Complete mesh | Simultaneous arrival | Sequential, common roster | Sequential, no history or replies |
+| ----------------- | ------------- | -------------------- | ------------------------- | --------------------------------- |
+| 12                | 66            | 36                   | 50                        | 37                                |
+| 80                | 3,160         | 480                  | 761                       | 487                               |
+| 1,000             | 499,500       | 9,000                | 16,595                    | 10,652                            |
+
+In the 1,000-member model, rebuilding every distant shortcut after each arrival would retain 257,407 edges. Reusing existing links and repairing adjacency cut that to 16,595. The price is uneven distribution. The busiest member held 80 links. When half the group searched exhaustively, 376,988 pairs became connected. Graph connectivity cannot guarantee that an individual search reaches a particular book.
+
+For Rust host discovery, an 80-host simulation with signed presence and 20 ms responses initially connected 14 hosts instead of 80. A match at the first additional source took 120 ms. A match at the last source or a miss took 20,555 ms instead of 540 ms on an already connected group. This is the latency cost of deferred dialing. Sustained demand reached all 80 and kept those connections open.
+
+In one isolated Chrome 159 run on macOS ARM64, ten browser contexts started with 30 pairs after 15 seconds, compared with 45 on 0.23.2. Peak concurrent incoming negotiations were 3 and 31 respectively. Peer IDs, timing and join order affect these counts. In the new build the reader found a second source outside its initial neighborhood after **Search more**. Another member left during the transfer. All 48 previously open channel ends among the remaining members stayed connected, and the 16,777,223-byte synthetic file matched its SHA-256. A fresh profile rejoined via the approved loopback relay. This exercise does not measure performance across NATs or independent devices.

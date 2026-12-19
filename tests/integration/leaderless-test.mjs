@@ -75,7 +75,8 @@ async function open(name, site, storageFailure) {
   const p = await browser.newPage({ locale: 'en-US', serviceWorkers: 'block' })
   const ctx = p.context()
   // Chromium asks for loopback permission inside an isolated iframe.
-  await ctx.grantPermissions(['local-network-access'])
+  // The launcher supplies fake media devices so Chrome can gather loopback ICE.
+  await ctx.grantPermissions(['local-network-access', 'microphone'])
   const counts = { name, ws: [], http: [], ice: [] }
   audit.push(counts)
   p.on('pageerror', (e) => errors.push(e.message))

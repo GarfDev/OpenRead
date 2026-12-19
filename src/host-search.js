@@ -21,21 +21,21 @@ export function hostSearch(peers, query, signal, request, recovering = false) {
   const bits = recovering || digest ? [] : routingBits(query)
   const checked = new WeakMap()
   const sent = new WeakMap()
-  function hit(source) {
-    if (recovering || !source.rtcHost) return false
-    if (digest) return source.books.has(query)
-    if (!checked.has(source.books)) {
-      let found = false
-      for (const book of source.books.values()) {
-        if (matchesBook(book, query)) {
-          found = true
-          break
-        }
+  function matches(books, skip) {
+    if (digest) return books.has(query) && !skip?.has(query)
+    const result = checked.get(books)
+    if (result?.size === books.size && result.skip === skip) return result.hit
+    let hit = false
+    for (const book of books.values()) {
+      if (!skip?.has(book.id) && matchesBook(book, query)) {
+        hit = true
+        break
       }
-      checked.set(source.books, found)
     }
-    return checked.get(source.books)
+    checked.set(books, { size: books.size, hit, skip })
+    return hit
   }
+  const hit = (source) => !recovering && source.rtcHost && matches(source.books)
   let running, changed
   const eligible = (source) =>
     source.rtcHost &&
@@ -97,6 +97,24 @@ export function hostSearch(peers, query, signal, request, recovering = false) {
       .finally(() => {
         running = null
       }))
+  }
+  // Search more can outlive this pass while a new channel negotiates.
+  // Re-announcing the same provider should not end that search.
+  const previous = new Map()
+  resume.advance = () => {
+    previous.clear()
+    for (const [id, { books }] of peers) {
+      if (!matches(books)) continue
+      const known = new Set()
+      if (digest) known.add(query)
+      else for (const book of books.values()) if (matchesBook(book, query)) known.add(book.id)
+      previous.set(id, known)
+    }
+  }
+  resume.needsPeers = () => {
+    if (signal.aborted) return false
+    for (const [id, { books }] of peers) if (matches(books, previous.get(id))) return false
+    return true
   }
   resume.hasMore = () => !signal.aborted && [...peers.values()].some(eligible)
   return resume

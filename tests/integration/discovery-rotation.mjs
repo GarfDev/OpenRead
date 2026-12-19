@@ -149,6 +149,7 @@ export async function runRtcTest(test) {
   try {
     browser = await launchChrome()
     const page = await isolatedPage(browser, url + '/0', errors)
+    await page.context().grantPermissions(['microphone'])
     page.setDefaultTimeout(30000)
     await test({
       page,

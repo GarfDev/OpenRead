@@ -1,4 +1,5 @@
 /* global document, innerWidth, RTCPeerConnection, window */
+import { privateRelay } from '../fixtures/private-relay.mjs'
 import { chromium, firefox, webkit } from 'playwright-core'
 import assert from 'node:assert/strict'
 import { randomBytes, randomUUID } from 'node:crypto'
@@ -12,32 +13,27 @@ const path = join(temp, 'test.html')
 const html = await readFile('OpenRead.html', 'utf8')
 assert(html.includes('openread-p2p-v3'))
 await writeFile(path, html.replaceAll('openread-p2p-v3', randomUUID()))
-const browsers = []
+const relay = await privateRelay()
 const appData = join(temp, 'fx-app'),
   localData = join(temp, 'fx-local')
 await Promise.all([mkdir(appData), mkdir(localData)])
 const data = Buffer.from(randomBytes(1048583).toString('hex').slice(0, 1048583))
 const name = 'Transfer test.md'
 async function open(engine) {
-  const b = await engine.launch(
-    engine === chromium
-      ? { channel: 'chrome' }
-      : engine === firefox
-        ? { env: { ...process.env, MOZ_APP_DATA: appData, MOZ_LOCAL_APP_DATA: localData } }
-        : {},
+  const p = await relay.page(
+    engine,
+    engine.name(),
+    { viewport: { width: 390, height: 844 } },
+    engine === firefox
+      ? { env: { ...process.env, MOZ_APP_DATA: appData, MOZ_LOCAL_APP_DATA: localData } }
+      : undefined,
   )
-  browsers.push(b)
-  const p = await b.newPage({ viewport: { width: 390, height: 844 } })
   p.setDefaultTimeout(15000)
-  p.on('pageerror', (e) => {
-    console.error(engine.name(), e.message.slice(0, 130))
-    process.exitCode = 1
-  })
   await p.goto(pathToFileURL(path).href)
   await p.waitForSelector('html[data-ready=true]')
   console.log(
     engine.name(),
-    b.version(),
+    p.context().browser().version(),
     await p.evaluate(() => ({
       rtc: typeof RTCPeerConnection,
       fits: document.documentElement.scrollWidth <= innerWidth,
@@ -54,10 +50,11 @@ async function open(engine) {
   return p
 }
 try {
-  const opened = await Promise.allSettled([chromium, firefox, webkit].map(open))
-  for (const r of opened)
+  const engines = [chromium, firefox, webkit]
+  const opened = await Promise.allSettled(engines.map(open))
+  for (const [i, r] of opened.entries())
     if (r.status === 'rejected') {
-      console.error(r.reason.message.slice(0, 420))
+      console.error(engines[i].name(), r.reason.message.slice(0, 420))
       process.exitCode = 1
     }
   const a = opened[0].value
@@ -107,7 +104,7 @@ try {
           ),
         ),
       )
-      console.log('Both clients waiting at 4/5 with the seed offline')
+      console.log('Clients waiting at 4/5 with the seed offline', others.length)
       await new Promise((resolve) => setTimeout(resolve, 35000))
     } finally {
       await a.evaluate(() => window.release())
@@ -154,7 +151,8 @@ try {
       console.error(result.reason.message.slice(0, 280))
       process.exitCode = 1
     }
+  assert.deepEqual(relay.errors, [])
 } finally {
-  await Promise.all(browsers.map((b) => b.close()))
+  await relay.close()
   await rm(temp, { recursive: true, force: true })
 }

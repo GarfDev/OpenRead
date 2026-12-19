@@ -8,6 +8,7 @@
     "test": "node --test tests/*.test.mjs",
     "test:background": "npm run build && node tests/integration/background.mjs",
     "test:browsers": "npm run build && node tests/integration/browsers.mjs",
+    "test:sparse": "npm run build && node tests/integration/sparse-test.mjs",
     "test:network": "npm run build && node tests/integration/test.mjs",
     "check": "prettier --check . && npm run lint && npm test && npm run build",
     "lint": "eslint .",
@@ -21,6 +22,7 @@
     "test:rtc": "npm run build && cargo build --locked --manifest-path host/Cargo.toml && node tests/integration/rtc-test.mjs"
   },
   "dependencies": {
+    "@trystero-p2p/core": "0.27.0",
     "nostr-tools": "2.26.1",
     "trystero": "0.27.0"
   },
@@ -34,7 +36,7 @@
     "puppeteer-core": "26.3.0",
     "ws": "8.23.3"
   },
-  "version": "0.23.2",
+  "version": "0.24.0",
   "license": "MIT",
   "description": "Browser-based, peer-to-peer library for redistributable books",
   "engines": {

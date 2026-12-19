@@ -55,6 +55,8 @@ See [joining with an invitation](docs/usage.md#join-without-the-default-relays) 
 
 **Browser.** [Trystero](src/peer-network.js) joins room `community` under `openread-p2p-v3`. STUN supplies address candidates. ICE tests the path between browsers. A green signaling indicator does not guarantee a usable data path. A user-supplied TURN server can help with restrictive networks.
 
+A browser starts with [selected neighbors](src/neighbors.js). If a search misses, a download stalls or you choose **Search more**, it can connect to additional peers. Existing connections stay open. A first result can arrive before all sources or editions are known.
+
 The [relay panel](src/relay-panel.js) tracks WebSocket state separately from Nostr replies. An open socket gets a green dot. `EVENT` or `EOSE` confirms a read. An accepted `OK` confirms a write. Hover, focus or tap the network status to inspect the current connections.
 
 **Rust.** [Discovery](host/src/discovery.rs) listens for signed Nostr events by default. Only hosts configured with `--public-origin` announce an address. A receiver checks the signature and timestamp, then matches the signing key against the HTTPS catalog. Use `--no-discovery` for an isolated host. [Operator options](host/README.md#neighbor-indexes)

@@ -48,6 +48,7 @@ import {
   publication,
 } from './library.js'
 import { joinRoom, getRelaySockets } from 'trystero'
+import { createCommunity } from './community.js'
 
 const library = new Catalog()
 const { books: catalog, local, seeds, samples, sources: peers } = library
@@ -67,10 +68,17 @@ const previewInvitation = location.hash === '#invite'
 const preference = previewInvitation ? null : bootstrapRelay()
 let relay = null
 const tickets = new Set()
+const community = createCommunity(candidatesChanged)
 const rtc = createPeerNetwork({
   joinRoom(config, id) {
-    const room = joinRoom(roomConfig({ ...config, turnConfig: turnServers }, relay), id)
-    if (id === 'community') return room
+    const options = roomConfig({ ...config, turnConfig: turnServers }, relay)
+    if (id === 'community') {
+      const room = community.joinRoom(options, id)
+      // A reconnect replaces the scheduler even if the search did not change.
+      updateDemand()
+      return room
+    }
+    const room = joinRoom(options, id)
     tickets.add(room)
     return Object.create(room, {
       leave: {
@@ -81,7 +89,7 @@ const rtc = createPeerNetwork({
       },
     })
   },
-  getRelaySockets,
+  getRelaySockets: () => ({ ...getRelaySockets(), ...community.getRelaySockets() }),
   online: () => relay !== null && navigator.onLine,
   onSource: updateSource,
   onChange() {
@@ -158,6 +166,7 @@ function updateSource(key, source) {
     if ($('hosts').open || $('details').open) showReplicas()
   }
   job?.wake?.()
+  pendingSearch?.sourceChanged()
   refresh()
 }
 $('showDisclaimer').onclick = () => {
@@ -233,6 +242,7 @@ const nativeHosts = rtcHosts(
   catalogProgress,
   turnServers,
   () => relay,
+  candidatesChanged,
 )
 const webSeeds = new Map()
 let hostList = []
@@ -245,9 +255,18 @@ try {
 }
 
 let pendingSearch, composingQuery
+function candidatesChanged() {
+  pendingSearch?.updateMore()
+}
+function updateDemand() {
+  // A stalled transfer needs alternatives even if the visible query has a hit.
+  const wanted = relay !== null && (job?.waitingForPeers ? job.id : pendingSearch?.demand)
+  community.expand(!!wanted)
+  nativeHosts.query(wanted || '')
+}
 function stopSearch() {
   pendingSearch?.cancel()
-  nativeHosts.query('')
+  updateDemand()
   show('moreSearch', false)
 }
 $('searchMore').onclick = () => pendingSearch?.run(true)
@@ -268,15 +287,33 @@ function searchNetwork(immediate = false) {
   const { signal } = controller
   const rust = hostSearch(peers, query, signal, (source) => source.search(query, signal))
   const sent = new WeakMap()
-  let timer, started, running, changed, failed, limited
+  let timer, started, running, changed, failed, limited, extending
   pendingSearch = {
     query,
     signal,
     run,
+    demand: '',
+    sourceChanged() {
+      if (started && !running && !signal.aborted) {
+        updateNeeds()
+        this.updateMore()
+      }
+    },
+    updateMore() {
+      if (!started || running || signal.aborted) return
+      show(
+        'moreSearch',
+        rust.hasMore() ||
+          !!rtc.discovery?.hasMore() ||
+          community.hasMore() ||
+          nativeHosts.hasMore(),
+      )
+    },
     refresh(now) {
       if (now || started) run(false)
     },
     cancel() {
+      this.demand = ''
       clearTimeout(timer)
       controller.abort()
     },
@@ -288,6 +325,12 @@ function searchNetwork(immediate = false) {
   }
   timer = setTimeout(() => run(false), immediate ? 0 : 350)
 
+  function updateNeeds() {
+    const demand = rust.needsPeers() ? query : ''
+    if (pendingSearch.demand === demand) return
+    pendingSearch.demand = demand
+    updateDemand()
+  }
   async function run(more) {
     if (signal.aborted) return
     if (running) {
@@ -297,18 +340,20 @@ function searchNetwork(immediate = false) {
     clearTimeout(timer)
     running = true
     $('searchMore').disabled = true
-    if (!started) {
-      started = true
-      nativeHosts.query(query)
+    started = true
+    if (more) {
+      rust.advance()
+      extending = true
     }
     text('searchScope', t('Searching connected sources…', 'Đang tìm trên các nguồn…'))
     do {
       changed = false
       const discovery = rtc.discovery
+      const proceed = more || (extending && rust.needsPeers())
       const requests = []
       if (discovery)
         requests.push(
-          discovery.search(query, signal, more ? 'more' : 'resume').then(() => undefined),
+          discovery.search(query, signal, proceed ? 'more' : 'resume').then(() => undefined),
         )
       else if (peers.has('discovery') && !job) updateSource('discovery', null)
       for (const source of peers.values()) {
@@ -323,7 +368,7 @@ function searchNetwork(immediate = false) {
         sent.set(source.search, { revision: source.revision, indexRevision: source.indexRevision })
         requests.push(source.search(query, signal))
       }
-      const [hosts, results] = await Promise.all([rust(more), Promise.allSettled(requests)])
+      const [hosts, results] = await Promise.all([rust(proceed), Promise.allSettled(requests)])
       if (signal.aborted) return
       failed ||= hosts.failed || results.some((r) => r.status === 'rejected')
       limited ||= hosts.limited || results.some((r) => r.value === 50)
@@ -331,7 +376,8 @@ function searchNetwork(immediate = false) {
     } while (changed)
     running = false
     $('searchMore').disabled = false
-    show('moreSearch', rust.hasMore() || !!rtc.discovery?.hasMore())
+    updateNeeds()
+    candidatesChanged()
     text(
       'searchScope',
       failed
@@ -565,6 +611,8 @@ function switchRelay(action) {
   })
   if (action === 'off') {
     relay = null
+    stopSearch()
+    text('searchScope', '')
     job?.controller.abort()
     nativeHosts.configure(false)
     rtc.disconnect()
@@ -651,6 +699,7 @@ $('saveHosts').onclick = () => {
   }
   findRtc = $('findRtc').checked
   nativeHosts.configure(findRtc && relay !== null)
+  updateDemand()
   rtc.setVolunteer($('volunteer').checked)
   try {
     localStorage.setItem('openread.volunteer', String(rtc.volunteering))
@@ -1074,6 +1123,10 @@ async function download(id, reseed, restored) {
     const result = await receive(transfer, {
       peers,
       waiting: (count) => {
+        if (!transfer.waitingForPeers) {
+          transfer.waitingForPeers = true
+          updateDemand()
+        }
         transfer.findRust()
         text(
           'jobStatus',
@@ -1087,6 +1140,10 @@ async function download(id, reseed, restored) {
         )
       },
       progress: (count, numSources, index) => {
+        if (transfer.waitingForPeers) {
+          transfer.waitingForPeers = false
+          updateDemand()
+        }
         checkpointPiece(transfer, index)
         $('progress').value = count / b.parts.length
         text(
@@ -1122,6 +1179,7 @@ async function download(id, reseed, restored) {
     rtc.finishDiscovery()
     forgetCheckpoint(transfer)
     job = null
+    updateDemand()
     announce()
     render()
   }
@@ -1208,6 +1266,7 @@ async function start() {
     nativeHosts.resume()
     rtc.connect()
     job?.wake?.()
+    pendingSearch?.sourceChanged()
     network()
   }
   window.addEventListener('pageshow', resume)

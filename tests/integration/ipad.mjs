@@ -1,4 +1,5 @@
 /* global document, window, indexedDB, innerWidth, matchMedia */
+import { privateRelay } from '../fixtures/private-relay.mjs'
 import { chromium, webkit, devices } from 'playwright-core'
 import { randomUUID, randomBytes } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
@@ -10,23 +11,32 @@ assert(app.includes('openread-p2p-v3'))
 const namespace = randomUUID()
 const html = app.replaceAll('openread-p2p-v3', namespace)
 const key = namespace + '-pending'
-const url = 'https://openread.invalid/'
+const url = 'http://127.0.0.1/'
 const bytes = Buffer.from(
   randomBytes(4 * 262144 + 7)
     .toString('hex')
     .slice(0, 4 * 262144 + 7),
 )
 const name = 'Two paths through the orchard.md'
-const errors = []
-const chrome = await chromium.launch({ channel: 'chrome' })
-const safariEngine = await webkit.launch()
-async function open(browser, options = {}) {
-  const page = await browser.newPage(options)
+const relay = await privateRelay()
+async function open(engine, options) {
+  const page = await relay.page(engine, engine.name(), options)
+  // Only the in-memory loopback site needs permission to reach the local relay.
+  if (engine === chromium) {
+    const session = await page.context().newCDPSession(page)
+    const { targetInfo } = await session.send('Target.getTargetInfo')
+    await session.send('Browser.grantPermissions', {
+      browserContextId: targetInfo.browserContextId,
+      origin: url,
+      permissions: ['audioCapture', 'loopbackNetwork'],
+    })
+  }
   page.setDefaultTimeout(45000)
-  page.on('pageerror', (e) => errors.push(e.message))
   await page.route(url, (route) =>
     route.fulfill({ contentType: 'text/html;charset=utf-8', body: html }),
   )
+  // The in-memory site has no catalog. Keep even its own host probes offline.
+  await page.route(url + 'openread/**', (route) => route.fulfill({ status: 503, body: '' }))
   await page.goto(url)
   await page.waitForSelector('html[data-ready=true]')
   return page
@@ -54,8 +64,8 @@ async function layout(page, device) {
   console.log('PASS WebKit touch layout', device)
 }
 try {
-  const [a, b] = await Promise.all([open(chrome), open(safariEngine, devices['iPad Pro 11'])])
-  console.log('Desktop WebKit', safariEngine.version(), 'emulating iPad')
+  const [a, b] = await Promise.all([open(chromium), open(webkit, devices['iPad Pro 11'])])
+  console.log('Desktop WebKit', b.context().browser().version(), 'emulating iPad')
   await layout(b, 'iPad Pro 11')
   await layout(b, 'iPad Pro 11 landscape')
   await layout(b, 'iPad Mini')
@@ -139,10 +149,10 @@ try {
   )
   await b.waitForFunction((k) => !sessionStorage.getItem(k), key)
   assert.match(await row.textContent(), /Downloaded/)
-  assert.deepEqual(errors, [])
+  assert.deepEqual(relay.errors, [])
   console.log(
     'PASS recovered over WebRTC, fetched only the damaged and missing pieces, exact download, no sharing',
   )
 } finally {
-  await Promise.all([chrome.close(), safariEngine.close()])
+  await relay.close()
 }

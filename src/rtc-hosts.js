@@ -320,7 +320,8 @@ function connect(
     if (['failed', 'closed', 'disconnected'].includes(pc.connectionState)) close()
   }
   dc.onerror = dc.onclose = close
-  function sample() {
+  function sample(expanding) {
+    if (nextSample && !expanding) return
     if (!supportsPresence || closed || dc.readyState !== 'open' || Date.now() < nextSample) return
     nextSample = Date.now() + 15000
     call('presence', {})
@@ -412,7 +413,14 @@ function connect(
 }
 
 // Independent of Trystero's private room framing. No address from an event is fetched.
-export function rtcHosts(onSource, shouldSync, progress, turnServers = [], getRelay = () => '') {
+export function rtcHosts(
+  onSource,
+  shouldSync,
+  progress,
+  turnServers = [],
+  getRelay = () => '',
+  candidatesChanged = () => {},
+) {
   const sockets = new Map(),
     peers = new Map(),
     candidates = new Map(),
@@ -420,21 +428,26 @@ export function rtcHosts(onSource, shouldSync, progress, turnServers = [], getRe
     pool = catalogPool()
   // A single permit refills in 625 ms. A verified heartbeat refunds half a permit.
   const pending = new Set()
+  const PRESENCES = 48
   const ANSWERS = 16
+  const MAX_PENDING = ANSWERS / 2
   const interval = 5000 / ANSWERS
   let lastDial = -Infinity
   function settle(key, ok) {
-    if (!pending.delete(key) || !secret) return
-    nextDial = lastDial + (ok && pending.size < ANSWERS / 2 ? interval : 2 * interval)
-    clearTimeout(dialTimer)
-    dialTimer = null
+    if (!secret) return
+    if (pending.delete(key)) {
+      nextDial = lastDial + (ok ? interval : 2 * interval)
+      clearTimeout(dialTimer)
+      dialTimer = null
+    } else if (ok) return
     queueMicrotask(fill)
   }
   let nextDial = 0,
     dialTimer,
     nextSample = 0,
     sampleTimer,
-    refreshing = false
+    more = false,
+    expanding = false
   let secret,
     recipient,
     timer,
@@ -446,11 +459,19 @@ export function rtcHosts(onSource, shouldSync, progress, turnServers = [], getRe
     windowStart = -Infinity
   function refill() {
     if (Date.now() - windowStart >= 5000) {
-      budget = 48
+      budget = PRESENCES
       answerBudget = ANSWERS
       hintBudget = 16
       windowStart = Date.now()
     }
+  }
+  function allowPresence(event) {
+    if (!fresh(event) || budget <= 0) return false
+    // Repeated announcements in relay order must leave room for unseen keys.
+    const entry = candidates.get(event.pubkey)
+    if (entry && !entry.used && entry.expires > Date.now() && budget <= PRESENCES / 2) return false
+    budget--
+    return true
   }
   function receive({ data }) {
     refill()
@@ -458,7 +479,7 @@ export function rtcHosts(onSource, shouldSync, progress, turnServers = [], getRe
     const e = signalEvent(data, recipient, (event) =>
       event.kind === 20746
         ? peers.get(event.pubkey)?.awaiting() && answerBudget-- > 0
-        : fresh(event) && budget-- > 0,
+        : allowPresence(event),
     )
     if (!e) return
     if (e.kind === 20744) return remember(e)
@@ -482,11 +503,11 @@ export function rtcHosts(onSource, shouldSync, progress, turnServers = [], getRe
       }
       samples.delete(request)
       // Each reply may need four verifications out of the sixteen per five seconds.
-      if (request()) nextSample = Date.now() + 5000 / 4
+      if (request(expanding)) nextSample = Date.now() + 5000 / 4
     }
   }
   function refreshHints() {
-    if (!refreshing) return
+    if (!expanding) return
     for (const peer of peers.values()) queueSample(peer.sample)
   }
   function hints(events) {
@@ -500,11 +521,20 @@ export function rtcHosts(onSource, shouldSync, progress, turnServers = [], getRe
       if (e) remember(e)
     }
   }
-  function prune() {
+  function waiting() {
     const now = Date.now()
+    const keys = []
     // Keep expired future-dated timestamps as replay guards until the signature ages out.
-    for (const [key, entry] of candidates)
+    for (const [key, entry] of candidates) {
       if (Math.abs(now / 1000 - entry.at) > 30) candidates.delete(key)
+      else if (!entry.used && now <= entry.expires && !peers.has(key)) keys.push(key)
+    }
+    return keys
+  }
+  function notify(value) {
+    if (value === more) return
+    more = value
+    candidatesChanged()
   }
   function fresh({ pubkey, created_at }) {
     return pubkey !== recipient && !peers.has(pubkey) && !(candidates.get(pubkey)?.at >= created_at)
@@ -517,26 +547,32 @@ export function rtcHosts(onSource, shouldSync, progress, turnServers = [], getRe
   }
   function fill() {
     if (!secret || dialTimer) return
-    prune()
-    for (const [key, entry] of candidates) {
-      if (entry.used || Date.now() > entry.expires || peers.has(key)) continue
-      refill()
-      const reserveUntil =
-        Math.min(pending.size, ANSWERS / 2) >= answerBudget ? windowStart + 5000 : 0
-      const wait = Math.max(nextDial, reserveUntil) - Date.now()
-      if (wait > 0) {
-        dialTimer = setTimeout(() => {
-          dialTimer = null
-          fill()
-        }, wait)
-        return
-      }
-      pending.add(key)
-      lastDial = Date.now()
-      nextDial = lastDial + 2 * interval
-      entry.used = true
-      dial(key)
+    const keys = waiting()
+    // A small group fits in one wave. Grow logarithmically, counting negotiations as work.
+    const idle = Math.max(
+      MAX_PENDING,
+      2 * Math.ceil(Math.log2(1 + peers.size + keys.length)) - pending.size,
+    )
+    if (!keys.length || pending.size >= MAX_PENDING || (!expanding && peers.size >= idle))
+      return notify(!!keys.length)
+    refill()
+    const reserveUntil = pending.size >= answerBudget ? windowStart + 5000 : 0
+    const wait = Math.max(nextDial, reserveUntil) - Date.now()
+    if (wait > 0) {
+      dialTimer = setTimeout(() => {
+        dialTimer = null
+        fill()
+      }, wait)
+      return notify(true)
     }
+    const key = keys[0]
+    pending.add(key)
+    lastDial = Date.now()
+    nextDial = lastDial + 2 * interval
+    candidates.get(key).used = true
+    dial(key)
+    notify(keys.length > 1)
+    if (keys.length > 1) queueMicrotask(fill)
   }
   function dial(key) {
     try {
@@ -634,14 +670,21 @@ export function rtcHosts(onSource, shouldSync, progress, turnServers = [], getRe
     for (const { socket } of sockets.values()) socket.close()
     sockets.clear()
     for (const peer of peers.values()) peer.close()
+    notify(false)
   }
   return {
+    hasMore() {
+      more = waiting().length > 0
+      return more
+    },
     query(text) {
-      refreshing = !!text
+      expanding = enabled && !!text
+      if (expanding) fill()
       refreshHints()
     },
     configure(value) {
       enabled = value
+      if (!enabled) expanding = false
       clearInterval(timer)
       if (!enabled) return stop()
       maintain()

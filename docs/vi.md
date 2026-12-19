@@ -24,6 +24,10 @@ Khi chia sẻ, bạn có thể đặt **Tên sách** là **Vườn cây** cho t�
 
 Nhập tên sách, tên gốc, tác giả, ISBN, tên tệp hoặc mã SHA-256 đầy đủ. OpenRead tự tải toàn bộ danh mục từ các host web đã cấu hình. Bạn có thể tìm và lọc trên toàn bộ danh mục đã nhận. Mỗi trang hiển thị 100 nhóm sách. Chỉ khi bạn chọn tải, trình duyệt mới nhận tệp sách.
 
+Khi có nhiều người tham gia, danh sách ban đầu chỉ gồm một phần các nguồn. Nếu chưa có kết quả, bạn chọn **Tìm thêm** hoặc lượt tải bị gián đoạn, OpenRead có thể kết nối thêm. Peer mới thấy địa chỉ mạng và danh sách tệp bạn đang chia sẻ.
+
+Nhấn **Enter** trong ô tìm kiếm để chuyển đến kết quả đầu tiên. Nhấn **Tab** để tới thao tác tiếp theo. Chọn tiêu đề bằng bàn phím không tự tải tệp.
+
 Khi bạn ngừng gõ 350 ms, OpenRead gửi từ khóa dài 3–192 ký tự đến các host hỗ trợ tìm kiếm và peer tự nguyện trong phạm vi hai bước. Họ có thể ghi lại từ khóa. Một truy vấn từ xa trả về tối đa 50 kết quả mỗi host. Bộ lọc trên máy không có giới hạn này. Mỗi peer tự nguyện có thể trả tối đa 20 kết quả mỗi lần. Nếu chưa tìm thấy sách, nguồn có thể đang ngoại tuyến hoặc nằm ngoài phạm vi tìm kiếm.
 
 **Host → Hỗ trợ peer tìm sách** được bật mặc định. Tab lập chỉ mục tựa sách trong bộ nhớ và nhận kết nối cho sách bạn đang seed. Tắt tùy chọn rồi lưu để xóa chỉ mục và đóng các kết nối được giới thiệu đến bạn. Việc seed từng cuốn có cài đặt riêng.

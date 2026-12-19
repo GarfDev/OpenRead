@@ -1,4 +1,5 @@
 /* global document, innerWidth, window */
+import { privateRelay } from '../fixtures/private-relay.mjs'
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
 import { randomBytes, createHash, randomUUID } from 'node:crypto'
@@ -11,8 +12,8 @@ const path = join(temp, 'test.html')
 const html = await readFile('OpenRead.html', 'utf8')
 assert(html.includes('openread-p2p-v3'))
 await writeFile(path, html.replaceAll('openread-p2p-v3', randomUUID()))
-const browsers = [],
-  errors = []
+const relay = await privateRelay()
+const errors = relay.errors
 const bytes = Buffer.from(randomBytes(2097159).toString('hex').slice(0, 2097159))
 const id = createHash('sha256').update(bytes).digest('hex')
 const row = 'tr[data-id="' + id + '"]'
@@ -21,12 +22,8 @@ const wait = (p, sel, value, timeout = 30000) =>
     timeout,
   })
 async function open(n) {
-  const browser = await chromium.launch({ channel: 'chrome' })
-  browsers.push(browser)
-  const p = await browser.newPage({ viewport: { width: n === 2 ? 390 : 1100, height: 850 } })
-  p.on('pageerror', (err) => {
-    console.error(err.message)
-    errors.push(err.message)
+  const p = await relay.page(chromium, n, {
+    viewport: { width: n === 2 ? 390 : 1100, height: 850 },
   })
   if (n === 2) await p.context().setOffline(true)
   await p.goto(pathToFileURL(path).href)
@@ -85,6 +82,7 @@ try {
   await c.selectOption('#theme', 'dark')
   await c.screenshot({ path: 'dark.png', fullPage: true })
   await c.setViewportSize({ width: 390, height: 844 })
+  await c.click('#filterToggle')
   await c.selectOption('#genre', 'Công nghệ')
   await c.selectOption('#status', 'hot')
   await c.selectOption('#release', 'range')
@@ -106,7 +104,7 @@ try {
   assert((await c.textContent('#hash')).includes(id))
   const [file] = await Promise.all([c.waitForEvent('download'), c.click('#save')])
   assert.deepEqual(await readFile(await file.path()), bytes)
-  await c.click('#details [data-close]')
+  await c.waitForSelector('#details', { state: 'hidden' })
   console.log('PASS byte exact', bytes.length, id)
   await c.reload()
   await wait(c, row + ' small', 'Seeding')
@@ -187,6 +185,6 @@ try {
         )
         .catch(() => []),
     )
-  await Promise.all(browsers.map((b) => b.close()))
+  await relay.close()
   await rm(temp, { recursive: true, force: true })
 }

@@ -24,6 +24,10 @@ Add **Author** to group files under a title. For a translation, enter the origin
 
 Search by title, original title, author, ISBN, filename or a full SHA-256 digest. OpenRead automatically loads the full catalog of each configured web host. You can search and filter all loaded listings. The table displays 100 groups per page. Downloading a book is a separate action.
 
+In a large group, the first list covers only some sources. A miss, **Search more** or a stalled download can open more connections. New peers can see your network address and any files you already share.
+
+Press **Enter** in the search field to focus the first result. Press **Tab** to reach its next action. Focusing a title never starts a download.
+
 After a 350 ms pause, OpenRead sends queries of 3–192 characters to compatible hosts and volunteer peers up to two hops away. They can record your terms. Each remote search can return 50 matches per host. This limit does not apply to local filtering. Each volunteer can return up to 20 listings per response. A missing result may mean the source is offline or outside search range. Rust hosts without synced catalogs and volunteer peers are queried in separate batches of three. On a miss all eligible peers may see your query. Changing or clearing it cancels further batches.
 
 **Hosts → Help peers search** is on by default. Your tab indexes shared titles in memory and accepts introductions for books you seed. Turn it off and save to clear the index and close incoming introductions. File sharing has separate controls.

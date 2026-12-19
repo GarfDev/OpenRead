@@ -5,52 +5,52 @@ import { verifyEvent } from 'nostr-tools/pure'
 import { chromium } from 'playwright-core'
 import { WebSocketServer } from 'ws'
 
+export const replayArgs = [
+  '--disable-background-networking',
+  '--disable-features=WebRtcHideLocalIpsWithMdns',
+  '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',
+  '--allow-loopback-in-peer-connection',
+  '--use-fake-device-for-media-stream',
+]
 export function launchChrome() {
-  return chromium.launch({
-    channel: 'chrome',
-    args: [
-      '--disable-background-networking',
-      '--disable-features=WebRtcHideLocalIpsWithMdns',
-      '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',
-    ],
-  })
+  return chromium.launch({ channel: 'chrome', args: replayArgs })
 }
 
-export async function isolatedPage(browser, url, errors, turnUrl) {
+// Shared by Playwright and Puppeteer. Install before navigating to the app.
+export function isolateNetwork({ relayUrl, turnUrl }) {
+  globalThis.WebSocket = class extends WebSocket {
+    constructor() {
+      super(relayUrl)
+    }
+  }
+  // Retain only credentials supplied by the app for this exact fixture URI.
+  function isolate(config) {
+    if (!turnUrl) return { ...config, iceServers: [] }
+    const iceServers = (config?.iceServers ?? [])
+      .filter(({ urls }) => [urls].flat().includes(turnUrl))
+      .map((server) => ({ ...server, urls: turnUrl }))
+    return { ...config, iceServers, iceTransportPolicy: 'relay' }
+  }
+  globalThis.RTCPeerConnection = class extends globalThis.RTCPeerConnection {
+    constructor(config) {
+      super(isolate(config))
+    }
+    setConfiguration(config) {
+      super.setConfiguration(isolate(config))
+    }
+  }
+}
+
+export async function isolatedPage(browser, url, errors, turnUrl, options = {}) {
   if (turnUrl !== undefined && !/^turn:127\.0\.0\.1:[1-9]\d{0,4}\?transport=udp$/.test(turnUrl))
     throw Error('Expected the loopback TURN fixture')
-  const page = await browser.newPage({ locale: 'en-US', serviceWorkers: 'block' })
+  const page = await browser.newPage({ ...options, locale: 'en-US', serviceWorkers: 'block' })
   page.on('pageerror', (e) => errors.push(e.message))
   await page.route(/^https?:/, (route) => {
     errors.push('Unexpected HTTP request')
     return route.abort()
   })
-  await page.addInitScript(
-    ({ relayUrl, turnUrl }) => {
-      globalThis.WebSocket = class extends WebSocket {
-        constructor() {
-          super(relayUrl)
-        }
-      }
-      // Retain only credentials supplied by the app for this exact fixture URI.
-      function isolate(config) {
-        if (!turnUrl) return { ...config, iceServers: [] }
-        const iceServers = (config?.iceServers ?? [])
-          .filter(({ urls }) => [urls].flat().includes(turnUrl))
-          .map((server) => ({ ...server, urls: turnUrl }))
-        return { ...config, iceServers, iceTransportPolicy: 'relay' }
-      }
-      globalThis.RTCPeerConnection = class extends globalThis.RTCPeerConnection {
-        constructor(config) {
-          super(isolate(config))
-        }
-        setConfiguration(config) {
-          super.setConfiguration(isolate(config))
-        }
-      }
-    },
-    { relayUrl: url, turnUrl },
-  )
+  await page.addInitScript(isolateNetwork, { relayUrl: url, turnUrl })
   return page
 }
 
@@ -95,12 +95,25 @@ export async function privateRelay(allowCommunity = () => true) {
     })
   })
   return {
+    url,
     errors,
     introductions,
     async open(name, turnUrl) {
       const browser = await launchChrome()
       browsers.push(browser)
-      return isolatedPage(browser, url + '/' + name, errors, turnUrl)
+      const page = await isolatedPage(browser, url + '/' + name, errors, turnUrl)
+      await page.context().grantPermissions(['microphone'])
+      return page
+    },
+    async page(engine, name, options, launchOptions) {
+      const browser = await engine.launch(
+        engine === chromium ? { channel: 'chrome', args: replayArgs } : launchOptions,
+      )
+      browsers.push(browser)
+      const page = await isolatedPage(browser, url + '/' + name, errors, undefined, options)
+      // Grant only the fake microphone so Chrome gathers loopback ICE candidates.
+      if (engine === chromium) await page.context().grantPermissions(['microphone'])
+      return page
     },
     async close() {
       await Promise.all(browsers.map((browser) => browser.close()))

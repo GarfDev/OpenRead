@@ -144,6 +144,7 @@ export function createCatalogView(
         .filter(Boolean)
         .join(' · '),
     )
+    const focused = $('rows').querySelector('button:focus')
     $('rows').replaceChildren()
     show('empty', !rows.length)
 
@@ -166,14 +167,13 @@ export function createCatalogView(
       }
       const open = expanded === work.key
       const cell = heading('work')
+      cell.parentElement.dataset.work = work.key
       const toggle = button(
         (open ? '▾ ' : '▸ ') + work.title,
         () => {
           expanded = open ? undefined : work.key
           filePage = 0
-          const index = cell.parentElement.sectionRowIndex
           render()
-          $('rows').rows[index]?.querySelector('button')?.focus({ preventScroll: true })
         },
         'title',
       )
@@ -218,6 +218,18 @@ export function createCatalogView(
         for (const b of visible) renderRow(b, connected, activeId, null, true)
         if (offset >= (filePage + 1) * pageSize) break
       }
+    }
+    // A peer update can reorder results while the reader is choosing a file.
+    if (focused) {
+      const previous = focused.closest('tr')
+      const { id, work } = previous.dataset
+      const row = [...$('rows').rows].find((r) =>
+        id ? r.dataset.id === id : r.dataset.work === work,
+      )
+      const index = [...previous.querySelectorAll('button')].indexOf(focused)
+      const next = row?.querySelectorAll('button')[index]
+      const target = next && !next.disabled ? next : (row?.querySelector('.title') ?? $('query'))
+      target.focus({ preventScroll: true })
     }
   }
   function heading(style) {
@@ -291,6 +303,12 @@ export function createCatalogView(
     e.preventDefault()
     onQuery(true)
     render()
+  }
+  $('query').onkeydown = (e) => {
+    if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229 || !e.target.value.trim()) return
+    e.preventDefault()
+    $('search').requestSubmit()
+    $('rows').querySelector('.title')?.focus()
   }
   $('query').oninput = (e) => {
     onQuery(false, e.isComposing)

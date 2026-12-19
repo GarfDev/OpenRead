@@ -1,4 +1,5 @@
 /* global document, window */
+import { replayArgs, isolateNetwork, privateRelay } from '../fixtures/private-relay.mjs'
 import puppeteer from 'puppeteer-core'
 import { writeFile, readFile, mkdtemp, rm, readdir } from 'node:fs/promises'
 import { randomUUID, randomBytes } from 'node:crypto'
@@ -13,11 +14,14 @@ assert(html.includes('openread-p2p-v3'))
 await writeFile(path, html.replaceAll('openread-p2p-v3', randomUUID()))
 const data = Buffer.from(randomBytes(2097159).toString('hex').slice(0, 2097159))
 await writeFile(join(dir, 'fixture.md'), data)
+const relay = await privateRelay()
 const instances = []
 const WAIT_MS = 60_000
-const open = async () => {
+const open = async (name) => {
   const browser = await puppeteer.launch({
     channel: 'chrome',
+    pipe: true,
+    args: replayArgs,
     // A hidden tab can take a full reconnect cycle to satisfy waitForFunction.
     protocolTimeout: WAIT_MS + 5000,
     ignoreDefaultArgs: [
@@ -28,7 +32,17 @@ const open = async () => {
   })
   instances.push(browser)
   const p = await browser.newPage()
-  p.on('pageerror', (err) => console.error(err.message.slice(0, 100)))
+  const session = await p.createCDPSession()
+  await session.send('Browser.grantPermissions', { permissions: ['audioCapture'] })
+  p.on('pageerror', (err) => relay.errors.push(err.message))
+  await p.setBypassServiceWorker(true)
+  await p.setRequestInterception(true)
+  p.on('request', (request) => {
+    if (!/^https?:/.test(request.url())) return request.continue()
+    relay.errors.push('Unexpected HTTP request')
+    return request.abort()
+  })
+  await p.evaluateOnNewDocument(isolateNetwork, { relayUrl: relay.url + '/' + name })
   await p.goto(pathToFileURL(path).href)
   await p.waitForSelector('html[data-ready=true]')
   return p
@@ -41,7 +55,7 @@ const wait = (p, sel, sub) =>
     sub,
   )
 try {
-  const [a, b] = await Promise.all([open(), open()])
+  const [a, b] = await Promise.all([open('a'), open('b')])
   const dev = await b.createCDPSession()
   await dev.send('Browser.setDownloadBehavior', { behavior: 'allowAndName', downloadPath: dir })
   await wait(a, '#network', '1 peer')
@@ -116,8 +130,10 @@ try {
   )
   assert.deepEqual(await readFile(join(dir, downloaded)), data)
   assert.equal(await a.evaluate(() => document.visibilityState), 'hidden')
+  assert.deepEqual(relay.errors, [])
   console.log('PASS byte exact after freeze with a hidden seeder')
 } finally {
   await Promise.all(instances.map((b) => b.close()))
+  await relay.close()
   await rm(dir, { recursive: true, force: true })
 }

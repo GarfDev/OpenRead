@@ -20,7 +20,7 @@ function host(options = {}) {
 }
 
 // Real Nostr signatures, NIP-44 answers and binary framing. No sockets or ICE.
-function setup(t) {
+function setup(t, changed) {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'], now: 1700000000000 })
   const sockets = [],
     connections = [],
@@ -107,6 +107,9 @@ function setup(t) {
     },
     () => true,
     () => {},
+    [],
+    undefined,
+    changed && (() => changed(client.hasMore())),
   )
   client.configure(true)
   t.after(() => client.configure(false))
@@ -153,6 +156,7 @@ function setup(t) {
 
 test('paced handshakes reach beyond 48 repeated announcements without evicting live hosts or sending queries', async (t) => {
   const e = setup(t)
+  e.client.query('orchard')
   const hosts = Array.from({ length: 55 }, () => host())
   const announce = () => {
     for (const h of hosts) e.relay(h.presence())
@@ -171,6 +175,113 @@ test('paced handshakes reach beyond 48 repeated announcements without evicting l
     e.offers.map((o) => o.tags[0][1]),
     hosts.map((h) => h.key),
   )
+})
+
+test('idle sampling grows slowly, demand resumes the queue and a hit stops further expansion', async (t) => {
+  const changes = []
+  const e = setup(t, (more) => changes.push(more))
+  const hosts = Array.from({ length: 72 }, () => host())
+  const byKey = new Map(hosts.map((h) => [h.key, h]))
+  const announce = () => hosts.forEach((h) => e.relay(h.presence()))
+  const accept = async (ticks) => {
+    for (let i = 0; i < ticks; i++) {
+      for (const offer of e.offers.slice(e.sources.size))
+        await e.answer(byKey.get(offer.tags[0][1]))
+      await e.tick(625)
+    }
+  }
+  announce()
+  await accept(24)
+  const first = e.sources.size
+  assert.ok(first >= 6 && first < hosts.length / 2)
+  assert.equal(e.offers.length, first)
+  assert.deepEqual(changes, [true])
+  // Repeats in a stable order must leave verification capacity for later keys.
+  announce()
+  await accept(24)
+  const idle = e.sources.size
+  assert.ok(idle > first && idle < hosts.length / 2)
+  assert.equal(e.offers.length, idle)
+  assert.equal(e.client.hasMore(), true)
+  const cancel = new AbortController()
+  const transfer = e.sources.get(hosts[0].key).request(book.id, 0, cancel.signal)
+  e.client.query('orchard')
+  await accept(4)
+  e.client.query('')
+  const stopped = e.offers.length
+  assert.ok(stopped > idle)
+  cancel.abort()
+  await assert.rejects(transfer, { name: 'AbortError' })
+  announce()
+  await accept(24)
+  assert.equal(e.offers.length, stopped)
+  assert.equal(e.client.hasMore(), true)
+  e.client.query('orchard')
+  for (let i = 0; i < 3; i++) {
+    announce()
+    await accept(24)
+  }
+  assert.equal(e.sources.size, hosts.length)
+  assert.equal(e.offers.length, hosts.length)
+  assert.equal(e.client.hasMore(), false)
+  assert.equal(changes.at(-1), false)
+  assert.ok(e.connections.every((pc) => !pc.closed))
+  assert.ok(hosts.every((h) => !h.calls.includes('search')))
+})
+
+test('idle discovery keeps all six legacy hosts, grows with arrivals and replaces a lost source', async (t) => {
+  const e = setup(t)
+  const hosts = Array.from({ length: 36 }, () => host())
+  for (const h of hosts.slice(0, 6)) {
+    e.relay(h.event)
+    await e.answer(h)
+  }
+  assert.equal(e.sources.size, 6)
+  assert.equal(e.client.hasMore(), false)
+  for (const h of hosts.slice(6)) e.relay(h.event)
+  for (let i = 6; i < hosts.length; i++) {
+    await e.tick(625)
+    if (e.offers.length === i) break
+    await e.answer(hosts[i])
+  }
+  const idle = e.sources.size
+  assert.ok(idle > 6 && idle < hosts.length)
+  e.connections[0].dc.onclose()
+  await e.answer(hosts[idle])
+  assert.equal(e.sources.size, idle)
+  assert.equal(e.connections.filter((pc) => pc.closed).length, 1)
+  assert.ok(hosts.every((h) => h.calls.every((op) => op === 'ping')))
+})
+
+test('stalled offers bound negotiations, recover on timeout and Off drops all demand and leases', async (t) => {
+  const changes = []
+  const e = setup(t, (more) => changes.push(more))
+  const hosts = Array.from({ length: 24 }, () => host())
+  e.client.query(book.id)
+  for (const h of hosts) e.relay(h.event)
+  for (let i = 0; i < 30; i++) await e.tick(625)
+  assert.equal(e.offers.length, 8)
+  assert.ok(e.client.hasMore())
+  await e.tick(6250)
+  await e.answer(hosts[8])
+  assert.equal(e.sources.size, 1)
+  assert.equal(e.peak, 8)
+  await e.tick(6000)
+  assert.equal(e.client.hasMore(), false)
+  assert.equal(changes.at(-1), false)
+  e.relay(host().event)
+  e.relay(host().event)
+  assert.ok(e.client.hasMore())
+  e.client.configure(false)
+  const attempts = e.connections.length
+  assert.equal(e.client.hasMore(), false)
+  assert.equal(changes.at(-1), false)
+  assert.ok(e.connections.every((pc) => pc.closed))
+  e.relay(host().event)
+  e.client.resume()
+  await e.tick(30000)
+  assert.equal(e.connections.length, attempts)
+  assert.equal(e.client.relays().length, 0)
 })
 
 test('an unresponsive handshake and a pending piece transfer do not block new peers', async (t) => {
@@ -209,6 +320,7 @@ test('ignore forged, stale, extended and oversized samples and invalid SDP befor
   await e.tick(1250)
   assert.equal(e.offers.length, 3)
   assert.equal(e.sources.size, 2)
+  assert.equal(e.client.hasMore(), false)
 })
 
 test('failed dials cannot exhaust the answer budget or jump over waiting peers', async (t) => {
@@ -244,6 +356,7 @@ test('expire queued leases, reject future replays and clear all waiting peers ac
   e.relay(future)
   await e.tick(1000)
   assert.equal(e.offers.length, 1)
+  assert.equal(e.client.hasMore(), false)
   e.relay(host().event)
   e.relay(host().event)
   e.client.pause()
@@ -351,6 +464,12 @@ test('presence samples stay paced and refresh an active search after 45 seconds 
   assert.equal(samples(), 3)
   for (let i = 0; i < 3; i++) await e.tick(1250)
   assert.equal(samples(), 6)
+  await e.tick(15000)
+  e.client.query('orchard')
+  assert.equal(samples(), 7)
+  e.client.query('')
+  await e.tick(5000)
+  assert.equal(samples(), 7)
   e.client.query('orchard')
   for (let i = 0; i < 48; i++) await e.tick(1250)
   bridges[5].hints = [hidden.presence()]

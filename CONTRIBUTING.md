@@ -5,7 +5,7 @@ Describe the problem, tests, limitations and any storage or wire changes in your
 ## Code boundaries
 
 - Keep catalog queries and seed permissions in [catalog.js](src/catalog.js). A view can show a disabled button, but the upload path must check permission again after an asynchronous read.
-- Give each transport a `request(id, index, signal)` method that resolves to bytes. Keep socket events, URLs and deadlines inside the adapter. Exercise reconnects with [a fake room](tests/peer-network.test.mjs) before testing on public relays.
+- Give each transport a `request(id, index, signal)` method that resolves to bytes. Keep socket events, URLs and deadlines inside the adapter. Exercise reconnects with [a fake room](tests/peer-network.test.mjs) before using the isolated browser fixtures.
 - Route incoming and restored bytes through `acceptPiece()`. Only call `addVerified()` after the complete file passes screening. A matching hash alone cannot establish that a document is safe.
 - Return typed failures from the transfer engine. Translate them at the UI boundary. Avoid branching on error text or rendering raw peer errors.
 - Keep searches bounded in [discovery.js](src/discovery.js). Respect the saved volunteer setting at request time and restrict each introduction to the selected digest. Never forward a peer query to a configured HTTP host.
@@ -28,16 +28,19 @@ Edit [the template](src/index.html) and [browser modules](src/), then run `npm r
 | `npm run test:rotation`                                                                                 | A late Rust source through relay presence and peer exchange                                                                                                         |
 | `npm run test:turn`                                                                                     | Optional private TURN with Chrome and a loopback relay. Requires the locked Rust dependencies in the local Cargo cache.                                             |
 
-## Optional real-network test
+## Browser network tests on one machine
 
-These tests use synthetic data in randomly named rooms. They contact public Nostr relays and STUN servers, which may see your IP. Install Chrome and run `npm exec -- playwright-core install firefox webkit` for the additional engines.
+These tests use synthetic data, [loopback signaling](tests/fixtures/private-relay.mjs) and WebRTC with the public ICE servers removed. A successful local transfer cannot establish NAT traversal or WAN performance. Use separate test profiles and keep external traffic blocked. Install Chrome and run `npm exec -- playwright-core install firefox webkit` for the additional engines. If the operating system blocks browser startup inside a sandbox, record that limitation separately from failures after page load.
 
-| Command                   | What it checks                                                                                                                                   |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `npm run test:network`    | Three Chrome processes on one machine, reconnects, filtering, two-source downloads, reseeding, withdrawal and refusal to seed incomplete files   |
-| `npm run test:browsers`   | Chrome to Firefox and WebKit with a 35-second source outage after four of five pieces                                                            |
-| `npm run test:background` | Chrome freezes a hidden tab for 35 seconds, resumes the transfer and checks for repeated piece requests                                          |
-| `npm run test:ipad`       | Desktop WebKit emulates iPad Pro and mini touch layouts and reloads a damaged checkpoint. Only missing and corrupt pieces should transfer again. |
+| Command                   | What it checks                                                                                                                                                                   |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run test:sparse`     | Compare established browser connections with a complete mesh, search outside the initial neighborhood, verify a transfer during churn and rejoin through an approved rendezvous. |
+| `npm run test:network`    | Three Chrome processes on one machine, reconnects, filtering, two-source downloads, reseeding, withdrawal and refusal to seed incomplete files                                   |
+| `npm run test:browsers`   | Chrome to Firefox and WebKit with a 35-second source outage after four of five pieces                                                                                            |
+| `npm run test:background` | Chrome freezes a hidden tab for 35 seconds, resumes the transfer and checks for repeated piece requests                                                                          |
+| `npm run test:ipad`       | Desktop WebKit emulates iPad Pro and mini touch layouts and reloads a damaged checkpoint. Only missing and corrupt pieces should transfer again.                                 |
+
+Run `npm run test:sparse -- --more` to exercise **Search more** after a direct match. The second source declines introductions, so the reader must negotiate a new direct channel.
 
 ### Physical iPad
 
