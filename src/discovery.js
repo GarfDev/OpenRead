@@ -149,9 +149,13 @@ export function createDiscovery({
           let sent = false
           try {
             if (slot.previous) {
-              const wait = (await slot.previous) - performance.now()
-              if (wait >= 0)
+              const deadline = await slot.previous
+              // A timer can wake early, including at a fractional millisecond.
+              for (;;) {
+                const wait = deadline - performance.now()
+                if (wait <= 0) break
                 await new Promise((resolve) => setTimeout(resolve, Math.floor(wait) + 1))
+              }
             }
             const current = direct.get(target)
             if (

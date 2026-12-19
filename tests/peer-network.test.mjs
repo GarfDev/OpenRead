@@ -750,3 +750,22 @@ test('canceled searches in line behind recovery do not renew the cooldown', asyn
   assert.equal(asked.length, 2)
   assert.equal(clock, 301)
 })
+
+test('an early timer cannot release the next volunteer request before 300 ms', async (t) => {
+  const { discovery, reply, controller } = await routed(t, { a: true })
+  let clock = 0
+  t.mock.method(performance, 'now', () => clock)
+  t.mock.method(globalThis, 'setTimeout', (resolve, ms) => {
+    clock += clock === 0 ? 299.98 : ms
+    queueMicrotask(resolve)
+  })
+  const sent = []
+  reply(() => {
+    sent.push(clock)
+    return [book]
+  })
+  await discovery.recover(book.id, controller.signal)
+  await discovery.search('test', controller.signal)
+  assert.equal(sent.length, 2)
+  assert(sent[1] - sent[0] >= 300)
+})
