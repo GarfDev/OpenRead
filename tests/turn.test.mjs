@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { turnServer } from '../turn.js'
+import { turnServer } from '../src/turn.js'
 
 const username = '123456:reader'
 const credential = 'a+B/C=='

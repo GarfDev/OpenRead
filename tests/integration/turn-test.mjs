@@ -3,8 +3,8 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
-import { privateRelay } from './private-relay.mjs'
-import { startTurn } from './turn-fixture.mjs'
+import { privateRelay } from '../fixtures/private-relay.mjs'
+import { startTurn } from '../fixtures/turn-fixture.mjs'
 
 const turn = await startTurn()
 const relay = await privateRelay()
@@ -28,7 +28,7 @@ async function open(label) {
     }
   })
   await page.context().setOffline(true)
-  await page.goto(new URL('OpenRead.html', import.meta.url).href)
+  await page.goto(new URL('../../OpenRead.html', import.meta.url).href)
   await page.waitForSelector('html[data-ready=true]')
   return page
 }

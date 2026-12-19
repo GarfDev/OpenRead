@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { finalizeEvent, generateSecretKey, verifyEvent } from 'nostr-tools/pure'
-import { isolatedPage, launchChrome } from './private-relay.mjs'
+import { isolatedPage, launchChrome } from '../fixtures/private-relay.mjs'
 import { WebSocketServer } from 'ws'
 
 const exchange = process.env.ROTATION_EXCHANGE === '1'
@@ -214,7 +214,7 @@ async function discover({ page, start, stop, readers, presence, offers, roomKeys
       }
     }
   })
-  await page.goto(new URL('OpenRead.html', import.meta.url).href)
+  await page.goto(new URL('../../OpenRead.html', import.meta.url).href)
   await page.waitForSelector('html[data-ready=true]')
   await Promise.all(misses.map((data) => page.waitForSelector(row(data))))
   await page.fill('#query', 'quartz')

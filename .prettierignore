@@ -6,4 +6,4 @@ LICENSE
 host/target
 release
 
-screen.generated.js
+src/screen.generated.js

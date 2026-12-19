@@ -3,22 +3,22 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node build.mjs",
+    "build": "node scripts/build.mjs",
     "build:screen": "cd host && node screen/build.mjs",
     "test": "node --test tests/*.test.mjs",
-    "test:background": "npm run build && node background.mjs",
-    "test:browsers": "npm run build && node browsers.mjs",
-    "test:network": "npm run build && node test.mjs",
+    "test:background": "npm run build && node tests/integration/background.mjs",
+    "test:browsers": "npm run build && node tests/integration/browsers.mjs",
+    "test:network": "npm run build && node tests/integration/test.mjs",
     "check": "prettier --check . && npm run lint && npm test && npm run build",
     "lint": "eslint .",
-    "test:ui": "node onboarding.mjs && node download-check.mjs",
-    "test:ipad": "npm run build && node ipad.mjs",
-    "test:large": "npm run build && cargo build --release --locked --manifest-path host/Cargo.toml && node large-test.mjs",
-    "test:host": "cargo build --locked --manifest-path host/Cargo.toml && node host-test.mjs",
-    "test:turn": "npm run build && node turn-test.mjs",
-    "test:replicas": "npm run build && node replica-test.mjs",
-    "test:rotation": "npm run build && cargo build --locked --manifest-path host/Cargo.toml && node discovery-rotation.mjs && ROTATION_EXCHANGE=1 node discovery-rotation.mjs",
-    "test:rtc": "npm run build && cargo build --locked --manifest-path host/Cargo.toml && node rtc-test.mjs"
+    "test:ui": "node tests/integration/onboarding.mjs && node tests/integration/download-check.mjs",
+    "test:ipad": "npm run build && node tests/integration/ipad.mjs",
+    "test:large": "npm run build && cargo build --release --locked --manifest-path host/Cargo.toml && node tests/integration/large-test.mjs",
+    "test:host": "cargo build --locked --manifest-path host/Cargo.toml && node tests/integration/host-test.mjs",
+    "test:turn": "npm run build && node tests/integration/turn-test.mjs",
+    "test:replicas": "npm run build && node tests/integration/replica-test.mjs",
+    "test:rotation": "npm run build && cargo build --locked --manifest-path host/Cargo.toml && node tests/integration/discovery-rotation.mjs && ROTATION_EXCHANGE=1 node tests/integration/discovery-rotation.mjs",
+    "test:rtc": "npm run build && cargo build --locked --manifest-path host/Cargo.toml && node tests/integration/rtc-test.mjs"
   },
   "dependencies": {
     "nostr-tools": "2.26.1",
@@ -34,7 +34,7 @@
     "puppeteer-core": "26.3.0",
     "ws": "8.23.3"
   },
-  "version": "0.23.1",
+  "version": "0.23.2",
   "license": "MIT",
   "description": "Browser-based, peer-to-peer library for redistributable books",
   "engines": {

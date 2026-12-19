@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { streamCatalog } from '../stream.js'
+import { streamCatalog } from '../src/stream.js'
 
 const rev = 'a'.repeat(64)
 const book = (i) => ({

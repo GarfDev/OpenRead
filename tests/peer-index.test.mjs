@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { assignments, buildIndex, findNearby, covers, validMask } from '../peer-index.js'
-import { hostHints } from '../webseeds.js'
+import { assignments, buildIndex, findNearby, covers, validMask } from '../src/peer-index.js'
+import { hostHints } from '../src/webseeds.js'
 
 const book = { name: 'Chiếc Lá 🍂.pdf', title: 'The Orchard', size: 200, id: 'a'.repeat(64) }
 const candidates = ['p', 'q', 'r', 's', 't']

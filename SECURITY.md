@@ -4,7 +4,7 @@ OpenRead has not undergone an independent security audit. Treat peer listings an
 
 ## Who sees your activity
 
-- Opening OpenRead contacts Nostr relays and STUN services. They can see network addresses and timing. Direct peers can see your IP, shared filenames, available pieces and requested IDs, even over encrypted WebRTC.
+- Discovery is on by default. Opening OpenRead normally contacts Nostr relays and STUN services. They can see network addresses and timing. Direct peers can see your IP, shared filenames, available pieces and requested IDs, even over encrypted WebRTC.
 - After 350 ms of inactivity, OpenRead sends queries of 3–192 characters to compatible hosts and volunteers up to two hops away. Recipients can record or forward them. Clearing the input cannot recall a query. The tab caches up to 12 queries per host until eviction, disconnect or a catalog revision change.
 - Volunteering defaults on. Your tab holds selected postings for neighbors’ shared titles in memory and can introduce downloaders to books you already seed. This exposes your IP to more peers. Intermediaries see the ticket. Disable **Hosts → Help peers search** on active tabs. The setting persists where local storage is available.
 
@@ -14,7 +14,7 @@ OpenRead has not undergone an independent security audit. Treat peer listings an
 
 ## Browser storage
 
-Only share redistributable books. Previously selected seeds resume automatically on opening or reconnecting. To review them without sharing, open the app offline and disable unwanted seeds before restoring connectivity. Browser storage may be cleared, evicted, or unavailable. Stop sharing on each open tab. If storage reports an error while disabling a seed, clear the application's local data before reconnecting or verify that the change persisted. Clearing local data can remove saved books.
+Only share redistributable books. [Browser storage](src/storage.js) can retain complete files and their individual sharing choices in IndexedDB. Even a download with sharing unchecked can leave a local copy there. Previously saved seeds can resume automatically on opening or reconnecting. Approved tab replicas stay in memory and disappear on reload. To review them without sharing, open the app offline and disable unwanted seeds before restoring connectivity. Browser storage may be cleared, evicted, or unavailable. Stop sharing on each open tab. If storage reports an error while disabling a seed, clear the application's local data before reconnecting or verify that the change persisted. Clearing local data can remove saved books.
 
 An unfinished download leaves a temporary manifest and its sharing selection in the current tab’s session storage. Saved pieces in IndexedDB can contain readable portions of a book. Reloading this tab can resume a pending request and its selected sharing mode. Cancel to clear the pending request. Old pieces are eligible for cleanup on the next visit after 24 hours from the start. Clear site data to remove local records, including saved books. Files already saved to Downloads are separate.
 
@@ -50,15 +50,15 @@ The browser contacts the current origin and hosts you add. Peer catalogs cannot 
 
 Keep the share and all parent directories under a trusted account. Give the service read and traverse access only. Keep the process unprivileged and set OS disk, memory and file descriptor budgets. New RTC handshakes pause near the file descriptor limit, under critical memory pressure on macOS or low available memory on Linux. Measurements depend on OS support and the cgroup mount. They cannot guarantee availability under hostile traffic. Keep the host and browser current, verify release checksums, and review advisories for locked dependencies before upgrading. Use `npm audit --omit=dev` and an up-to-date RustSec database with `cargo audit` in a trusted build environment.
 
-TURN is optional. Use temporary credentials with provider limits. ICE may contact the service and incur charges even when a direct route wins. It can observe addresses, timing and traffic volume. Disabling it affects new connections. Close the page to end existing connections. Do not enter credentials into a page served by an untrusted host. This project has had internal checks only.
+Private browser TURN is off by default. The [TURN settings](src/turn.js) apply to this tab. OpenRead keeps the credentials in memory and excludes them from app exports. Use temporary credentials with provider limits. ICE may contact the service and incur charges even when a direct route wins. It can observe addresses, timing and traffic volume. Disabling it affects new connections. Close the page to end existing connections. Do not enter credentials into a page served by an untrusted host. This project has had internal checks only.
 
 ## Invited communities and file pins
 
 A first open contacts the default network unless you start with `#invite` or a saved opt-out. The invitation screen accepts a manually approved relay URL only. Custom signaling uses a credentialless, script-disabled frame for community, introduction and native-host sockets. If isolation is unavailable, the app leaves discovery off. The frame isolates pre-existing cookies. The relay still receives the browser Origin and may set a cookie that survives a reconnect within this page. Browser JavaScript cannot verify the IP returned by DNS or prevent rebinding. Use only trusted dedicated operators. ICE may contact STUN services. Invitation mode does not provide anonymity.
 
-The full discovery switch also stops automatic web catalogs. Unreadable relay preferences fail closed. If writing the off setting fails, the app stops the current tab and warns that the setting may not persist. A saved seed can be advertised again on the next connected session. Withdraw it before switching communities if that audience is inappropriate.
+**Hosts → Community relay → Forget relay and turn off discovery** also stops automatic web catalogs. Unreadable relay preferences fail closed. If writing the off setting fails, the app stops the current tab and warns that the setting may not persist. A saved seed can be advertised again on the next connected session. Withdraw it before switching communities if that audience is inappropriate.
 
-An operator-approved Rust file pin grants continuing redistribution rights locally until the host is restarted without it. The authorized source may be contacted again after failure. Use a trusted origin, a private quota-controlled cache separate from the read-only share, and [review withdrawal procedures](host/README.md#durable-file-copies). Metadata replication alone grants no such permission.
+A Rust file pin tells the host to serve the approved copy until restarted without that pin. Operators must independently verify redistribution rights and withdraw the copy if permission ends. The authorized source may be contacted again after failure. Use a trusted origin, a private quota-controlled cache separate from the read-only share, and [review withdrawal procedures](host/README.md#durable-file-copies). Metadata replication alone grants no such permission.
 
 ## Directory identity
 

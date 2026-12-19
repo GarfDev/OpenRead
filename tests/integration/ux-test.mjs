@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
-import { privateRelay } from './private-relay.mjs'
+import { privateRelay } from '../fixtures/private-relay.mjs'
 
 const relay = await privateRelay()
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex')
@@ -14,7 +14,7 @@ const row = (n) => '#rows tr[data-id="' + hash(files[n]) + '"]'
 async function open(label) {
   const page = await relay.open(label)
   page.setDefaultTimeout(30000)
-  await page.goto(new URL('OpenRead.html', import.meta.url).href)
+  await page.goto(new URL('../../OpenRead.html', import.meta.url).href)
   await page.waitForSelector('html[data-ready=true]')
   return page
 }

@@ -8,19 +8,22 @@ const {
 } = await build({
   stdin: {
     contents:
-      "import {Catalog} from './catalog.js';import {createCatalogView} from './catalog-view.js';window.makeCatalog=()=>new Catalog();window.view=createCatalogView;",
+      "import {Catalog} from './src/catalog.js';import {createCatalogView} from './src/catalog-view.js';window.makeCatalog=()=>new Catalog();window.view=createCatalogView;",
     resolveDir: process.cwd(),
   },
   write: false,
   bundle: true,
   minify: true,
 })
-const browser = await chromium.launch({ channel: 'chrome' })
+const browser = await chromium.launch({
+  channel: 'chrome',
+  args: ['--disable-background-networking', '--host-resolver-rules=MAP * ~NOTFOUND'],
+})
 try {
   console.log('Chrome', browser.version(), 'local input to layout (ms)')
   for (const n of [500, 10000, 100000]) {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 850 } })
-    await page.setContent(await readFile('index.html', 'utf8'))
+    const page = await browser.newPage({ offline: true, viewport: { width: 1280, height: 850 } })
+    await page.setContent(await readFile('src/index.html', 'utf8'))
     await page.addScriptTag({ content: text })
     console.log(
       await page.evaluate(async (n) => {
@@ -44,6 +47,7 @@ try {
         lib.updateSource('host:test', { origin: 'https://test.invalid', books })
         const render = window.view(lib, {
           session: () => ({ connected: true }),
+          replicas: { books: () => [], entries: new Map() },
           details() {},
           saveFile() {},
           ask() {},

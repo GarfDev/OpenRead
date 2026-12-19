@@ -12,7 +12,7 @@ import {
   acceptPiece,
   receive,
   valid,
-} from '../swarm.js'
+} from '../src/swarm.js'
 const raw = new Uint8Array(
   Buffer.from(
     randomBytes(5 * CHUNK + 123)

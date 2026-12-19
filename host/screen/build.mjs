@@ -13,8 +13,9 @@ execFileSync(
     env: {
       ...process.env,
       CARGO_ENCODED_RUSTFLAGS: [
-        `--remap-path-prefix=${home}=/cargo`,
         `--remap-path-prefix=${process.cwd()}=/host`,
+        // Match the published scanner even when Cargo's cache lives outside the checkout.
+        `--remap-path-prefix=${home}=/host/target/toolchain/cargo`,
       ].join('\x1f'),
     },
   },
@@ -24,6 +25,6 @@ const licenses = execFileSync(process.execPath, ['notices.mjs', '--screen'], { e
 if (!licenses.includes('rawzip ') || !licenses.includes('miniz_oxide '))
   throw Error('Missing licenses')
 writeFileSync(
-  '../screen.generated.js',
+  '../src/screen.generated.js',
   `/*!\n${licenses.replaceAll('*/', '* /')}*/\nexport default '${wasm.toString('base64')}'\n`,
 )

@@ -6,8 +6,8 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { pathToFileURL } from 'node:url'
 import assert from 'node:assert/strict'
-import { covers, ROUTING_BYTES } from './peer-index.js'
-import { privateRelay } from './private-relay.mjs'
+import { covers, ROUTING_BYTES } from '../../src/peer-index.js'
+import { privateRelay } from '../fixtures/private-relay.mjs'
 const dir = await mkdtemp(join(tmpdir(), 'openread-search-'))
 const relay = await privateRelay((from, to) => from === 'b' || to === 'b')
 const { errors } = relay
@@ -70,7 +70,7 @@ try {
   const {
     outputFiles: [{ text }],
   } = await build({
-    entryPoints: ['app.js'],
+    entryPoints: ['src/app.js'],
     bundle: true,
     write: false,
     plugins: [
@@ -101,7 +101,7 @@ try {
       },
     ],
   })
-  const html = (await readFile('index.html', 'utf8')).replace(
+  const html = (await readFile('src/index.html', 'utf8')).replace(
     '<!--bundle-->',
     () => '<script>' + text.replaceAll(/<\/script/gi, '<\\/script') + '</script>',
   )

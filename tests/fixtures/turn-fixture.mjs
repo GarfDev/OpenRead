@@ -1,24 +1,53 @@
 // Test-only UDP TURN host. Reuse the locked build's crypto and protocol crates offline.
-import { spawnSync, spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
-import { globSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { delimiter, dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
 
-const target = join(import.meta.dirname, 'host/target')
-function cached(pattern) {
-  const files = globSync(pattern, { cwd: target })
-  if (files.length !== 1) throw Error('Expected one cached TURN dependency: ' + pattern)
-  return join(target, files[0])
-}
-
 function compile(binary) {
-  const source = readFileSync(
-    cached('toolchain/cargo/registry/src/*/rtc-turn-0.21.4/examples/turn_server_udp.rs'),
-    'utf8',
+  const host = join(import.meta.dirname, '../../host')
+  const tools = join(host, 'target/toolchain')
+  const env = { ...process.env }
+  if (!env.CARGO_HOME && existsSync(join(tools, 'cargo/bin/cargo'))) {
+    env.CARGO_HOME = join(tools, 'cargo')
+    env.RUSTUP_HOME ??= join(tools, 'rustup')
+    env.PATH = join(tools, 'cargo/bin') + delimiter + env.PATH
+  }
+
+  // Cargo identifies the exact artifacts even when several builds share a target directory.
+  const output = execFileSync(
+    'cargo',
+    [
+      'build',
+      '--locked',
+      '--offline',
+      '--manifest-path',
+      join(host, 'Cargo.toml'),
+      '--message-format=json',
+    ],
+    { env, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 },
   )
+  const artifacts = output
+    .trim()
+    .split('\n')
+    .map(JSON.parse)
+    .filter((m) => m.reason === 'compiler-artifact')
+  const args = ['--edition=2024', '--crate-name', 'local_turn', '-', '-o', binary]
+  for (const dir of new Set(artifacts.flatMap((m) => m.filenames.map(dirname))))
+    args.push('-Ldependency=' + dir)
+  let example
+  for (const name of ['turn', 'shared', 'stun']) {
+    const crates = artifacts.filter((m) => m.target.name === 'rtc_' + name)
+    const lib = crates[0]?.filenames.find((path) => path.endsWith('.rlib'))
+    if (crates.length !== 1 || !lib) throw Error('Expected one locked rtc-' + name + ' library')
+    args.push('--extern', (name === 'turn' ? 'rtc_turn' : name) + '=' + lib)
+    if (name === 'turn')
+      example = join(dirname(crates[0].manifest_path), 'examples/turn_server_udp.rs')
+  }
+  const source = readFileSync(example, 'utf8')
   // Pin the exact example before selecting lines. Its stock relay binds all interfaces.
   if (
     createHash('sha256').update(source).digest('hex') !==
@@ -70,20 +99,12 @@ function compile(binary) {
     part(319, 334),
     '}',
   ].join('\n')
-  const args = ['--edition=2024', '--crate-name', 'local_turn', '-', '-o', binary]
-  for (const dir of globSync('debug/build/*/*/out', { cwd: target }))
-    args.push('-Ldependency=' + join(target, dir))
-  for (const name of ['turn', 'shared', 'stun']) {
-    const path = cached(`debug/build/rtc-${name}/*/out/librtc_${name}-*.rlib`)
-    args.push('--extern', (name === 'turn' ? 'rtc_turn' : name) + '=' + path)
-  }
-  const result = spawnSync(cached('toolchain/rustup/toolchains/stable-*/bin/rustc'), args, {
+  execFileSync(env.RUSTC || 'rustc', args, {
+    env,
     input,
     timeout: 60000,
     stdio: ['pipe', 'ignore', 'inherit'],
   })
-  if (result.error) throw result.error
-  if (result.status !== 0) throw Error('Failed to compile the local TURN fixture')
 }
 
 export async function startTurn() {

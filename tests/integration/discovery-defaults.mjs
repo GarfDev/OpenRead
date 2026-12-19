@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { privateRelay } from './private-relay.mjs'
+import { privateRelay } from '../fixtures/private-relay.mjs'
 const relay = await privateRelay()
 try {
   const p = await relay.open('reader')
@@ -13,7 +13,7 @@ try {
       return send.call(this, data)
     }
   })
-  const input = new URL('./OpenRead.html', import.meta.url)
+  const input = new URL('../../OpenRead.html', import.meta.url)
   await p.goto(input.href)
   await p.waitForSelector('html[data-ready=true]')
   await p.waitForFunction(() => globalThis.queries.some((ws) => ws.readyState === 1))

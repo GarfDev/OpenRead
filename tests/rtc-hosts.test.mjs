@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { generateSecretKey, getPublicKey, finalizeEvent } from 'nostr-tools/pure'
-import { requests, signalEvent, rtcCatalog } from '../rtc-hosts.js'
+import { requests, signalEvent, rtcCatalog } from '../src/rtc-hosts.js'
 const topic = 'openread-rtc-v1'
 test('Rust presence and answers require fresh signatures and the right topic or recipient', () => {
   const key = generateSecretKey()

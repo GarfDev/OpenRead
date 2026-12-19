@@ -1,10 +1,10 @@
 // Run each size in a fresh process for independent peak RSS measurements:
-// for n in 10000 100000 1000000; do node discovery-benchmark.mjs "$n"; done
+// for n in 10000 100000 1000000; do node benchmarks/discovery-benchmark.mjs "$n"; done
 // One synthetic host. Includes page generation and rtcCatalog throttling, no network or DOM.
 import assert from 'node:assert/strict'
-import { Catalog } from './catalog.js'
-import { rtcCatalog } from './rtc-hosts.js'
-import { MAX_BOOKS } from './swarm.js'
+import { Catalog } from '../src/catalog.js'
+import { rtcCatalog } from '../src/rtc-hosts.js'
+import { MAX_BOOKS } from '../src/swarm.js'
 
 const count = Number(process.argv[2] ?? 10000)
 assert(Number.isSafeInteger(count) && count >= 1 && count <= 1000000)

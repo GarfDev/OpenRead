@@ -2,7 +2,7 @@
 
 [Tải OpenRead.html](https://github.com/GarfDev/OpenRead/releases/latest/download/OpenRead.html) · [English](usage.md) · [Quyền riêng tư](../SECURITY.md) · [Tài liệu phát triển](../README.md)
 
-Mở tệp HTML bằng Chrome trên máy tính rồi chọn **Tiếng Việt**. Bạn có thể tải ba truyện mẫu ngay cả khi mất mạng. Dùng ứng dụng đọc sách trên máy để mở tệp.
+[Đối chiếu mã băm của tệp HTML](../CONTRIBUTING.md#verify-a-download) trước khi mở bản phát hành. Mở tệp HTML bằng Chrome trên máy tính rồi chọn **Tiếng Việt**. Bạn có thể tải ba truyện mẫu ngay cả khi mất mạng. Dùng ứng dụng đọc sách trên máy để mở tệp.
 
 > OpenRead tự kết nối với mạng công khai. Peer, relay Nostr và máy chủ STUN có thể thấy IP của bạn. Quyền tải một cuốn sách chưa chắc đã bao gồm quyền chia sẻ lại. [Trách nhiệm khi sử dụng](../DISCLAIMER.md)
 
@@ -50,7 +50,7 @@ Hãy quét tệp trước khi mở. Mã SHA-256 khớp chỉ xác nhận bạn n
 
 ## Chạy host riêng
 
-[Bản Linux và macOS](https://github.com/GarfDev/OpenRead/releases/latest) có thể chia sẻ sách khi bạn đóng tab. Đối chiếu mã băm với `SHA256SUMS` trước khi giải nén. Các gói chưa có chữ ký số. Chạy hai lệnh sau trong thư mục vừa giải nén.
+[Bản Linux và macOS](https://github.com/GarfDev/OpenRead/releases/latest) có thể chia sẻ sách khi bạn đóng tab. [Đối chiếu mã băm với `SHA256SUMS` trước khi giải nén](../host/README.md#install). Các gói chưa có chữ ký số. Chạy hai lệnh sau trong thư mục vừa giải nén.
 
 ```sh
 mkdir -p "$HOME/OpenRead-books"

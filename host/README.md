@@ -6,7 +6,7 @@ The Rust host serves the web app, catalog and book pieces over HTTP on Linux and
 
 ## Public WebRTC sharing
 
-Use v0.16.0 or later for both the HTML and the Rust host. Prepare a dedicated directory containing only files you have permission to distribute.
+WebRTC search requires v0.16.0 or later on both ends. Use a host at v0.23.1 or later for the full ICE data channel fix. Prepare a dedicated directory containing only files you have permission to distribute.
 
 ```sh
 ./openread-host --share ./public-books --p2p
@@ -20,7 +20,7 @@ The host sends signed presence every 15 seconds. Discovery needs a shared Nostr 
 
 ## Install
 
-Check the operating system and CPU with `uname -sm`. Download the matching archive and [SHA256SUMS](https://github.com/GarfDev/OpenRead/releases/latest/download/SHA256SUMS) from [GitHub Releases](https://github.com/GarfDev/OpenRead/releases/latest).
+Check the operating system and CPU with `uname -sm`. Download the matching archive and `SHA256SUMS` from the same [GitHub release](https://github.com/GarfDev/OpenRead/releases).
 
 | Machine       | Archive                             |
 | ------------- | ----------------------------------- |
@@ -31,18 +31,24 @@ Check the operating system and CPU with `uname -sm`. Download the matching archi
 
 Linux packages use glibc and are built on Ubuntu 22.04. macOS packages are not notarized. If local policy requires a trusted local build, use the source instructions below.
 
-Set `archive` to your download. Check the digest against `SHA256SUMS` before extracting. On Linux you can substitute `sha256sum` for `shasum -a 256`.
+In the download directory, set `archive` to the exact filename. Continue only if the first block prints **Verified**. On Linux you can substitute `sha256sum` for `shasum -a 256`.
 
 ```sh
 archive=openread-host-linux-x86_64.tar.gz
-shasum -a 256 "$archive"
-grep -F "  $archive" SHA256SUMS
-mkdir -p openread-bin "$HOME/OpenRead-books"
-tar -xzf "$archive" -C openread-bin
-cd openread-bin
-./openread-host --version
-./openread-host --check --share "$HOME/OpenRead-books"
-./openread-host --share "$HOME/OpenRead-books"
+expected=$(awk -v f="$archive" '$2 == f {print $1}' SHA256SUMS)
+actual=$(shasum -a 256 "$archive") && test "${actual%% *}" = "$expected" && echo "Verified $archive"
+```
+
+Extract into a new directory. The archive includes `openread-host`, `README.md`, `LICENSE`, `DISCLAIMER.md`, `THIRD-PARTY.txt` and both templates under `service/`. The browser app is embedded in the binary.
+
+```sh
+mkdir -p "$HOME/OpenRead-books" &&
+  mkdir openread-bin &&
+  tar -xzf "$archive" -C openread-bin &&
+  cd openread-bin &&
+  ./openread-host --version &&
+  ./openread-host --check --share "$HOME/OpenRead-books" &&
+  ./openread-host --share "$HOME/OpenRead-books"
 ```
 
 `--check` scans the directory without opening a socket. The last command starts the host in the foreground. Visit <http://127.0.0.1:7331/>. Press Ctrl-C to stop.
@@ -147,7 +153,7 @@ Set request limits for your bandwidth and check the public catalog. Share the HT
 
 ## Run in the background
 
-Install the binary in `/usr/local/bin` and adjust the absolute paths in the service files. Stop any foreground instance using the same port.
+Install the binary in `/usr/local/bin` and adjust the absolute paths in the service files. Use `service/` in an extracted package or `host/service/` from the repository root. Both templates keep discovery on by default. Add `--no-discovery` to the host arguments to opt out. Stop any foreground instance using the same port.
 
 ### Linux
 
@@ -173,28 +179,28 @@ To stop it, run `launchctl bootout "gui/$(id -u)/org.openread.host"`.
 
 ## Build from source
 
-From a checkout of the matching tag, install stable Rust and run the following commands at the repository root. The checked-in HTML is embedded at compile time. Rebuild the host after changing the HTML.
+From a checkout of the matching tag, install stable Rust and run the following commands at the repository root. The checked-in `OpenRead.html` is embedded at compile time. For browser edits, run `npm ci --ignore-scripts` with Node 24 and then `npm run build` before compiling Rust. For scanner changes, run `npm run build:screen` with the wasm32-unknown-unknown target installed before the browser build. Use the default Cargo target directory for these commands.
 
 ```sh
-cargo test --locked --manifest-path host/Cargo.toml
+cargo test --workspace --locked --manifest-path host/Cargo.toml
 cargo build --release --locked --manifest-path host/Cargo.toml
 ./host/target/release/openread-host --help
 ```
 
-MIT. The release archive includes LICENSE and THIRD-PARTY.txt.
+For packaging, run `mkdir package` at the repository root and run `(cd host && node notices.mjs) > package/THIRD-PARTY.txt` with Node 24 on the build platform. Use `host/README.md` as the package README. See `.github/workflows/host.yml` in the source tree for the archive layout.
 
 ## Durable file copies
 
 Discovery and neighbor indexes never authorize file replication. To keep a specific file available after its source goes offline, verify redistribution rights and obtain the exact filename, byte length and lowercase SHA-256 independently. Run the host under a dedicated account. Give it read-only access to the share and write access to a separate, private directory with mode 0700. Keep their parent directories under trusted ownership.
 
 ```sh
-openread-host --share "$SHARE" --replica-dir "$CACHE" --replica-bytes 67108864 \
+./openread-host --share "$SHARE" --replica-dir "$CACHE" --replica-bytes 67108864 \
   --replicate "$TRUSTED_ORIGIN" "$SHA256" "$BYTES" "$FILENAME"
 ```
 
 Each additional `--replicate` approves one file for download from that HTTPS origin (HTTP only on loopback) and public distribution through the enabled host transports. Treat the origin as trusted operator input. The source sees requests for that digest. The host checks the manifest, pieces, full digest, local screening and any configured ClamAV scan. A verified file is committed without replacing an existing file. On startup it can be verified and served without the origin. A matching file in the regular share takes priority.
 
-Stop the process and restart without the relevant pin to withdraw it. To disable all copies, omit all three options. An upstream withdrawal does not cancel your local permission. Removing a pin leaves bytes on disk and does not withdraw files independently shared from the main directory. Inspect the cache offline before cleaning it. Stale, corrupt and interrupted files also count against the quota. A corrupt destination blocks replacement until the operator resolves it. The quota covers logical file lengths. Allow extra disk space for filesystem overhead, memory for verification and network capacity for retries. Failed downloads back off from 30 seconds to one hour. A fetch stops starting requests after five minutes.
+Stop the process and restart without the relevant pin to withdraw it. To disable all copies, omit all three options. An upstream withdrawal does not remove the local pin. Withdraw the copy yourself if your permission ends. Removing a pin leaves bytes on disk and does not withdraw files independently shared from the main directory. Inspect the cache offline before cleaning it. Stale, corrupt and interrupted files also count against the quota. A corrupt destination blocks replacement until the operator resolves it. The quota covers logical file lengths. Allow extra disk space for filesystem overhead, memory for verification and network capacity for retries. Failed downloads back off from 30 seconds to one hour. A fetch stops starting requests after five minutes.
 
 ## Replacing the share directory
 

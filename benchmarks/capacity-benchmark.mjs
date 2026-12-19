@@ -1,14 +1,14 @@
 // Offline Node 24. Run each size in a fresh process:
-// node capacity-benchmark.mjs hosts 40
-// node capacity-benchmark.mjs hosts 80 --routing [--compact] [--saturated] [--stale] [--miss]
+// node benchmarks/capacity-benchmark.mjs hosts 40
+// node benchmarks/capacity-benchmark.mjs hosts 80 --routing [--compact] [--saturated] [--stale] [--miss]
 // --compact advertises routingCompact in addition to legacy routing. To test a pre-marker
 // browser, run from that source tree with this updated harness on stdin:
-// node --input-type=module - hosts 80 --compact --saturated --expect-legacy < /path/to/capacity-benchmark.mjs
-// node capacity-benchmark.mjs volunteers 8
+// node --input-type=module - hosts 80 --compact --saturated --expect-legacy < /path/to/benchmarks/capacity-benchmark.mjs
+// node benchmarks/capacity-benchmark.mjs volunteers 8
 // For v0.20 (277f5fe) run from its source tree:
-// node --input-type=module - hosts 80 < /path/to/capacity-benchmark.mjs
+// node --input-type=module - hosts 80 < /path/to/benchmarks/capacity-benchmark.mjs
 // For b711684 run from its source tree with this file on stdin:
-// node --input-type=module - hosts 40 --baseline < /path/to/capacity-benchmark.mjs
+// node --input-type=module - hosts 40 --baseline < /path/to/benchmarks/capacity-benchmark.mjs
 // Real client logic and signatures, simulated 20 ms RTT. CPU and RSS include the mock hosts.
 // cold/warm bytes count search RPCs only. Total includes signaling, routing and
 // heartbeats over 60 s plus the warm query, excluding transport headers and ICE.
@@ -19,9 +19,12 @@ import { mock } from 'node:test'
 import { setImmediate } from 'node:timers/promises'
 import { finalizeEvent, generateSecretKey, getPublicKey } from 'nostr-tools/pure'
 import { v2 } from 'nostr-tools/nip44'
-import { createDiscovery } from './discovery.js'
-import { rtcHosts } from './rtc-hosts.js'
-import { ROUTING_BYTES } from './peer-index.js'
+
+// On stdin, Node resolves imports from the older checkout's flat source tree.
+const src = process.argv[1] === '-' ? '.' : '../src'
+const { createDiscovery } = await import(`${src}/discovery.js`)
+const { rtcHosts } = await import(`${src}/rtc-hosts.js`)
+const { ROUTING_BYTES } = await import(`${src}/peer-index.js`)
 
 const [mode, size, ...flags] = process.argv.slice(2)
 const baseline = flags.includes('--baseline')
@@ -47,7 +50,7 @@ assert(
 assert(!expectLegacy || compact, '--expect-legacy requires --compact')
 if (routing || miss) assert(mode === 'hosts' && !baseline)
 const { hostSearch, routingBits } =
-  baseline || mode !== 'hosts' ? {} : await import('./host-search.js')
+  baseline || mode !== 'hosts' ? {} : await import(`${src}/host-search.js`)
 const count = Number(size)
 assert(['hosts', 'volunteers'].includes(mode) && Number.isSafeInteger(count) && count > 0)
 const query = 'orchard'

@@ -9,7 +9,7 @@ import { createInterface } from 'node:readline'
 import { once } from 'node:events'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { chromium } from 'playwright-core'
-import { readCatalog, CHUNK } from './swarm.js'
+import { readCatalog, CHUNK } from '../../src/swarm.js'
 const temp = await mkdtemp(join(tmpdir(), 'openread-web-seed-'))
 const children = []
 const filename = 'Phiên bản thử.md'

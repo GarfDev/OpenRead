@@ -46,7 +46,7 @@ jobs:
         run: |
           npm ci --ignore-scripts --no-audit
           "$OPENREAD_HOST" --version
-          node host-test.mjs
+          node tests/integration/host-test.mjs
       - name: Package native executable
         env:
           PLATFORM: ${{ matrix.platform }}

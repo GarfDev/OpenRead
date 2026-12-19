@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Catalog } from '../catalog.js'
-import { CHUNK, MAX_BOOKS, readCatalog, bookMeta } from '../swarm.js'
+import { Catalog } from '../src/catalog.js'
+import { CHUNK, MAX_BOOKS, readCatalog, bookMeta } from '../src/swarm.js'
 
 const file = new File(['a'.repeat(CHUNK) + 'b'], 'Story.txt')
 const book = { ...(await bookMeta(file)), genre: 'Truyện ngắn', published: '2020-06-04' }

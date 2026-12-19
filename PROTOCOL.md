@@ -12,7 +12,7 @@ Browsers use Trystero with Nostr signaling, app ID `openread-p2p-v3` and public 
 | `size`               | File length in bytes                                                                                       |
 | `id`                 | Lowercase SHA-256 hex digest of the file                                                                   |
 | `parts`              | Lowercase SHA-256 hex digests of consecutive 262,144-byte pieces. The final piece can be shorter.          |
-| `genre`, `published` | Optional contributor labels from [library.js](library.js) and the edition date in YYYY-MM-DD format        |
+| `genre`, `published` | Optional contributor labels from [library.js](src/library.js) and the edition date in YYYY-MM-DD format    |
 
 Complete and partial manifests can include unverified labels. Invalid values become empty. Local labels take priority, followed by the first nonempty value for a matching manifest. Labels do not affect identity or scheduling.
 
@@ -30,7 +30,7 @@ Version 0.14 introduced `books: []`, `largeFiles: true`, `wanted` and up to 50 `
 
 Version 0.14.2 advertises `volunteer: true` and `indexVersion: 1` by default. Disabling participation withdraws both and clears the in-memory index. Seed selection is independent. Each seeder sends its own `shards` bitmap to each capable volunteer. Each of 64 positions goes to the two highest rendezvous scores among its connected volunteers, or one when only one is available. A membership change recomputes the assignments. Older volunteers without an index version receive ordinary summaries and their listings can be indexed locally.
 
-[peer-index.js](peer-index.js) hashes lowercase three-code-point substrings of each title, original title, author, ISBN and filename, plus exact file digests, to slots. A holder keeps literal key → (source, listing) entries for its assigned slots. A replacement catalog, withdrawal or disconnect replaces those entries. A `routing` message carries a 1,024-byte bitset. For each retained key, set bit `hash(key) % 8192`, least significant bit first in each byte. Collisions may send a query to a peer with no match. A stale mask can delay a result. Matches in later waves can be skipped after a hit.
+[peer-index.js](src/peer-index.js) hashes lowercase three-code-point substrings of each title, original title, author, ISBN and filename, plus exact file digests, to slots. A holder keeps literal key → (source, listing) entries for its assigned slots. A replacement catalog, withdrawal or disconnect replaces those entries. A `routing` message carries a 1,024-byte bitset. For each retained key, set bit `hash(key) % 8192`, least significant bit first in each byte. Collisions may send a query to a peer with no match. A stale mask can delay a result. Matches in later waves can be skipped after a hit.
 
 A requester sends `find {query, leaf: false}` in waves of up to three volunteers, checking positive routing masks first, then missing masks and finally negative masks. Each wave has four seconds. A usable result, cancellation or exhaustion of eligible volunteers stops further waves. On an index miss the recipient checks shared summaries from connected volunteers, excluding the requester, without forwarding. Legacy peers may forward once. A `leaf: true` request searches only local seeds. Responses have at most 20 summaries and 32 KiB. The requester checks the query, deduplicates by digest and retains matching responses from live volunteers. Each requesting peer gets one request per action per 300 ms.
 
@@ -61,9 +61,11 @@ This separate protocol preserves Trystero room framing for browser pairs. Both s
 1. Every 15 seconds Rust publishes kind `20744`, empty content and a single `["t","openread-rtc-v1"]` tag. The announcement contains no URL or catalog.
 2. Chrome creates an ordered reliable channel labeled `openread-rtc-v1`. Kind `20745` targets the host with a single `p` tag. Its [NIP-44 v2](https://github.com/nostr-protocol/nips/blob/master/44.md) plaintext is the complete offer SDP. Rust checks the signature, recipient, timestamp, duplicate event ID, candidate count and media section before negotiating.
 3. Kind `20746` targets the browser. The encrypted JSON contains `offer` (the initiating event ID) and `sdp` (answer). Hosts supporting direct catalog pages also send `catalog: true` inside the encrypted answer. The browser verifies the host signature and offer binding. Both sides limit relay verification to 64 events per five seconds. The browser verifies up to 16 additional peer hints per five seconds. Relays see identifiers and timing. Signatures bind session keys and confer no publisher trust.
-4. The channel accepts JSON requests up to 2 KiB with a uint32 `seq` and an `op`. `ping` returns the effective catalog revision, `search` takes `query` and returns up to 50 local v2 summaries as a JSON array, `manifest` takes `id`, and `piece` takes `id` and zero-based `index`. Only the selected directory is served. No remote index hints, URLs or filenames are accepted as paths.
+4. The channel accepts JSON requests up to 2 KiB with a uint32 `seq` and an `op`. `ping` returns the effective catalog revision, `search` takes `query` and returns up to 50 local v2 summaries as a JSON array, `manifest` takes `id`, and `piece` takes `id` and zero-based `index`. Only the local share and verified operator-approved file copies are served. No remote index hints, URLs or filenames are accepted as paths.
    When the answer advertises catalog support, `catalog` takes a zero-based `page` and returns one compact v2 catalog page with no URL. A standalone client checks the complete sequence against the heartbeat revision before replacing its previous snapshot. A changed revision triggers a retry on a later heartbeat. Two concurrent automatic imports share a 32 MiB JSON budget across retained and in-progress catalogs in a tab. This measures serialized data, not heap usage. A host without room to sync remains searchable and can retry after space is released. Larger libraries and older hosts remain searchable on demand.
 5. Each binary frame is at most 16 KiB. A four-byte big-endian sequence and one byte (0 continuation, 1 final, 2 error) precede the payload. Text uses UTF-8. The client limits reassembly to 64 bytes for a revision, 96 KiB for JSON and 256 KiB for a piece. Its 12-second request deadline also applies to the 10-second heartbeat. Rust closes idle channels after 35 seconds and bounds per-peer traffic to 256 requests, six searches and eight manifest requests per second.
+
+Since 0.23.1 the [Rust host](host/src/rtc.rs) accepts the first in-band channel on stream ID 1 when a full ICE reader takes the DTLS server role. The host still serves a single application channel. The label, operations and signaling format are unchanged.
 
 ### Bounded discovery (0.17)
 
@@ -75,7 +77,7 @@ Rust budgets 32 offers and 32 announcements per five seconds with separate bound
 
 The community room has no OpenRead participant cap. Each browser keeps live listings and up to 500 unavailable listings for browsing history. Trystero 0.27 limits concurrent signaling negotiations to 64 and OpenRead configures a 5 MiB receive budget for that room. Ticket rooms retain the two endpoints required for a private introduction. Full mesh traffic can grow quadratically. Browser WebRTC limits, UDP sockets, file descriptors, CPU, memory and bandwidth ultimately constrain live connections.
 
-Run `npm run test:rotation` and `node client-capacity.mjs` with Chrome installed. The second rotation run hides the fifth host from the browser's relay subscription to exercise the exchange path.
+Run `npm run test:rotation` and `node tests/integration/client-capacity.mjs` in that order from the repository root with stable Rust and Chrome installed. The second rotation run hides the fifth host from the browser's relay subscription to exercise the exchange path.
 
 ## Optional web seed protocol v2
 

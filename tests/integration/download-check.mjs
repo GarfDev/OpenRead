@@ -1,8 +1,8 @@
-import { fixture } from './tests/fixtures.mjs'
+import { fixture } from '../fixtures/files.mjs'
 import { chromium } from 'playwright-core'
 import { readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
-import { formats } from './swarm.js'
+import { formats } from '../../src/swarm.js'
 const browser = await chromium.launch({ channel: 'chrome' })
 try {
   const p = await browser.newPage({ viewport: { width: 390, height: 844 }, colorScheme: 'dark' })
@@ -13,7 +13,7 @@ try {
     if (r.url().startsWith('http')) requests.push(r.url())
   })
   await p.context().setOffline(true)
-  await p.goto(new URL('OpenRead.html', import.meta.url).href)
+  await p.goto(new URL('../../OpenRead.html', import.meta.url).href)
   await p.waitForSelector('html[data-ready=true]')
   assert.deepEqual(await p.locator('#type option').allTextContents(), ['All', ...formats])
   assert.equal(await p.locator('#reader, #readHint, #pdf, iframe, embed, object').count(), 0)

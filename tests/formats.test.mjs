@@ -9,7 +9,7 @@ import {
   bookMeta,
   readCatalog,
   snapshot,
-} from '../swarm.js'
+} from '../src/swarm.js'
 test('all 14 advertised extensions are case insensitive, unsafe filenames still fail', () => {
   assert.equal(new Set(formats).size, 14)
   for (const ext of formats) {

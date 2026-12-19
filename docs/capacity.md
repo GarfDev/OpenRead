@@ -2,15 +2,17 @@
 
 These observations compare v0.17 (`b711684`) with the v0.18 development build. They are workloads that passed on one arm64 Mac with 24 GiB of RAM, not supported maximums. No public relay or live collection was used.
 
+Run these commands from the repository root with Node 24 and the project dependencies installed.
+
 ## Chrome and Rust on loopback
 
 Build with `npm run test:rotation` using Node 24, Chrome and the Rust toolchain. The browser maintained six simultaneous Rust channels. The requested file came from the fifth host, both through direct relay announcements and when only other hosts received its announcement. Bringing up the sixth during a download did not interrupt it. Restarting a host changed its key.
 
-Run `RTC_CLIENTS=24 node client-capacity.mjs` against the debug host. Twenty-four independent client instances in one Chrome page each established an RTC channel to a single Rust process. All downloaded the synthetic file and verified SHA-256. Replacing one client left the others connected. The previous build admitted only 16 of 17 in the baseline test.
+Run `RTC_CLIENTS=24 node tests/integration/client-capacity.mjs` against the debug host. Twenty-four independent client instances in one Chrome page each established an RTC channel to a single Rust process. All downloaded the synthetic file and verified SHA-256. Replacing one client left the others connected. The previous build admitted only 16 of 17 in the baseline test.
 
 ## Simulated network
 
-Run `node capacity-benchmark.mjs hosts 80` or `node capacity-benchmark.mjs volunteers 40`. The harness uses synthetic listings, a virtual 20 ms round trip and real signing for host signaling. The last peer holds the only matching book. CPU and RSS include Node and the fixtures. Byte totals exclude transport framing and ICE.
+Run `node benchmarks/capacity-benchmark.mjs hosts 80` or `node benchmarks/capacity-benchmark.mjs volunteers 40`. The harness uses synthetic listings, a virtual 20 ms round trip and real signing for host signaling. The last peer holds the only matching book. CPU and RSS include Node and the fixtures. Byte totals exclude transport framing and ICE.
 
 | Hosts | Version | Peak channels | First hit |      CPU |  Peak RSS | Application bytes |
 | ----: | ------- | ------------: | --------: | -------: | --------: | ----------------: |
@@ -21,7 +23,22 @@ Run `node capacity-benchmark.mjs hosts 80` or `node capacity-benchmark.mjs volun
 
 A second query over open channels took 280 ms for 40 hosts and 540 ms for 80. Pacing increased cold time to the fourth host from 60 ms to 1.935 s. In volunteer mode the last of 40 was found in 280 ms with 1,463 application bytes. A first-wave hit stopped after three requests in 20 ms. The old build missed the last volunteer.
 
-For catalog scaling run `node discovery-benchmark.mjs 1000000`. The 32 MiB automatic import budget stops the synthetic catalog at page 4,916. This exercises the search-only path. The budget is measured in serialized bytes. Decoded objects, browser rendering, connection state and temporary buffers use additional memory.
+For catalog scaling run `node benchmarks/discovery-benchmark.mjs 1000000`. The 32 MiB automatic import budget stops the synthetic catalog at page 4,916. This exercises the search-only path. The budget is measured in serialized bytes. Decoded objects, browser rendering, connection state and temporary buffers use additional memory.
+
+Run `node benchmarks/search-benchmark.mjs` with Chrome for offline input-to-layout timings at 500, 10,000 and 100,000 synthetic books. It bundles the catalog and view in memory against `src/index.html`.
+
+### Comparing older layouts
+
+Save the current harness path with `bench="$PWD/benchmarks/capacity-benchmark.mjs"`. In the same shell, change to the root of a separate copy of the older revision with its dependencies installed. The stdin form loads that revision's JavaScript files from its root.
+
+```sh
+# v0.17 (b711684)
+node --input-type=module - hosts 40 --baseline < "$bench"
+# v0.20 (277f5fe)
+node --input-type=module - hosts 80 < "$bench"
+# v0.21 (85c54d5), before compact routing
+node --input-type=module - hosts 80 --compact --saturated --expect-legacy < "$bench"
+```
 
 ## Real 20-client comparison
 
@@ -46,7 +63,7 @@ Run `npm run test:turn` with Chrome and the local cached Rust debug dependencies
 
 ## Revision-aware routing in 0.21
 
-Run `node capacity-benchmark.mjs hosts 80 --routing` on Node 24. Repeat with `--saturated`, `--stale` or `--miss`. The fixture uses signed offers and a simulated 20 ms round trip. Only the last host has the requested file. The baseline is 0.20 at `277f5fe`.
+Run `node benchmarks/capacity-benchmark.mjs hosts 80 --routing` on Node 24. Repeat with `--saturated`, `--stale` or `--miss`. The fixture uses signed offers and a simulated 20 ms round trip. Only the last host has the requested file. The baseline is 0.20 at `277f5fe`.
 
 | Scenario | Hosts | Time to first match | Follow-up query | Hosts queried on follow-up | Follow-up bytes |
 | -------- | ----: | ------------------: | --------------: | -------------------------: | --------------: |
@@ -61,13 +78,13 @@ Faster pacing accounts for the initial improvement. Hosts arriving one at a time
 
 The 0.22 reader comparison used the same two synthetic editions, Chrome 159 and a loopback signaling relay. The before build was 0.21 at `85c54d5`. The after HTML digest starts with `8b213120`. The comparison covers 15 states at 320×640, 360×800, 390×844, 768×1024, 1024×768 and 1280×720 in English and Vietnamese, with both color schemes. The 360 captures per build emulate viewport size and touch. No physical tablet or phone was tested.
 
-At 320×640 with the edition group expanded, the first download button ended at 857 CSS pixels before the changes. It ended at 598 pixels in Vietnamese and 601 in English afterward. No page or dialog overflowed horizontally. A separate keyboard run verified that retry retained the query and downloaded the selected digest. Run `node ux-test.mjs` for the focused workflow and `node leaderless-test.mjs` and `node relay-privacy.mjs` for the invitation and storage checks. The TLS fixture requires OpenSSL. Run `node cache-test.mjs` after building the Rust debug host for the restart and withdrawal cases.
+At 320×640 with the edition group expanded, the first download button ended at 857 CSS pixels before the changes. It ended at 598 pixels in Vietnamese and 601 in English afterward. No page or dialog overflowed horizontally. A separate keyboard run verified that retry retained the query and downloaded the selected digest. Run `node tests/integration/ux-test.mjs` for the focused workflow and `node tests/integration/leaderless-test.mjs` and `node tests/integration/relay-privacy.mjs` for the invitation and storage checks. The TLS fixture requires OpenSSL. Run `node tests/integration/cache-test.mjs` after building the Rust debug host for the restart and withdrawal cases.
 
 In a separate single-machine Chrome test, 2, 4 and 8 reader profiles opened all 1, 6 and 28 direct pairs. Setup took 822, 1,907 and 5,709 ms. Aggregate browser CPU was 432, 1,097 and 3,809 ms. Summed RSS reached 971, 1,496 and 2,301 MiB and may count shared pages more than once. File descriptors reached 259, 359 and 607. Signaling used 18,042, 102,128 and 485,980 bytes. These single observations illustrate full-mesh growth. They do not predict a safe maximum or Internet performance.
 
 ## Saturated routing in 0.23
 
-Run `node capacity-benchmark.mjs hosts 80 --compact --saturated` with Node 24. Compare with `--routing --saturated`, then repeat with `--stale` and `--miss`. These simulations use signed messages and a virtual 20 ms round trip. With all bits set, the four-host routing exchange fell from 4,468 to 380 application bytes. At 80 hosts it fell from 89,360 to 7,600 bytes. Total traffic in the 80-host fixture fell from 457,067 to 378,827 bytes including signaling padding. Cold discovery still took 24,965 ms. The warm search still needed 80 requests and 540 ms. A selective mask cost one extra request byte and located the target in one request and 20 ms. A stale mask was never used to exclude a host.
+Run `node benchmarks/capacity-benchmark.mjs hosts 80 --compact --saturated` with Node 24. Compare with `--routing --saturated`, then repeat with `--stale` and `--miss`. These simulations use signed messages and a virtual 20 ms round trip. With all bits set, the four-host routing exchange fell from 4,468 to 380 application bytes. At 80 hosts it fell from 89,360 to 7,600 bytes. Total traffic in the 80-host fixture fell from 457,067 to 378,827 bytes including signaling padding. Cold discovery still took 24,965 ms. The warm search still needed 80 requests and 540 ms. A selective mask cost one extra request byte and located the target in one request and 20 ms. A stale mask was never used to exclude a host.
 
 In six Chrome and Rust loopback runs the same 714,000-byte file verified each time. With 165 synthetic files chosen to fill the mask, only the new browser paired with the new host used 95 bytes for routing. The three pairings with at least one older endpoint used 1,117 bytes each. A sparse mask used 1,118 bytes for the new pair. Manifest and piece traffic stayed unchanged. A million repetitive Vietnamese titles used only 1,089 of the 8,192 bits, so title count alone cannot predict saturation.
 

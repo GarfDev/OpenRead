@@ -9,7 +9,7 @@ import { verifyEvent } from 'nostr-tools/pure'
 import { WebSocketServer } from 'ws'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-const { launchChrome } = await import(pathToFileURL(resolve('private-relay.mjs')))
+import { launchChrome } from '../fixtures/private-relay.mjs'
 
 const html = pathToFileURL(resolve('OpenRead.html'))
 const sha = (data) => createHash('sha256').update(data).digest('hex')

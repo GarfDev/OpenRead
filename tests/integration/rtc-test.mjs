@@ -116,7 +116,7 @@ try {
       }
     }
   }, url)
-  await page.goto(new URL('OpenRead.html', import.meta.url).href)
+  await page.goto(new URL('../../OpenRead.html', import.meta.url).href)
   await page.waitForSelector('html[data-ready=true]')
   assert.equal(await page.inputValue('#hostAddresses'), '')
   await launch('--no-discovery')

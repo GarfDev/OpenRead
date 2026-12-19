@@ -1,4 +1,4 @@
-// From the repo root, run OPENREAD_HOST=/path/to/openread-host node cache-test.mjs.
+// From the repo root, run OPENREAD_HOST=/path/to/openread-host node tests/integration/cache-test.mjs.
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'

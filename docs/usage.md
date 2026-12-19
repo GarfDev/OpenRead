@@ -2,7 +2,7 @@
 
 [Download OpenRead.html](https://github.com/GarfDev/OpenRead/releases/latest/download/OpenRead.html) · [Tiếng Việt](vi.md) · [Privacy](../SECURITY.md) · [Developer guide](../README.md)
 
-Open the saved HTML file in desktop Chrome. It includes three sample stories you can download offline. Use your usual reader to open downloaded books.
+[Verify the HTML checksum](../CONTRIBUTING.md#verify-a-download) before opening a release file. Open the saved HTML file in desktop Chrome. It includes three sample stories you can download offline. Use your usual reader to open downloaded books.
 
 > OpenRead joins a public network automatically. Peers, Nostr relays and STUN servers may see your IP. Check your rights to download and redistribute each book separately. [Disclaimer](../DISCLAIMER.md)
 
@@ -54,7 +54,7 @@ Scan downloads before opening them. A matching SHA-256 confirms the bytes match 
 
 ## Keep books available with OpenRead Host
 
-The optional [Linux and macOS host](https://github.com/GarfDev/OpenRead/releases/latest) serves files after you close the tab. Verify the archive against `SHA256SUMS` before extracting it. Releases are unsigned.
+The optional [Linux and macOS host](https://github.com/GarfDev/OpenRead/releases/latest) serves files after you close the tab. [Verify and extract the archive](../host/README.md#install), then run the commands below from the extracted directory. Releases are unsigned.
 
 ```sh
 mkdir -p "$HOME/OpenRead-books"

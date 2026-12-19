@@ -1,5 +1,5 @@
 /* global dispatchEvent, document, addEventListener, window, top, self, location, HTMLIFrameElement */
-// node relay-privacy.mjs [path/to/OpenRead.html]
+// node tests/integration/relay-privacy.mjs [path/to/OpenRead.html]
 // Fresh Chrome profiles. The two test names resolve only to the in-memory TLS fixtures.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'

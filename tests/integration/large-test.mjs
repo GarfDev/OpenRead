@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { once } from 'node:events'
 import { chromium, webkit } from 'playwright-core'
-import { MAX_FILE_BYTES, CHUNK } from './swarm.js'
+import { MAX_FILE_BYTES, CHUNK } from '../../src/swarm.js'
 
 const dir = await mkdtemp(join(tmpdir(), 'openread-large-'))
 const filename = 'Synthetic scan.pdf'
