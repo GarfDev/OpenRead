@@ -1,4 +1,5 @@
-import { matchesBook } from './library.js'
+import { chooseTerm, textScore } from './text-index.js'
+import { matchesBook, foldSearch } from './library.js'
 import { covers } from './peer-index.js'
 import { CHUNK, REQUEST_TIMEOUT_MS, goodHash, readSummaries, summary } from './swarm.js'
 
@@ -53,8 +54,10 @@ export function createDiscovery({
   onSource,
   volunteering,
   lookup,
+  textPage,
 }) {
   const find = request(session, 'find', 1536, 32 * 1024)
+  const textFind = request(session, 'textFind', 1536, 32 * 1024)
   const intro = request(session, 'intro', 256, 128)
   const incoming = new Set()
   const recent = new WeakMap()
@@ -83,16 +86,29 @@ export function createDiscovery({
   }
   // A repeated announcement keeps the same request function and coverage object.
   // New coverage or a new connection is eligible again.
-  const revision = (peer) => peer.coverage ?? peer.routeKey ?? peer.request ?? peer
+  const revision = (peer) =>
+    peer.textCoverage ?? peer.coverage ?? peer.routeKey ?? peer.request ?? peer
   let pass
-  async function ask(query, signal, cursor) {
+  async function ask(query, signal, cursor, manual = false) {
     const routes = new Map()
+    const term = cursor?.term
+    const preferred = []
     const positive = [],
       unknown = [],
       stale = []
     for (const [id, peer] of direct) {
-      if (!peer.volunteer || cursor?.seen.has(revision(peer))) continue
-      if (!peer.indexed || !peer.coverage) unknown.push(id)
+      if (!peer.volunteer) continue
+      const key = revision(peer)
+      if (cursor?.seen.has(key)) {
+        const last = cursor.replies.get(id)
+        if (!manual || last?.key !== key || !last.after) continue
+      }
+      if (term && peer.textVersion) {
+        const weight = textScore(peer.textCoverage, term)
+        if (weight) preferred.push({ id, weight })
+        else if (!peer.textCoverage) unknown.push(id)
+        else stale.push(id)
+      } else if (!peer.indexed || !peer.coverage) unknown.push(id)
       else if (covers(peer.coverage, query)) positive.push(id)
       else stale.push(id)
     }
@@ -106,7 +122,29 @@ export function createDiscovery({
           if (closed || signal.aborted || timeoutMs < 1 || !peer?.volunteer) return
           const key = revision(peer)
           cursor?.seen.add(key)
-          const raw = await find.request({ query, leaf: false }, { target, signal, timeoutMs })
+          const options = { target, signal, timeoutMs }
+          if (term && peer.textVersion) {
+            const previous = cursor.replies.get(target)
+            const after = previous?.key === key ? previous.after : ''
+            const page = await textFind.request({ term, after }, options)
+            if (
+              performance.now() > until ||
+              !Array.isArray(page?.items) ||
+              page.items.length > LIMIT ||
+              !validCursor(page.after)
+            )
+              return
+            const books = readSummaries(page.items)
+            if (!books || (page.after && page.after <= after)) return
+            if (
+              page.after &&
+              page.after !== '~' &&
+              page.after.replace(/^~/, '') !== page.items.at(-1)?.id
+            )
+              return
+            return { key, books, after: page.after }
+          }
+          const raw = await find.request({ query, leaf: false }, options)
           if (performance.now() > until || !Array.isArray(raw) || raw.length > LIMIT) return
           const books = readSummaries(raw)
           if (books) return { key, books }
@@ -136,12 +174,18 @@ export function createDiscovery({
           if (!routes.has(id)) routes.set(id, { target, book })
         }
         // LIMIT bounds each response. Keep other respondents as independent routes.
-        if (cursor && books.size) cursor.replies.set(target, { key, books })
+        if (cursor && (books.size || result.value.after !== undefined)) {
+          const previous = cursor.replies.get(target)
+          if (previous?.key === key)
+            for (const [id, book] of previous.books) if (!books.has(id)) books.set(id, book)
+          cursor.replies.set(target, { key, books, after: result.value.after })
+        }
       }
     }
     // A stale bitmap changes priority, never eligibility. Stop disclosing the
     // query once a wave yields a usable result.
-    for (const group of [positive, unknown, stale]) {
+    preferred.sort((a, b) => b.weight - a.weight)
+    for (const group of [preferred.map((p) => p.id), positive, unknown, stale]) {
       for (let i = 0; i < group.length; i += SEARCH_BATCH) {
         if (closed || signal.aborted || (cursor && cursor !== pass) || routes.size) return routes
         await probe(group.slice(i, i + SEARCH_BATCH))
@@ -149,6 +193,25 @@ export function createDiscovery({
     }
     return routes
   }
+  const validCursor = (value) =>
+    typeof value === 'string' && /^(?:~?)(?:[a-f0-9]{64})?$/.test(value)
+  textFind.onRequest(async (data, { peerId }) => {
+    const { term, after } = data ?? {}
+    if (
+      !textPage ||
+      typeof term !== 'string' ||
+      term.length > 384 ||
+      Array.from(term).length < 3 ||
+      Array.from(term).length > 192 ||
+      /[\s\p{Cc}]/u.test(term) ||
+      term !== foldSearch(term) ||
+      !validCursor(after) ||
+      !budget(peerId, 'find')
+    )
+      return null
+    const page = textPage(term, peerId, after)
+    return { items: page.items.map(summary), after: page.after }
+  })
   find.onRequest(async ({ query, leaf } = {}, { peerId }) => {
     if (
       typeof query !== 'string' ||
@@ -288,10 +351,19 @@ export function createDiscovery({
     }
     return matches.size
   }
-  async function search(query, signal, mode = 'new') {
+  async function search(query, signal, mode = 'new', manual = mode === 'more') {
     if (closed || signal.aborted) return
     if (mode === 'new' || pass?.signal !== signal || pass.query !== query) {
-      pass = { query, signal, seen: new WeakSet(), replies: new Map() }
+      const masks = [...direct.values()]
+        .filter((p) => p.volunteer && p.textVersion)
+        .map((p) => p.textCoverage)
+      pass = {
+        query,
+        signal,
+        term: chooseTerm(query, masks),
+        seen: new WeakSet(),
+        replies: new Map(),
+      }
     }
     const current = pass
     const count = collect(current)
@@ -299,7 +371,7 @@ export function createDiscovery({
     // A provider lookup may already have connected the exact source.
     if (mode !== 'more' && goodHash(query))
       for (const peer of direct.values()) if (peer.books.has(query)) return count
-    await ask(query, signal, current)
+    await ask(query, signal, current, manual)
     if (closed || signal.aborted || current !== pass) return
     return collect(current)
   }
@@ -310,8 +382,9 @@ export function createDiscovery({
     },
     hasMore() {
       if (closed || !pass?.query || pass.signal.aborted) return false
-      for (const peer of direct.values())
-        if (peer.volunteer && !pass.seen.has(revision(peer))) return true
+      for (const [id, peer] of direct)
+        if (peer.volunteer && (!pass.seen.has(revision(peer)) || pass.replies.get(id)?.after))
+          return true
       return false
     },
     clearIncoming,

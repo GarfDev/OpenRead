@@ -9,25 +9,107 @@ pub fn phrase(query: &str) -> String {
     format!("\"{}\"", query.replace('"', "\"\""))
 }
 
+// Lowercase input. Fold Vietnamese precomposed vowels and their combining spellings.
+fn fold(text: &str) -> String {
+    let mut result = String::with_capacity(text.len());
+    let mut vowel = false;
+    for c in text.chars() {
+        let c = match c {
+            'đ' => 'd',
+            '\u{300}'..='\u{303}' | '\u{306}' | '\u{309}' | '\u{31b}' | '\u{323}' if vowel => {
+                continue;
+            }
+            c if c.is_ascii() => c,
+            c if "àáâãăạảấầẩẫậắằẳẵặ".contains(c) => 'a',
+            c if "èéêĕẹẻẽếềểễệ".contains(c) => 'e',
+            c if "ìíîĩĭỉị".contains(c) => 'i',
+            c if "òóôõŏơṍọỏốồổỗộớờởỡợ".contains(c) => 'o',
+            c if "ùúûũŭưṹụủứừửữự".contains(c) => 'u',
+            c if "ýŷỳỵỷỹ".contains(c) => 'y',
+            c => c,
+        };
+        vowel = matches!(c, 'a' | 'e' | 'i' | 'o' | 'u' | 'y');
+        result.push(c);
+    }
+    result
+}
+
+// Keep native trigrams for long terms. Interleaving a reserved control character
+// adds one trigram for each single letter and adjacent pair, e.g. ^a^b^.
+fn with_short_terms(text: &str) -> String {
+    let mut result = String::with_capacity(3 * text.len() + 2);
+    result.push_str(text);
+    result.push_str("\n\x01");
+    for c in text.chars() {
+        result.push(c);
+        result.push('\x01');
+    }
+    result
+}
+
+fn term(text: &str) -> String {
+    let mut chars = text.chars();
+    match (chars.next(), chars.next(), chars.next()) {
+        (Some(a), None, _) => phrase(&format!("\x01{a}\x01")),
+        (Some(a), Some(b), None) => phrase(&format!("{a}\x01{b}")),
+        _ => phrase(text),
+    }
+}
+
 impl SearchIndex {
-    pub fn build<'a>(names: impl Iterator<Item = (&'a str, Option<String>)>) -> Result<Self> {
+    pub fn build<'a>(
+        names: impl Iterator<Item = (&'a str, Option<String>, Option<String>)>,
+    ) -> Result<Self> {
         let mut db = Connection::open_in_memory()?;
-        db.execute_batch("CREATE VIRTUAL TABLE titles USING fts5(name, title, content='', tokenize='trigram case_sensitive 1')")?;
+        db.execute_batch("CREATE VIRTUAL TABLE titles USING fts5(shared,legacy,extra,content='',columnsize=0,tokenize='trigram case_sensitive 1')")?;
         let tx = db.transaction()?;
         {
             let mut insert =
-                tx.prepare("INSERT INTO titles(rowid,name,title) VALUES (?1,?2,?3)")?;
-            for (i, (name, title)) in names.enumerate() {
-                insert.execute(((i + 1) as i64, name.to_lowercase(), title))?;
+                tx.prepare("INSERT INTO titles(rowid,shared,legacy,extra) VALUES (?1,?2,?3,?4)")?;
+            for (i, (name, title, extra)) in names.enumerate() {
+                let mut original = name.to_lowercase();
+                if let Some(title) = title {
+                    original.push('\n');
+                    original.push_str(&title);
+                }
+                // Share unchanged text. Only legacy sees accent-sensitive originals;
+                // only search2 sees the additional edition fields.
+                let mut extra = fold(extra.as_deref().unwrap_or_default());
+                let mut legacy = None;
+                if !original.is_ascii() {
+                    let folded = fold(&original);
+                    if folded != original {
+                        extra.push('\n');
+                        extra.push_str(&folded);
+                        legacy = Some(original.as_str());
+                    }
+                }
+                let shared = legacy.is_none().then(|| with_short_terms(&original));
+                let extra = (!extra.trim().is_empty()).then(|| with_short_terms(&extra));
+                insert.execute(((i + 1) as i64, shared, legacy, extra))?;
             }
         }
         tx.commit()?;
         Ok(Self(Mutex::new(db)))
     }
 
-    pub fn find(&self, query: &str, limit: usize) -> Result<Vec<usize>> {
-        // Bind a single literal phrase. FTS operators in a filename are just text.
-        let phrase = phrase(query);
+    pub fn find(&self, query: &str, limit: usize, text_search: bool) -> Result<Vec<usize>> {
+        let phrase = if text_search {
+            let normalized = crate::edition::isbn13(query).unwrap_or_else(|| fold(query));
+            let mut terms: Vec<_> = normalized
+                .split(|c: char| c.is_whitespace() || c == '\u{feff}')
+                .filter(|s| !s.is_empty())
+                .collect();
+            if terms.is_empty() {
+                return Ok(Vec::new());
+            }
+            terms.sort_unstable();
+            terms.dedup();
+            let phrases = terms.into_iter().map(term).collect::<Vec<_>>();
+            format!("{{shared extra}} : ({})", phrases.join(" AND "))
+        } else {
+            format!("{{shared legacy}} : {}", phrase(query))
+        };
         let db = self.0.lock().unwrap_or_else(|e| e.into_inner());
         let mut stmt = db.prepare("SELECT rowid FROM titles WHERE titles MATCH ?1 LIMIT ?2")?;
         stmt.query_map((phrase, limit as i64), |row| {
@@ -41,18 +123,57 @@ impl SearchIndex {
 mod tests {
     use super::*;
     #[test]
+    fn vietnamese_forms_fold_without_stripping_unrelated_letters() {
+        for value in ["ĐƯỜNG", "đu\u{31b}o\u{31b}\u{300}ng", "đườNg"] {
+            assert_eq!(fold(&value.to_lowercase()), "duong");
+        }
+        assert_eq!(
+            fold("đỗ lê mỹ nguyễn 🍂 日本語 ü ñ"),
+            "do le my nguyen 🍂 日本語 ü ñ"
+        );
+        let index = SearchIndex::build([("Đỗ An.txt", None, None)].into_iter()).unwrap();
+        assert_eq!(index.find("do an", 50, true).unwrap(), [0]);
+        assert!(index.find("do an", 50, false).unwrap().is_empty());
+    }
+
+    #[test]
     fn substring_search_is_literal_bounded_and_unicode_aware() {
         let index = SearchIndex::build(
             ["Chiếc Lá.pdf", "a OR b.txt", "a \"b\".txt", "another.txt"]
                 .into_iter()
-                .map(|s| (s, None)),
+                .map(|s| (s, None, None)),
         )
         .unwrap();
-        assert_eq!(index.find("ếc lá", 50).unwrap(), [0]);
-        assert_eq!(index.find(" or ", 50).unwrap(), [1]);
-        assert_eq!(index.find("\"b\"", 50).unwrap(), [2]);
-        assert_eq!(index.find(".txt", 2).unwrap().len(), 2);
-        assert!(index.find("xyz* OR another", 50).unwrap().is_empty());
+        assert_eq!(index.find("ếc lá", 50, false).unwrap(), [0]);
+        assert_eq!(index.find(" or ", 50, false).unwrap(), [1]);
+        assert_eq!(index.find("\"b\"", 50, false).unwrap(), [2]);
+        assert_eq!(index.find(".txt", 2, false).unwrap().len(), 2);
+        assert!(index.find("xyz* OR another", 50, false).unwrap().is_empty());
+    }
+
+    #[test]
+    fn text_terms_are_literal_and_intersect_before_the_page_limit() {
+        let index = SearchIndex::build((0..120).map(|i| {
+            let name = if i == 119 {
+                "last \"x\".txt"
+            } else {
+                "first.txt"
+            };
+            (name, None, None)
+        }))
+        .unwrap();
+        assert_eq!(index.find("txt", 50, true).unwrap().len(), 50);
+        assert_eq!(index.find("txt \"x\"", 50, true).unwrap(), [119]);
+        assert_eq!(index.find("txt st x\"", 50, true).unwrap(), [119]);
+        for query in [
+            "txt OR last",
+            "txt *",
+            "txt -first",
+            "txt legacy:last",
+            "txt )",
+        ] {
+            assert!(index.find(query, 50, true).unwrap().is_empty());
+        }
     }
 
     #[test]
@@ -63,25 +184,37 @@ mod tests {
             .map(|i| format!("Book {i:07} - Selected essays.pdf"))
             .collect();
         let start = Instant::now();
-        let index = SearchIndex::build(titles.iter().map(|s| (s.as_str(), None))).unwrap();
+        let index = SearchIndex::build(titles.iter().map(|s| (s.as_str(), None, None))).unwrap();
         println!("Index build: {:?}", start.elapsed());
         drop(titles);
-        let mut timings = Vec::new();
-        for i in 0..200 {
-            let term = if i % 2 == 0 {
-                "book".to_owned()
-            } else {
-                format!("book {:07}", i * 4759)
-            };
-            let start = Instant::now();
-            let hits = index.find(&term, 50).unwrap();
-            timings.push(start.elapsed());
-            assert_eq!(hits.len(), if i % 2 == 0 { 50 } else { 1 });
+        for text_search in [false, true] {
+            let mut timings = Vec::new();
+            for i in 0..200 {
+                let term = if i % 2 == 0 {
+                    "book".to_owned()
+                } else {
+                    format!("book {:07}", i * 4759)
+                };
+                let start = Instant::now();
+                let hits = index.find(&term, 50, text_search).unwrap();
+                timings.push(start.elapsed());
+                assert_eq!(hits.len(), if i % 2 == 0 { 50 } else { 1 });
+            }
+            timings.sort();
+            println!(
+                "FTS query, search2={text_search}, 200 samples, p50 {:?}, p95 {:?}",
+                timings[99], timings[189]
+            );
         }
-        timings.sort();
-        println!(
-            "FTS query, 200 samples, p50 {:?}, p95 {:?}",
-            timings[99], timings[189]
-        );
+        for (query, count) in [
+            ("ed 0999999", 1),
+            ("bo es", 50),
+            ("book missing", 0),
+            ("selected 0999999 book", 1),
+        ] {
+            let start = Instant::now();
+            assert_eq!(index.find(query, 50, true).unwrap().len(), count);
+            println!("search2 {query:?}: {:?}", start.elapsed());
+        }
     }
 }

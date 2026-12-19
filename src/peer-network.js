@@ -1,3 +1,4 @@
+import { buildTextIndex } from './text-index.js'
 import {
   ROUTING_BYTES,
   assignments,
@@ -46,7 +47,11 @@ function relayStatus(url, socket) {
 
 // Ignore download activity when the public summaries have not changed.
 function postingsChanged(previous, books, shards) {
-  if ((!previous.shards && !shards) || (!previous.books.size && !books.size)) return false
+  if (
+    (!previous.shards && !previous.textShards && !shards) ||
+    (!previous.books.size && !books.size)
+  )
+    return false
   if (previous.shards !== shards || previous.books.size !== books.size) return true
   for (const [id, book] of books) {
     const old = previous.books.get(id)
@@ -161,17 +166,19 @@ export function createPeerNetwork({
     const small = (book) => book.size <= LEGACY_FILE_BYTES
     const legacy = { ...all, books: all.books.filter(small), extra: all.extra.filter(small) }
     const masks = assignments([...direct].filter(([, p]) => p.indexed).map(([id]) => id))
+    const textMasks = assignments([...direct].filter(([, p]) => p.textVersion).map(([id]) => id))
     const brief = {
       books: [],
       wanted: all.wanted,
       largeFiles: true,
       ...current.providers?.capability(),
       items: [...all.books, ...all.extra].map(summary),
-      ...(volunteer ? { volunteer: true, indexVersion: 1 } : {}),
+      ...(volunteer ? { volunteer: true, indexVersion: 1, textVersion: 1 } : {}),
     }
     for (const [id, peer] of direct) {
       if (target && target !== id) continue
       const message = volunteer && masks.has(id) ? { ...brief, shards: masks.get(id) } : brief
+      if (volunteer && textMasks.has(id)) message.textShards = textMasks.get(id)
       current.list
         .send(peer.compact !== false ? message : peer.largeFiles ? all : legacy, { target: id })
         .catch(() => {
@@ -212,13 +219,33 @@ export function createPeerNetwork({
       peer.coverage = mask
       if (peer.volunteer) onVolunteers()
     })
+    const textRouting = session.makeAction('textRouting')
+    textRouting.onReceive(({ byteLength }) => byteLength === ROUTING_BYTES)
+    textRouting.onMessage((mask, { peerId }) => {
+      const peer = direct.get(peerId)
+      if (
+        !active() ||
+        !peer?.textVersion ||
+        !(mask instanceof Uint8Array) ||
+        mask.length !== ROUTING_BYTES
+      )
+        return
+      if (peer.textCoverage?.every((value, i) => value === mask[i])) return
+      peer.textCoverage = mask
+      onVolunteers()
+    })
+    let textIndex = buildTextIndex([])
     let index = buildIndex([])
     function publishRoutes(target) {
       if (!active() || !volunteer || !direct.size) return
       routing.send(index.coverage, target ? { target } : {}).catch(() => {})
+      for (const [id, peer] of direct)
+        if (peer.textVersion && (!target || target === id))
+          textRouting.send(textIndex.coverage, { target: id }).catch(() => {})
     }
     room.reindex = () => {
       index = buildIndex(volunteer ? direct : [])
+      textIndex = buildTextIndex(volunteer ? direct : [])
       publishRoutes()
     }
     if (community)
@@ -230,6 +257,7 @@ export function createPeerNetwork({
         volunteering: () => volunteer && active(),
       })
     room.discovery = createDiscovery({
+      textPage: (term, exclude, after) => textIndex.page(term, exclude, after),
       lookup(query, exclude, limit) {
         const hits = index.find(query, exclude, limit)
         return hits.length ? hits : findNearby(direct, query, exclude, limit)
@@ -274,6 +302,8 @@ export function createPeerNetwork({
       const largeFiles = state.largeFiles === true
       const accepts = compact && state.volunteer === true
       const indexed = accepts && state.indexVersion === 1
+      const textVersion = indexed && state.textVersion === 1
+      const textShards = textVersion && validMask(state.textShards) ? state.textShards : null
       let shards = null
       if (accepts && !indexed) shards = fullMask
       if (indexed && validMask(state.shards)) shards = state.shards
@@ -282,6 +312,9 @@ export function createPeerNetwork({
         largeFiles,
         compact,
         volunteer: accepts,
+        textVersion,
+        textShards,
+        textCoverage: textVersion ? previous.textCoverage : undefined,
         providerKey:
           accepts && state.providers === 1 && goodHash(state.providerKey)
             ? state.providerKey
@@ -292,8 +325,14 @@ export function createPeerNetwork({
         coverage: accepts ? previous.coverage : undefined,
       })
       room.providers?.update(peerId, previous.providerKey)
-      if (volunteer && postingsChanged(previous, data.books, shards)) room.reindex()
-      if (!!previous.indexed !== indexed) announce()
+      if (
+        volunteer &&
+        ((previous.textShards ?? null) !== textShards ||
+          postingsChanged(previous, data.books, shards))
+      )
+        room.reindex()
+      else if (volunteer && textVersion && !previous.textVersion) publishRoutes(peerId)
+      if (!!previous.indexed !== indexed || !!previous.textVersion !== textVersion) announce()
       if (previous.volunteer && !accepts) room.discovery.withdraw(peerId)
       if (!!previous.volunteer !== accepts) onVolunteers()
       // v1 ignores items. Reply once with the supported full manifests.
@@ -336,7 +375,8 @@ export function createPeerNetwork({
       direct.delete(peerId)
       room.providers?.update(peerId)
       onSource('peer:' + peerId, null)
-      if (volunteer && departed?.shards && departed.books.size) room.reindex()
+      if (volunteer && (departed?.shards || departed?.textShards) && departed.books.size)
+        room.reindex()
       if (departed?.indexed) announce()
       if (departed?.volunteer) {
         room.discovery.withdraw(peerId)

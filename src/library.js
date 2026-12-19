@@ -77,12 +77,47 @@ export function editionLabel(book, includeYear = false) {
 }
 export function searchFields(book) {
   const e = book.edition
-  return [book.name, book.title, e?.author, e?.originalTitle, e?.isbn]
+  return [
+    book.name,
+    book.title,
+    e?.author,
+    e?.originalTitle,
+    e?.isbn,
+    e?.publisher,
+    e?.language,
+    e?.year?.toString(),
+  ]
 }
+
+// Keep identifiers and display strings intact. Fold Vietnamese vowels only in search.
+export function foldSearch(value) {
+  const lower = value.toLowerCase()
+  if (!/[^\x20-\x7e]/.test(lower)) return lower
+  return lower
+    .normalize('NFD')
+    .replace(/đ/g, 'd')
+    .replace(/([aeiouy])[\u0300\u0301\u0302\u0303\u0306\u0309\u031b\u0323]+/g, '$1')
+    .normalize('NFC')
+}
+
+export function searchTerms(query) {
+  return [
+    ...new Set(
+      foldSearch(isbn13(query) || query)
+        .split(/\s+/u)
+        .filter(Boolean),
+    ),
+  ]
+}
+
+export function searchText(book) {
+  return foldSearch(searchFields(book).join('\n'))
+}
+
 export function matchesBook(book, query) {
-  return (
-    book.id === query || searchFields(book).some((field) => field?.toLowerCase().includes(query))
-  )
+  if (/^[0-9a-f]{64}$/.test(query)) return book.id === query
+  const text = searchText(book)
+  return searchTerms(query).every((term) => text.includes(term))
 }
 export function classification({ title, genre, published, edition }) {
   edition = cleanEdition(edition)

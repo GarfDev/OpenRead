@@ -75,7 +75,15 @@ test('a WebRTC source satisfies the scheduler directly with target, deadline and
   room.join(peer)
   const { catalog: list, piece } = room.actions
   assert.deepEqual(list.sent, {
-    data: { books: [], items: [], wanted: '', largeFiles: true, volunteer: true, indexVersion: 1 },
+    data: {
+      books: [],
+      items: [],
+      wanted: '',
+      largeFiles: true,
+      volunteer: true,
+      indexVersion: 1,
+      textVersion: 1,
+    },
     options: { target: peer.peerId },
   })
   assert(!list.allow({ byteLength: MAX_CATALOG_BYTES + 1 }))
@@ -548,4 +556,62 @@ test('a direct digest hit skips legacy disclosure until explicit continuation', 
   await rtc.discovery.search(book.id, signal, 'more')
   assert.equal(calls, 1)
   rtc.disconnect()
+})
+
+test('ask a text holder for one folded term and continue beyond the first page only on demand', async (t) => {
+  const { rtc, rooms, catalog } = setup()
+  await rtc.connect()
+  t.after(() => rtc.disconnect())
+  const room = rooms[0]
+  const { catalog: list, textRouting, textFind, find } = room.actions
+  room.join(peer)
+  list.message({ items: [], volunteer: true, indexVersion: 1, textVersion: 1 }, peer)
+  textRouting.message(new Uint8Array(1024).fill(255), peer)
+  const editions = Array.from({ length: 28 }, (_, i) => ({
+    ...book,
+    title: 'Truyện Kiều',
+    edition: { author: i % 2 ? 'Nguyễn Du' : 'Tác giả khác' },
+    id: i.toString(16).padStart(64, '0'),
+  }))
+  const requests = []
+  find.request = assert.fail
+  textFind.request = async (args) => {
+    requests.push(args)
+    if (!args.after) return { items: editions.slice(0, 20), after: editions[19].id }
+    return { items: editions.slice(20), after: '' }
+  }
+  const { signal } = new AbortController()
+  const query = (mode) => rtc.discovery.search('kieu Nguyễn', signal, mode)
+  assert.equal(await query('new'), 10)
+  assert(rtc.discovery.hasMore())
+  assert.equal(await query('resume'), 10)
+  assert.deepEqual(requests, [{ term: 'nguyen', after: '' }])
+  assert.equal(await query('more'), 14)
+  assert.deepEqual(requests[1], { term: 'nguyen', after: editions[19].id })
+  assert(!rtc.discovery.hasMore())
+  assert.equal(catalog.sources.get('discovery').books.size, 14)
+  list.message({ items: [], volunteer: false }, peer)
+  assert(!catalog.sources.has('discovery'))
+})
+
+test('an unassigned volunteer summary remains searchable until withdrawal', async (t) => {
+  const { rtc, rooms } = setup()
+  await rtc.connect()
+  t.after(() => rtc.disconnect())
+  const room = rooms[0]
+  const { catalog: list, textFind } = room.actions
+  room.join(peer)
+  const source = { peerId: 'source' }
+  room.join(source)
+  const state = { volunteer: true, indexVersion: 1, textVersion: 1, textShards: '0'.repeat(64) }
+  list.message({ ...state, items: [{ ...book, title: 'Đường dài' }] }, source)
+  const request = { term: 'duong', after: '' }
+  assert.equal(await textFind.respond({ ...request, after: 'http://invalid' }, peer), null)
+  assert.equal((await textFind.respond(request, peer)).items[0].id, book.id)
+  list.message({ ...state, items: [] }, source)
+  const next = { peerId: 'next' }
+  room.join(next)
+  assert.deepEqual((await textFind.respond(request, next)).items, [])
+  rtc.setVolunteer(false)
+  assert.equal(await textFind.respond(request, peer), null)
 })

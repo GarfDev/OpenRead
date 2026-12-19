@@ -94,6 +94,10 @@ try {
                 .replace(
                   'shards: masks.get(id)',
                   "shards: globalThis.staleShards ? '0'.repeat(64) : masks.get(id)",
+                )
+                .replace(
+                  'message.textShards = textMasks.get(id)',
+                  "message.textShards = globalThis.staleShards ? '0'.repeat(64) : textMasks.get(id)",
                 ),
             }
           })
@@ -137,7 +141,7 @@ try {
   // receives no shards, so its real routing bitmap and postings are empty.
   await a.fill('#query', '')
   const second = 'scan-02.txt'
-  const secondTitle = 'Marigold lantern'
+  const secondTitle = 'Marigold lantern · Đất nước'
   const secondBytes = Buffer.from('Second synthetic fixture. '.repeat(26000))
   await c.evaluate(() => {
     globalThis.staleShards = true
@@ -149,6 +153,7 @@ try {
         (p) =>
           p.volunteer &&
           p.shards === '0'.repeat(64) &&
+          p.textShards === '0'.repeat(64) &&
           [...p.books.values()].some((book) => book.name === file),
       ),
     second,
@@ -156,7 +161,7 @@ try {
   await checkRoute(a, 'marigold', false)
   const fallback = a.locator('#rows tr').filter({ hasText: second })
   assert.equal(await fallback.count(), 0)
-  await a.fill('#query', 'marigold')
+  await a.fill('#query', 'NUOC marigold author')
   await fallback.waitFor({ timeout: 10000 })
   await download(a, fallback, second, secondTitle, secondBytes)
   console.log('PASS stale negative routing mask, fallback to C via B, exact bytes')

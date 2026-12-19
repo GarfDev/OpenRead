@@ -360,7 +360,7 @@ function searchNetwork(immediate = false) {
       const discovery = rtc.discovery
       if (discovery)
         requests.push(
-          discovery.search(query, signal, proceed ? 'more' : 'resume').then(() => undefined),
+          discovery.search(query, signal, proceed ? 'more' : 'resume', more).then(() => undefined),
         )
       else if (peers.has('discovery') && !job) updateSource('discovery', null)
       for (const source of peers.values()) {

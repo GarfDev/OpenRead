@@ -24,6 +24,8 @@ Khi chia sẻ, bạn có thể đặt **Tên sách** là **Vườn cây** cho t�
 
 Nhập tên sách, tên gốc, tác giả, ISBN, tên tệp hoặc mã SHA-256 đầy đủ. OpenRead tự tải toàn bộ danh mục từ các host web đã cấu hình. Bạn có thể tìm và lọc trên toàn bộ danh mục đã nhận. Mỗi trang hiển thị 100 nhóm sách. Chỉ khi bạn chọn tải, trình duyệt mới nhận tệp sách.
 
+Ví dụ, gõ `kieu nguyen 2021` để tìm _Truyện Kiều_ của Nguyễn Du xuất bản năm 2021. Mỗi từ phải xuất hiện trong thông tin sách, có thể ở các trường khác nhau như tên nhà xuất bản, ngôn ngữ hoặc năm. Bạn có thể gõ không dấu. Nếu ISBN có khoảng trắng hoặc gạch nối, hãy nhập riêng ISBN. Với nguồn cũ, thử tên có dấu hoặc ít từ hơn.
+
 Khi có nhiều người tham gia, danh sách ban đầu chỉ gồm một phần các nguồn. Nếu chưa có kết quả, bạn chọn **Tìm thêm** hoặc lượt tải bị gián đoạn, OpenRead có thể kết nối thêm. Peer mới thấy địa chỉ mạng và danh sách tệp bạn đang chia sẻ.
 
 Nhấn **Enter** trong ô tìm kiếm để chuyển đến kết quả đầu tiên. Nhấn **Tab** để tới thao tác tiếp theo. Chọn tiêu đề bằng bàn phím không tự tải tệp.
@@ -33,6 +35,8 @@ Khi bạn ngừng gõ 350 ms, OpenRead gửi từ khóa dài 3–192 ký tự đ
 **Host → Hỗ trợ peer tìm sách** được bật mặc định. Tab lập chỉ mục tựa sách trong bộ nhớ và nhận kết nối cho sách bạn đang seed. Tắt tùy chọn rồi lưu để xóa chỉ mục và đóng các kết nối được giới thiệu đến bạn. Việc seed từng cuốn có cài đặt riêng.
 
 **Xem host** hiển thị tựa sách khớp trên một host khác. Kiểm tra địa chỉ trước khi lưu. Sau khi lưu, host đó có thể thấy IP và từ khóa của bạn.
+
+Peer hỗ trợ phiên bản mới nhận một từ có ít nhất ba ký tự. **Tìm thêm** có thể lấy trang kế tiếp ngay cả khi trang đầu chưa có sách khớp đủ các từ. Host, peer cũ hoặc truy vấn chỉ gồm từ ngắn có thể nhận toàn bộ nội dung bạn nhập.
 
 Khi bạn tìm bằng SHA-256 hoặc lượt tải bị kẹt, các máy hỗ trợ tìm kiếm ở xa hơn hai chặng có thể thấy mã tệp. Mã này có thể cho biết bạn tìm sách nào. Nếu bật hỗ trợ tìm kiếm, thẻ của bạn có thể báo cho các máy khác về những tệp bạn đang chia sẻ. Tắt hỗ trợ để ngừng gửi thông báo mới. Muốn dừng chia sẻ, hãy rút từng tệp.
 

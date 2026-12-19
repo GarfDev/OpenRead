@@ -145,7 +145,11 @@ impl Catalog {
                             add_trigrams(&mut routing, field, &mut remaining);
                         }
                     }
-                    (m.name.as_str(), text)
+                    (
+                        m.name.as_str(),
+                        text,
+                        m.edition.as_ref().map(|e| e.search_extra()),
+                    )
                 }))?;
                 (Some(Arc::new(index)), routing)
             }
@@ -350,7 +354,7 @@ async fn search(
     let (current, query, permit) = host.prepare_search(&text).await?;
     task::spawn_blocking(move || {
         let _permit = permit;
-        let hits = current.hits(&query)?;
+        let hits = current.hits(&query, false)?;
         let (neighbors, more_neighbors) =
             host.replicas.hints(&query, number.map_or(0, |Path(n)| n));
         let mut response = json(&SearchResults {
@@ -378,7 +382,7 @@ async fn piece(
 }
 
 impl Catalog {
-    fn hits(&self, query: &str) -> Result<Vec<Summary<'_>>, StatusCode> {
+    fn hits(&self, query: &str, text_search: bool) -> Result<Vec<Summary<'_>>, StatusCode> {
         if query.len() == 64 && query.bytes().all(|c| c.is_ascii_hexdigit()) {
             return Ok(self
                 .books
@@ -391,7 +395,7 @@ impl Catalog {
             .index
             .as_ref()
             .ok_or(StatusCode::SERVICE_UNAVAILABLE)?
-            .find(query, PAGE_SIZE)
+            .find(query, PAGE_SIZE, text_search)
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
             .into_iter()
             .map(|i| Summary::from(&self.ordered[i].manifest))
@@ -457,11 +461,16 @@ impl Host {
             .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
         Ok((self.catalog.read().await.clone(), query, permit))
     }
-    pub async fn local_search(&self, text: &str) -> Option<Vec<u8>> {
-        let (current, query, permit) = self.prepare_search(text).await.ok()?;
+    pub async fn local_search(&self, text: &str, text_search: bool) -> Option<Vec<u8>> {
+        // Split search2 on whitespace without admitting control characters to MATCH.
+        let spaces = text_search.then(|| text.replace(['\t', '\n', '\r', '\x0b', '\x0c'], " "));
+        let (current, query, permit) = self
+            .prepare_search(spaces.as_deref().unwrap_or(text))
+            .await
+            .ok()?;
         task::spawn_blocking(move || {
             let _permit = permit;
-            serde_json::to_vec(&current.hits(&query).ok()?).ok()
+            serde_json::to_vec(&current.hits(&query, text_search).ok()?).ok()
         })
         .await
         .ok()?
@@ -619,6 +628,71 @@ impl Host {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn search2_matches_across_fields_and_keeps_legacy_and_digest_lookup_exact() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("scan_033.txt"), "Hello").unwrap();
+        std::fs::write(
+            dir.path().join("openread.json"),
+            r#"{"scan_033.txt":{
+            "title":"Đất nước đứng lên","author":"Nguyễn Ngọc","originalTitle":"Cánh Đồng",
+            "publisher":"Văn Học","language":"vi","year":2025,"isbn":"0-306-40615-2"}}"#,
+        )
+        .unwrap();
+        let books = crate::library::scan(dir.path(), &Books::new(), None).unwrap();
+        let id = books.keys().next().unwrap().clone();
+        let host = Host::new(books, None).unwrap();
+        let expected = host.local_search(&id, false).await.unwrap();
+        let rows: serde_json::Value = serde_json::from_slice(&expected).unwrap();
+        assert_eq!(rows[0]["title"], "Đất nước đứng lên");
+        assert_eq!(rows[0]["edition"]["author"], "Nguyễn Ngọc");
+        for query in [
+            "ĐẤT NU\u{31b}Ơ\u{301}C",
+            " Nuoc  dat ",
+            "Nguyễn 2025",
+            "van hoc dung ngoc",
+            "0-306-40615-2",
+            "9780306406157",
+            "scan_033.txt",
+            "hoc vi",
+            "ngoc\tvi\n2025",
+            "dat\u{feff}nuoc",
+            "vi le",
+            "ong dat 033",
+            "NGỌC ngoc ngọc",
+            "nh\u{a0}vi",
+            "a o",
+            &id,
+        ] {
+            assert_eq!(
+                host.local_search(query, true).await.unwrap(),
+                expected,
+                "{query}"
+            );
+        }
+        for query in [
+            "nung!",
+            "Nguyen 2024",
+            "Ngoc *",
+            "hoc OR vi",
+            &"a".repeat(64),
+        ] {
+            assert_eq!(
+                host.local_search(query, true).await.unwrap(),
+                b"[]",
+                "{query}"
+            );
+        }
+        assert_eq!(host.local_search("nguyễn", false).await.unwrap(), expected);
+        for query in ["dat", "hoc vi", "văn học", "2025", "0-306-40615-2"] {
+            assert_eq!(host.local_search(query, false).await.unwrap(), b"[]");
+        }
+        assert!(host.local_search("ngoc\tvi", false).await.is_none());
+        for query in ["ab", "a\0b", "a\x01b", &"x".repeat(193)] {
+            assert!(host.local_search(query, true).await.is_none());
+        }
+    }
 
     #[tokio::test]
     async fn routing_matches_browser_utf8_trigrams_and_tracks_the_ping_revision() {

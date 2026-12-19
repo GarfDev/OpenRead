@@ -34,6 +34,15 @@ pub struct Signer {
     peers: Arc<Mutex<VecDeque<Event>>>,
 }
 impl Signer {
+    #[cfg(test)]
+    pub(crate) fn for_test() -> Self {
+        Self {
+            keys: Keys::generate(),
+            replies: broadcast::channel(1).0,
+            peers: Default::default(),
+        }
+    }
+
     fn presence(&self) -> String {
         let event = EventBuilder::new(Kind::Custom(20744), "")
             .tag(Tag::hashtag(TOPIC))
@@ -103,7 +112,7 @@ impl Signer {
     }
     pub fn answer(&self, offer: &Event, sdp: &str) -> Option<()> {
         let payload =
-            json!({"offer":offer.id.to_hex(),"sdp":sdp,"catalog":true,"presence":true,"routing":1,"routingCompact":1})
+            json!({"offer":offer.id.to_hex(),"sdp":sdp,"catalog":true,"presence":true,"routing":1,"routingCompact":1,"textSearch":1})
                 .to_string();
         let body = nip44::encrypt(
             self.keys.secret_key(),
@@ -412,11 +421,7 @@ mod tests {
 
     #[test]
     fn exchange_only_fresh_signed_presence() {
-        let signer = Signer {
-            keys: Keys::generate(),
-            replies: broadcast::channel(1).0,
-            peers: Default::default(),
-        };
+        let signer = Signer::for_test();
         let keys = Keys::generate();
         let make = |keys: &Keys, time, content: &'static str| {
             EventBuilder::new(Kind::Custom(20744), content)
@@ -502,11 +507,7 @@ mod tests {
     }
     #[test]
     fn only_accept_fresh_offers_signed_for_this_process() {
-        let signer = Signer {
-            keys: Keys::generate(),
-            peers: Default::default(),
-            replies: broadcast::channel(1).0,
-        };
+        let signer = Signer::for_test();
         let client = Keys::generate();
         let offer = |key, time| {
             EventBuilder::new(Kind::Custom(OFFER), "ciphertext")
@@ -528,7 +529,7 @@ mod tests {
         let data: serde_json::Value = serde_json::from_str(&body).unwrap();
         assert_eq!(
             data,
-            json!({"offer":request.id.to_hex(),"sdp":"sdp","catalog":true,"presence":true,"routing":1,"routingCompact":1})
+            json!({"offer":request.id.to_hex(),"sdp":"sdp","catalog":true,"presence":true,"routing":1,"routingCompact":1,"textSearch":1})
         );
         assert!(
             signer

@@ -166,3 +166,21 @@ test('live summaries past 500 remain searchable and downloadable, only offline h
   for (let i = 0; i < 11; i++) catalog.updateSource('peer:' + i, null)
   assert.equal(catalog.books.size, 500)
 })
+
+test('match terms across public edition fields without treating file hashes as text', () => {
+  const catalog = new Catalog()
+  const id = 'a'.repeat(64)
+  const entry = {
+    ...book,
+    id,
+    title: 'Truyện Kiều',
+    edition: { author: 'Nguyễn Du', year: 2021, publisher: 'Đông', isbn: '9780306406157' },
+  }
+  catalog.updateSource('peer', { books: new Map([[id, entry]]) })
+  const count = (query) => catalog.rows({ ...filters, query }, connected).length
+  assert.equal(count('kieu 2021 nguyễn dong'), 1)
+  assert.equal(count('0-306-40615-2'), 1)
+  assert.equal(count(id), 1)
+  assert.equal(count('kieu aaa'), 0)
+  assert.equal(count('kieu 2022'), 0)
+})

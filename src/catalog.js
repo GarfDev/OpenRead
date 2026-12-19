@@ -1,4 +1,4 @@
-import { searchFields, bookTitle, byDate, inCategory } from './library.js'
+import { searchTerms, searchText, bookTitle, byDate, inCategory } from './library.js'
 import { CHUNK, MAX_BOOKS, goodHash, sameListing, sameContent, snapshot, type } from './swarm.js'
 
 const MAX_OFFLINE_BOOKS = 500
@@ -194,8 +194,17 @@ export class Catalog {
       const rows = this.sortedRows(session, sort, direction, language)
       this.#ordered = { key, rows }
     }
+    const terms = searchTerms(query || '')
+    const digest = goodHash(query)
+    const partial = terms.length === 1 && /^[0-9a-f]+$/.test(query)
     return this.#ordered.rows.filter((row) => {
-      if (query && !row.searchText.includes(query)) return false
+      if (
+        digest
+          ? row.id !== query
+          : !(partial && row.id.includes(query)) &&
+            !terms.every((term) => row.searchText.includes(term))
+      )
+        return false
       return (
         (!format || type(row.name) === format) && inCategory(row, filters) && matchesView(row, view)
       )
@@ -206,7 +215,7 @@ export class Catalog {
     const rows = []
     for (const book of this.books.values()) {
       const row = this.describe(book, session)
-      row.searchText = [...searchFields(book), book.id].join('\n').toLowerCase()
+      row.searchText = searchText(book)
       rows.push(row)
     }
     const byName = new Intl.Collator(language).compare

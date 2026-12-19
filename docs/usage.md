@@ -24,13 +24,15 @@ Add **Author** to group files under a title. For a translation, enter the origin
 
 Search by title, original title, author, ISBN, filename or a full SHA-256 digest. OpenRead automatically loads the full catalog of each configured web host. You can search and filter all loaded listings. The table displays 100 groups per page. Downloading a book is a separate action.
 
+Try `kieu nguyen 2021` for an edition of _Truyện Kiều_ by Nguyễn Du published in 2021. Each term must occur somewhere in the listing. The reader also checks publisher, language and year. Vietnamese accents are optional. For an ISBN with spaces or hyphens, enter the ISBN alone. Older sources may need the original spelling or a shorter query.
+
 In a large group, the first list covers only some sources. A miss, **Search more** or a stalled download can open more connections. New peers can see your network address and any files you already share.
 
 Searching by SHA-256 or resuming a stalled download can reveal that digest to volunteers farther away. Their short-lived hints help the reader find a direct source. When you help others search, your tab can publish hints for files you already share. Turning off search help stops new hints. Use the sharing controls to stop serving a file.
 
 Press **Enter** in the search field to focus the first result. Press **Tab** to reach its next action. Focusing a title never starts a download.
 
-After a 350 ms pause, OpenRead sends queries of 3–192 characters to compatible hosts and volunteer peers up to two hops away. They can record your terms. Each remote search can return 50 matches per host. This limit does not apply to local filtering. Each volunteer can return up to 20 listings per response. A missing result may mean the source is offline or outside search range. Rust hosts without synced catalogs and volunteer peers are queried in separate batches of three. On a miss all eligible peers may see your query. Changing or clearing it cancels further batches.
+After a 350 ms pause, OpenRead sends queries of 3–192 characters to compatible hosts and volunteer peers up to two hops away. They can record your terms. Each remote search can return 50 matches per host. This limit does not apply to local filtering. Compatible volunteers see one selected term of at least three characters and return up to 20 listings at a time. **Search more** can fetch another page even if none of the first 20 matched all your terms. Hosts, older peers and searches with only short words can expose the full query. A missing result may mean the source is offline or outside search range. Rust hosts without synced catalogs and volunteer peers are queried in separate batches of three. On a miss all eligible peers may see your query. Changing or clearing it cancels further batches.
 
 **Hosts → Help peers search** is on by default. Your tab indexes shared titles in memory and accepts introductions for books you seed. Turn it off and save to clear the index and close incoming introductions. File sharing has separate controls.
 

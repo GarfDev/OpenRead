@@ -105,3 +105,22 @@ In the 1,000-member model, rebuilding every distant shortcut after each arrival 
 For Rust host discovery, an 80-host simulation with signed presence and 20 ms responses initially connected 14 hosts instead of 80. A match at the first additional source took 120 ms. A match at the last source or a miss took 20,555 ms instead of 540 ms on an already connected group. This is the latency cost of deferred dialing. Sustained demand reached all 80 and kept those connections open.
 
 In one isolated Chrome 159 run on macOS ARM64, ten browser contexts started with 30 pairs after 15 seconds, compared with 45 on 0.23.2. Peak concurrent incoming negotiations were 3 and 31 respectively. Peer IDs, timing and join order affect these counts. In the new build the reader found a second source outside its initial neighborhood after **Search more**. Another member left during the transfer. All 48 previously open channel ends among the remaining members stayed connected, and the 16,777,223-byte synthetic file matched its SHA-256. A fresh profile rejoined via the approved loopback relay. This exercise does not measure performance across NATs or independent devices.
+
+## Distributed text search in 0.26
+
+Run `node benchmarks/text-benchmark.mjs 100000` with Node 24. Repeat with 100, 1000 and 10000. To compare with 0.25, copy the same script to that checkout's benchmarks directory and add `--legacy`. The fixture builds a ring of IDs and one reader's two-hop neighborhood. It exercises the indexes and discovery logic with synthetic transport. At 100,000 IDs this means 32 adjacent volunteers, 424 sources and 455 listings. It does not run 100,000 browsers.
+
+The model uses a 20 ms round trip, known contacts and 350 ms per explicit continuation. Warm connections are open. Cold entry waits 850 ms, spends 20 ms on the first channel and adds a channel every 320 ms. Times exclude CPU, rendering and relay discovery. Ordinary queries cover 48 synthetic targets, weighted toward Vietnamese spelling and terms in different fields.
+
+|  Roster | Warm p95 | Cold p95 | Cold over 2 s | Warm miss | Cold miss |
+| ------: | -------: | -------: | ------------: | --------: | --------: |
+|     100 |    60 ms |   3.13 s |         14/48 |     80 ms |    4.41 s |
+|   1,000 |    80 ms |   4.73 s |         27/48 |    140 ms |    6.33 s |
+|  10,000 |   120 ms |   9.30 s |         35/48 |    180 ms |    8.89 s |
+| 100,000 |   160 ms |   8.25 s |         36/48 |    220 ms |   10.81 s |
+
+The 2 s p95 goal held only for warm queries in this simulation. At 10,000 IDs six cold queries needed another page. At 100,000 IDs the 95th percentile needed the 24th connection. With all counters saturated, warm p95 was 160 ms. A stale negative mask still found the target after 32 probes. Replacing the intermediaries after a simulated 1.5 s absence recovered a match 40 ms after the new channels opened.
+
+With continuation, the largest fixture found 48 of 48 ordinary targets versus 12 on 0.25, and 455 of 455 listings for a common title versus 392. First-wave ordering alone cannot ensure complete results. One selective search sent a common term instead, taking 94 requests and 265,082 JSON bytes to exhaust the results. Median warm first-search traffic fell from 1,376 to 595 bytes. A miss rose from 1,344 to 1,920 bytes. Receiving all 32 volunteers' old and new masks costs 65,536 bytes before framing, versus 32,768 before.
+
+On macOS ARM64 the main workload, including setup and continuation, took 748 ms of CPU versus 516 ms on the earlier code. Sampled RSS was 116.9 versus 115.4 MiB and the process used 12 versus 11 sampled file descriptors. These include the fixture and omit real RTC sockets. A separate Rust debug test with one million synthetic names measured 3.29 ms p95 for `search2`. Index construction rose from 8.49 to 32.20 seconds and peak RSS from about 234 to 452 MiB. The extra postings for short terms increase resource use, including on hosts that only serve older clients. Allow for overlapping catalogs during a rescan.

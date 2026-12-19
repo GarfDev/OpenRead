@@ -75,6 +75,7 @@ function setup(t, changed) {
             if (op === 'routing' || op === 'routing2') body = h.mask
             if (op === 'presence') body = JSON.stringify(h.hints)
             if (op === 'catalog') body = JSON.stringify(h.catalog(page))
+            if (op === 'search2') body = JSON.stringify(h.results ?? [])
             if (op === 'search' && !h.hang)
               body = JSON.stringify(h.books?.filter((b) => b.name.includes(query)) ?? [])
             if (!body) return
@@ -127,6 +128,7 @@ function setup(t, changed) {
     const body = {
       routing: h.mask ? (h.routing ?? 1) : undefined,
       routingCompact: h.routingCompact,
+      textSearch: h.textSearch,
       offer: offer.id,
       sdp: description,
       presence: !!h.hints,
@@ -564,4 +566,25 @@ test('malformed and unnegotiated short masks never influence routing or suppress
     assert.equal(await source.search('orchard', new AbortController().signal), 1)
     assert.ok(e.sources.get(h.key).books.has(book.id))
   }
+})
+
+test('use search2 only after explicit negotiation and recheck all edition terms locally', async (t) => {
+  const e = setup(t)
+  const text = host({
+    textSearch: 1,
+    results: [{ ...book, title: 'Truyện Kiều', edition: { author: 'Nguyễn Du', year: 2024 } }],
+  })
+  const old = host()
+  const unknown = host({ textSearch: '1' })
+  for (const h of [text, old, unknown]) {
+    e.relay(h.event)
+    await e.answer(h)
+  }
+  await e.search('kieu 2024 nguyen')
+  assert.equal(e.sources.get(text.key).books.get(book.id).title, 'Truyện Kiều')
+  for (const h of [old, unknown]) assert.deepEqual(h.calls, ['ping', 'search'])
+  const { lookup } = e.sources.get(text.key)
+  await assert.rejects(lookup('kieu 1999', new AbortController().signal), /Invalid results/)
+  await lookup(book.id, new AbortController().signal)
+  assert.deepEqual(text.calls, ['ping', 'search2', 'search2', 'search'])
 })

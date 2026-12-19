@@ -7,7 +7,7 @@ export const fullMask = '1'.repeat(SLOTS)
 export const validMask = (mask) => typeof mask === 'string' && /^[01]{64}$/.test(mask)
 
 // Hashing only chooses a shard. Postings use the literal trigram or digest.
-function hash(text) {
+export function hash(text) {
   let h = 2166136261
   for (const char of text) h = Math.imul(h ^ char.codePointAt(0), 16777619)
   h = Math.imul(h ^ (h >>> 16), 0x85ebca6b)

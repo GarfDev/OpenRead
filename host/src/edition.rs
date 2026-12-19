@@ -19,7 +19,7 @@ pub struct Edition {
     isbn: String,
 }
 
-fn isbn13(value: &str) -> Option<String> {
+pub fn isbn13(value: &str) -> Option<String> {
     if value.len() > 32 {
         return None;
     }
@@ -61,6 +61,15 @@ fn isbn13(value: &str) -> Option<String> {
 }
 
 impl Edition {
+    pub fn search_extra(&self) -> String {
+        let year = self.year.map(|n| n.to_string()).unwrap_or_default();
+        format!(
+            "{}\n{}\n{year}",
+            self.publisher.to_lowercase(),
+            self.language
+        )
+    }
+
     pub fn valid(&self) -> bool {
         let (lang, region) = self
             .language

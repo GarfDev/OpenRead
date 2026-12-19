@@ -153,6 +153,7 @@ enum Request {
     Presence { seq: u32 },
     Catalog { seq: u32, page: usize },
     Search { seq: u32, query: String },
+    Search2 { seq: u32, query: String },
     Manifest { seq: u32, id: String },
     Piece { seq: u32, id: String, index: usize },
 }
@@ -184,6 +185,7 @@ async fn respond(host: &Host, signer: &Signer, channel: &dyn DataChannel) -> Opt
             return None;
         }
         let request = serde_json::from_slice(&msg.data).ok()?;
+        let text_search = matches!(request, Request::Search2 { .. });
         let (seq, data) = match request {
             Request::Presence { seq } => {
                 let data = if Instant::now() >= next_sample {
@@ -198,12 +200,12 @@ async fn respond(host: &Host, signer: &Signer, channel: &dyn DataChannel) -> Opt
             Request::Routing { seq } => (seq, Some(host.routing(false).await)),
             Request::Routing2 { seq } => (seq, Some(host.routing(true).await)),
             Request::Catalog { seq, page } => (seq, host.rtc_page(page).await),
-            Request::Search { seq, query } => {
+            Request::Search { seq, query } | Request::Search2 { seq, query } => {
                 searches += 1;
                 (
                     seq,
                     if searches <= 6 {
-                        host.local_search(&query).await
+                        host.local_search(&query, text_search).await
                     } else {
                         None
                     },
@@ -301,12 +303,65 @@ mod tests {
                 .await
                 .unwrap();
             assert!(matches!(dc.poll().await, Some(DataChannelEvent::OnOpen)));
-            assert_eq!(incoming.recv().await.unwrap().label().await.unwrap(), LABEL);
+            let channel = incoming.recv().await.unwrap();
+            assert_eq!(channel.label().await.unwrap(), LABEL);
+            let dir = tempfile::tempdir().unwrap();
+            std::fs::write(dir.path().join("scan.txt"), "Orchard").unwrap();
+            std::fs::write(dir.path().join("openread.json"), r#"{"scan.txt":"Đảo"}"#).unwrap();
+            let books = crate::library::scan(dir.path(), &Default::default(), None).unwrap();
+            let catalog = Host::new(books, None).unwrap();
+            let signer = Signer::for_test();
+            let read = async {
+                for (seq, op) in [(1u32, "search"), (2, "search2")] {
+                    let request = serde_json::json!({"op":op,"seq":seq,"query":"dao txt"});
+                    dc.send_text(&request.to_string()).await.unwrap();
+                    let msg = loop {
+                        match dc.poll().await {
+                            Some(DataChannelEvent::OnMessage(msg)) => break msg,
+                            Some(
+                                DataChannelEvent::OnBufferedAmountLow
+                                | DataChannelEvent::OnBufferedAmountHigh,
+                            ) => continue,
+                            _ => panic!("missing search response"),
+                        }
+                    };
+                    assert_eq!(&msg.data[..4], &seq.to_be_bytes());
+                    assert_eq!(msg.data[4], 1);
+                    let rows: Vec<serde_json::Value> =
+                        serde_json::from_slice(&msg.data[5..]).unwrap();
+                    if op == "search" {
+                        assert!(rows.is_empty());
+                    } else {
+                        assert_eq!(rows.len(), 1);
+                        assert_eq!(rows[0]["title"], "Đảo");
+                    }
+                }
+            };
+            tokio::select! {
+                _ = respond(&catalog,&signer,channel.as_ref()) => panic!("host disconnected"),
+                _ = read => {}
+            }
         })
         .await;
         reader.close().await.unwrap();
         host.close().await.unwrap();
         opened.expect("full ICE did not open the in-band data channel");
+    }
+
+    #[test]
+    fn text_search_requires_the_new_operation_and_exact_fields() {
+        assert!(
+            matches!(serde_json::from_str::<Request>(r#"{"op":"search2","seq":8,"query":"hoc vi"}"#),
+            Ok(Request::Search2{seq:8,query}) if query == "hoc vi")
+        );
+        assert!(matches!(
+            serde_json::from_str::<Request>(r#"{"op":"search","seq":8,"query":"hoc vi"}"#),
+            Ok(Request::Search { .. })
+        ));
+        assert!(
+            serde_json::from_str::<Request>(r#"{"op":"search2","seq":8,"query":"hoc","sql":"x"}"#)
+                .is_err()
+        );
     }
 
     #[test]
