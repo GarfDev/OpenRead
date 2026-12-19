@@ -29,6 +29,7 @@ export function createCatalogView(
 ) {
   let expanded,
     filePage = 0
+  let sampleId
   let sort = 'published'
   let direction = -1
   const pageSize = 100
@@ -46,6 +47,11 @@ export function createCatalogView(
   $('prevPage').onclick = () => go(-1)
   $('nextPage').onclick = () => go(1)
   function render() {
+    if (sampleId && !library.samples.has(sampleId)) {
+      sampleId = undefined
+      $('query').value = ''
+      onQuery()
+    }
     const { connected, activeId, disabled } = session()
     const filters = {
       query: isbn13($('query').value.trim()) || $('query').value.trim().toLowerCase(),
@@ -80,6 +86,7 @@ export function createCatalogView(
       connected,
       activeId,
     })
+    if (sampleId) rows = rows.filter((b) => b.id === sampleId)
     if (ready.length) {
       const ids = new Set(ready.map((b) => b.id))
       rows = rows.map((b) =>
@@ -92,6 +99,20 @@ export function createCatalogView(
         rows = rows.filter((b) => !b.local && !b.available && !b.replica)
       if (sort === 'seed') rows.sort((a, b) => direction * (a.seed - b.seed))
     }
+    const search = $('searchButton')
+    search.textContent = sampleId
+      ? rows.length
+        ? t('Read', 'Đọc')
+        : t('Show', 'Hiện mẫu')
+      : $('reset').hidden && library.samples.size
+        ? t('Try sample', 'Tìm thử')
+        : t('Search', 'Tìm kiếm')
+    if (sampleId)
+      search.setAttribute(
+        'aria-label',
+        rows.length ? t('Read sample', 'Đọc mẫu') : t('Show sample', 'Hiện mẫu'),
+      )
+    else search.removeAttribute('aria-label')
     for (const btn of document.querySelectorAll('[data-sort]')) {
       const active = btn.dataset.sort === sort
       btn.parentElement.setAttribute(
@@ -110,19 +131,21 @@ export function createCatalogView(
             'Start date must be on or before the end date.',
             'Ngày bắt đầu phải trước hoặc trùng ngày kết thúc.',
           )
-        : !navigator.onLine
-          ? t('Offline. No match on this device.', 'Ngoại tuyến. Không có kết quả trên máy.')
-          : disabled && filters.query
-            ? t(
-                'No local match. Discovery is off in Hosts.',
-                'Không có trên máy. Tìm peer đang tắt trong mục Host.',
-              )
-            : filters.query && !library.sources.size
+        : sampleId
+          ? t('Sample excluded by filters.', 'Mẫu không khớp bộ lọc.')
+          : !navigator.onLine
+            ? t('Offline. No match on this device.', 'Ngoại tuyến. Không có kết quả trên máy.')
+            : disabled && filters.query
               ? t(
-                  'No local match. Looking for sources…',
-                  'Không tìm thấy trên máy. Đang tìm nguồn…',
+                  'No local match. Discovery is off in Hosts.',
+                  'Không có trên máy. Tìm peer đang tắt trong mục Host.',
                 )
-              : t('No matching books.', 'Không có sách phù hợp.'),
+              : filters.query && !library.sources.size
+                ? t(
+                    'No local match. Looking for sources…',
+                    'Không tìm thấy trên máy. Đang tìm nguồn…',
+                  )
+                : t('No matching books.', 'Không có sách phù hợp.'),
     )
     const groups = groupBooks(rows)
     text(
@@ -301,16 +324,30 @@ export function createCatalogView(
   }
   $('search').onsubmit = (e) => {
     e.preventDefault()
-    onQuery(true)
+    if (sampleId) {
+      if (!$('empty').hidden) {
+        clearFilters()
+        render()
+        $('rows').querySelector('.title')?.focus()
+        return
+      }
+      return details(sampleId)
+    }
+    if ($('reset').hidden && library.samples.size && !$('query').value.trim()) {
+      sampleId = library.samples.values().next().value
+      $('query').value = bookTitle(library.books.get(sampleId))
+    }
+    onQuery(true, false, sampleId)
     render()
+    $('rows').querySelector('.title')?.focus()
   }
   $('query').onkeydown = (e) => {
     if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229 || !e.target.value.trim()) return
     e.preventDefault()
     $('search').requestSubmit()
-    $('rows').querySelector('.title')?.focus()
   }
   $('query').oninput = (e) => {
+    sampleId = undefined
     onQuery(false, e.isComposing)
     render()
   }
@@ -321,13 +358,18 @@ export function createCatalogView(
     direction = $('release').value === 'old' ? 1 : -1
     render()
   }
-  $('reset').onclick = () => {
-    for (const id of ['genre', 'type', 'query', 'from', 'until']) $(id).value = ''
-    onQuery()
+  function clearFilters() {
+    for (const id of ['genre', 'type', 'from', 'until']) $(id).value = ''
     $('release').value = 'new'
     $('status').value = 'all'
     sort = 'published'
     direction = -1
+  }
+  $('reset').onclick = () => {
+    clearFilters()
+    $('query').value = ''
+    sampleId = undefined
+    onQuery()
     render()
     $('query').focus()
   }

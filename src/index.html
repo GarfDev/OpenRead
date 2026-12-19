@@ -106,7 +106,7 @@
       padding: 2px 10px;
       line-height: 1.45;
     }
-    .links button:not([hidden]) + button {
+    .links button:not(#filterToggle) + button {
       border-left: 1px solid #beac96;
     }
     form {
@@ -368,6 +368,12 @@
         bold 24px Georgia,
         serif;
       margin: 0;
+    }
+    #story {
+      font:
+        1.125rem/1.55 Georgia,
+        serif;
+      white-space: pre-line;
     }
     dialog h3 {
       font-size: 15px;
@@ -698,6 +704,9 @@
       margin-right: 6px;
     }
     @media (max-width: 675px), (pointer: coarse) and (max-width: 1024px) {
+      #filterToggle + button {
+        border-left: 1px solid #beac96;
+      }
       #filterToggle {
         display: inline-block;
         text-decoration: none;
@@ -1048,11 +1057,9 @@
         placeholder="Title, author, ISBN"
         aria-describedby="searchPrivacy"
         autocomplete="off"
-      /><button class="primary">Search</button>
+      /><button class="primary" id="searchButton">Search</button>
     </form>
-    <small id="searchPrivacy" hidden
-      >Hosts and volunteers can see searches of 3–192 characters.</small
-    >
+    <small id="searchPrivacy" hidden></small>
     <small id="searchScope" role="status"></small>
     <div id="moreSearch" hidden>
       <button type="button" id="searchMore" aria-describedby="morePrivacy">Search more</button>
@@ -1159,7 +1166,7 @@
       <button id="nextPage">Next</button>
     </div>
     <div id="moreHosts" class="links" hidden></div>
-    <footer><span id="version">OpenRead · v0.29.0 · MIT</span></footer>
+    <footer><span id="version">OpenRead · v0.30.0 · MIT</span></footer>
   </main>
   <dialog id="disclaimer" aria-labelledby="disclaimerTitle">
     <h2 id="disclaimerTitle" tabindex="-1" autofocus>Your responsibilities</h2>
@@ -1429,11 +1436,15 @@
       <button data-close>Cancel</button><button id="publish" class="primary">Start seeding</button>
     </div>
   </dialog>
-  <dialog id="details">
+  <dialog id="details" aria-labelledby="bookName">
     <h2 id="bookName"></h2>
-    <p id="fileName"></p>
-    <p id="info"></p>
-    <small id="hash"></small>
+    <p id="story" hidden></p>
+    <details id="fileDetails" open>
+      <summary hidden>File details</summary>
+      <p id="fileName"></p>
+      <p id="info"></p>
+      <small id="hash"></small>
+    </details>
     <div class="tools">
       <button data-close>Close</button><button id="save" class="primary" hidden>Download</button>
       <button id="toggle" hidden></button><button id="remove" hidden>Remove local copy</button>

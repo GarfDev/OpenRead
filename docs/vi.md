@@ -6,6 +6,12 @@
 
 > OpenRead tự kết nối với mạng công khai. Peer, relay Nostr và máy chủ STUN có thể thấy IP của bạn. Quyền tải một cuốn sách chưa chắc đã bao gồm quyền chia sẻ lại. [Trách nhiệm khi sử dụng](../DISCLAIMER.md)
 
+## Đọc thử
+
+Để trống ô tìm kiếm, bỏ các bộ lọc rồi chọn **Tìm thử**. Bấm **Enter** trên tựa sách vừa chọn hoặc bấm **Đọc**. Mở **Thông tin tệp** để xem tên tệp và mã băm. Bấm **Escape** để trở về kết quả.
+
+Ứng dụng chỉ tìm truyện mẫu trên máy. Khi bạn sửa từ khóa, quy tắc tìm kiếm thông thường áp dụng trở lại. Chức năng tìm peer vẫn hoạt động độc lập. Nếu chọn **Chia sẻ công khai**, bạn cho phép peer tải truyện mẫu đến khi bạn dừng seed hoặc đóng tab. Ngôn ngữ của tệp mẫu được xác định khi mở ứng dụng.
+
 ## Thử với hai máy
 
 1. Chọn **Mời bạn** để gửi ứng dụng sang máy thứ hai. Tệp HTML không kèm sách riêng, lịch sử hay cài đặt của bạn. Cả hai máy cùng tham gia mạng công khai.
@@ -81,7 +87,7 @@ Bất kỳ peer nào kết nối được đều có thể tìm và tải các t
 
 ## Bản sao trong phiên
 
-Bấm tên sách do trình duyệt kết nối trực tiếp chia sẻ. Kiểm tra tên tệp, dung lượng và mã SHA-256 rồi xác nhận quyền tải và phân phối lại từng tệp. Chọn **Chia sẻ trong tab này** để tab xác minh và chia sẻ công khai. Mục tiêu là ba bản tính cả nguồn gốc. Khi đã có đủ ba bản, tab giữ chỗ dự phòng. Khi còn một nguồn, tab chờ khoảng 1–2 giây rồi kiểm tra lại. Khi còn hai, tab chờ 3–5 giây. Trong hàng đợi đã duyệt, tệp ít nguồn trực tiếp hơn được ưu tiên. Sau lỗi, tab chờ nguồn mới rồi mới thử lại. Lượt tải của bạn luôn được ưu tiên. Thu hồi quyền để dừng việc này. Số bản dựa trên thông báo của peer, không chứng minh có ba thiết bị độc lập.
+Bấm tên sách do trình duyệt kết nối trực tiếp chia sẻ. Kiểm tra tên tệp, dung lượng và mã SHA-256 rồi xác nhận quyền tải và phân phối lại từng tệp. Chọn **Chia sẻ trong tab này** để tab xác minh và chia sẻ công khai. Mục tiêu là ba bản tính cả nguồn gốc. Khi đã có đủ ba bản, tab giữ chỗ dự phòng. Khi còn một nguồn, tab chờ khoảng 1–2 giây rồi kiểm tra lại. Khi còn hai, tab chờ 3–5 giây. Trong hàng đợi đã duyệt, tệp ít nguồn trực tiếp hơn được ưu tiên. Nếu sao chép thất bại, tab chờ một lúc rồi thử nguồn khác. Khi mọi nguồn đều lỗi, tab chờ nguồn mới. Lượt tải của bạn luôn được ưu tiên. Thu hồi quyền để dừng việc này. Số bản dựa trên thông báo của peer, không chứng minh có ba thiết bị độc lập.
 
 Vào **Host** để xem hạn mức 64 MiB, thu hồi từng bản hoặc **Thu hồi mọi bản sao**. Thu hồi có hiệu lực ngay. Rời trang cũng xóa bản sao và quyền đã chọn trong tab. Tệp không tự lưu vào thư viện cá nhân hay thư mục tải xuống. Người khác có thể đã giữ một bản. Tệp vượt qua kiểm tra vẫn có thể chứa mã độc.
 

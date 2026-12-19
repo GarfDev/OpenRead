@@ -6,6 +6,8 @@ OpenRead is a peer-to-peer book catalog and downloader. The browser client fits 
 
 > Discovery is on by default. To opt out, choose **Hosts → Community relay → Forget relay and turn off discovery**. To avoid the first connection, open the file with `#invite` while offline. Relays and peers can see your IP. Search recipients can record your terms. Use synthetic files for tests and check distribution rights before seeding. [Disclaimer](DISCLAIMER.md)
 
+For a first search on this device, leave the search field empty and select **Try sample**, then **Read**. The sample title stays on your device. Discovery runs separately.
+
 ## Try OpenRead on two computers
 
 1. Download [OpenRead.html](https://github.com/GarfDev/OpenRead/releases/latest/download/OpenRead.html) on both computers. [Verify the file](CONTRIBUTING.md#verify-a-download) before opening it in desktop Chrome. No installation or host setup is required.

@@ -6,6 +6,12 @@
 
 > OpenRead joins a public network automatically. Peers, Nostr relays and STUN servers may see your IP. Check your rights to download and redistribute each book separately. [Disclaimer](../DISCLAIMER.md)
 
+## Read a sample
+
+With an empty search field and no filters, select **Try sample**. Press **Enter** on the selected title or choose **Read**. Choose **File details** for the filename and checksum. **Escape** returns to the results.
+
+The automatic sample search stays local. Editing the query restores ordinary search and its privacy rules. Discovery runs independently. **Share publicly** makes the sample available to peers until you stop seeding or close the tab. The sample files use the language selected when you open the app.
+
 ## Try it with a friend
 
 1. Use **Invite** to send the app to a second device. The HTML copy excludes your books, settings and history. Both devices join the public network.

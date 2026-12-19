@@ -143,6 +143,8 @@ try {
     await p.waitForSelector('html[data-ready=true]')
   }
   await reload()
+  await p.click('#searchButton')
+  assert.equal(await p.textContent('#searchButton'), 'Read')
   const [sample] = await Promise.all([
     p.waitForEvent('download'),
     p.locator('#rows tr[data-id] .primary').first().click(),
@@ -157,6 +159,8 @@ try {
   await p.check('#rights')
   await p.click('#publish')
   await p.waitForSelector('#upload', { state: 'hidden' })
+  assert.equal(await p.inputValue('#query'), '')
+  assert.equal(await p.textContent('#searchButton'), 'Try sample')
   const title = p.locator('#rows .title').filter({ hasText: 'Personal' })
   for (const reopen of [false, true]) {
     if (reopen) {
@@ -173,6 +177,8 @@ try {
     assert.match(await p.textContent('#toggle'), /I have permission/)
     assert(await p.isVisible('#remove'))
     assert(await p.isHidden('#story'))
+    assert.equal(await p.textContent('#story'), '')
+    assert(await p.isVisible('#copyNotice'))
   }
   // Simulate an ambiguous pre-upgrade record and switch language before reopening.
   await p.evaluate(async () => {

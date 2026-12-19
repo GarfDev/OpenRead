@@ -17,8 +17,7 @@ export const vietnamese = {
   'Turning off discovery stops transfers and catalog checks across reloads.':
     'Tắt tìm peer sẽ dừng truyền tệp và kiểm tra danh mục, kể cả khi tải lại.',
   'Forget relay and turn off discovery': 'Quên relay và tắt tìm peer',
-  'Hosts and volunteers can see searches of 3–192 characters.':
-    'Host và người hỗ trợ tìm kiếm có thể thấy từ khóa dài 3–192 ký tự.',
+  'File details': 'Thông tin tệp',
   Share: 'Chia sẻ',
   Invite: 'Mời bạn',
   Filters: 'Bộ lọc',

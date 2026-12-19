@@ -55,6 +55,7 @@ import { joinRoom, getRelaySockets } from 'trystero'
 import { createCommunity } from './community.js'
 
 const library = new Catalog()
+const stories = new Map()
 const { books: catalog, local, seeds, samples, sources: peers } = library
 let job
 const replicas = createReplicas({
@@ -129,7 +130,8 @@ const renderCatalog = createCatalogView(library, {
   details,
   saveFile,
   ask,
-  onQuery(immediate, composing) {
+  onQuery(immediate, composing, sample) {
+    sampleSearch = !!sample
     composingQuery = !!composing
     searchNetwork(immediate)
   },
@@ -258,7 +260,7 @@ try {
   /* Remote hosts must use HTTPS. */
 }
 
-let pendingSearch, composingQuery
+let pendingSearch, composingQuery, sampleSearch
 function candidatesChanged() {
   pendingSearch?.updateMore()
 }
@@ -275,12 +277,25 @@ function stopSearch() {
 }
 $('searchMore').onclick = () => pendingSearch?.run(true)
 
+function searchPrivacy() {
+  show('searchPrivacy', sampleSearch || (relay !== null && navigator.onLine))
+  text(
+    'searchPrivacy',
+    sampleSearch
+      ? t('This sample is on your device.', 'Mẫu này có sẵn trên máy.')
+      : t(
+          'Hosts and peers may see searches of 3–192 characters.',
+          'Host và peer có thể thấy từ khóa dài 3–192 ký tự.',
+        ),
+  )
+}
+
 function searchNetwork(immediate = false) {
-  const term = $('query').value.trim().toLowerCase()
+  const term = sampleSearch ? '' : $('query').value.trim().toLowerCase()
   const normalized = isbn13(term) || term
   const length = Array.from(normalized).length
   const query = !composingQuery && length >= 3 && length <= 192 ? normalized : ''
-  show('searchPrivacy', relay !== null && navigator.onLine)
+  searchPrivacy()
   if (pendingSearch?.query === query && !(immediate && pendingSearch.signal.aborted)) {
     if (query) pendingSearch.refresh(immediate)
     return
@@ -880,7 +895,7 @@ function network() {
       ? t('Reconnecting…', 'Đang kết nối lại…')
       : t('Connecting…', 'Đang kết nối…')
   }
-  show('searchPrivacy', relay !== null && navigator.onLine)
+  searchPrivacy()
   text('networkDetails', amount(relays, 'relay', 'relay'))
   if (status.dataset.state !== state) status.dataset.state = state
   if (status.textContent !== label) status.textContent = label
@@ -1059,6 +1074,12 @@ function details(id) {
   const replica = replicas.entries.get(id)
   const copies = replicas.copies(b)
   text('bookName', bookTitle(b))
+  // Only built-in story text can appear inline. Never render a downloaded file.
+  const sample = samples.has(id) && stories.has(id)
+  text('story', sample ? stories.get(id) : '')
+  show('story', sample)
+  $('fileDetails').open = !sample
+  $('fileDetails').querySelector('summary').hidden = !sample
   text('fileName', t('File name · ', 'Tên tệp · ') + b.name)
   text(
     'info',
@@ -1068,10 +1089,10 @@ function details(id) {
       ' · ' +
       fmt(b.size) +
       ' · ' +
-      Math.ceil(b.size / CHUNK) +
-      t(' pieces · ', ' phần · ') +
-      (seed + Number(replica?.state === 'ready' && rtc.connected)) +
-      t(' sources · ', ' nguồn · ') +
+      amount(Math.ceil(b.size / CHUNK), 'piece', 'phần') +
+      ' · ' +
+      amount(seed + Number(replica?.state === 'ready' && rtc.connected), 'source', 'nguồn') +
+      ' · ' +
       leech +
       t(' downloading', ' đang tải'),
   )
@@ -1121,7 +1142,7 @@ function details(id) {
       )
     $('details').close()
   }
-  show('copyNotice', !!file)
+  show('copyNotice', !!file && !sample)
   show('save', !!file || (available && !job))
   $('save').onclick = () => {
     $('details').close()
@@ -1138,7 +1159,7 @@ function details(id) {
       seeds.has(id)
         ? t('Stop seeding', 'Dừng seed')
         : samples.has(id)
-          ? t('Seed sample', 'Seed truyện mẫu')
+          ? t('Share publicly', 'Chia sẻ công khai')
           : t('I have permission · Seed and remember', 'Tôi có quyền chia sẻ · Seed và ghi nhớ'),
     )
     $('toggle').onclick = async () => {
@@ -1353,8 +1374,10 @@ async function start() {
       ),
     )
   } else relay = preference
-  for (const [title, content] of sampleStories())
-    await addLocal(new File([content], title + '.txt'), true)
+  for (const [title, content] of sampleStories()) {
+    const book = await addLocal(new File([content], title + '.txt'), true)
+    stories.set(book.id, content)
+  }
   try {
     for await (const saved of savedBooks()) {
       if (!saved) {
