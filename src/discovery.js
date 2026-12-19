@@ -86,8 +86,10 @@ export function createDiscovery({
     return true
   }
   // The initial hint describes the same route, even when it arrives after a hit.
-  const revision = (peer) =>
-    peer.routeKey ?? peer.textCoverage ?? peer.coverage ?? peer.request ?? peer
+  const revision = (peer, cursor) =>
+    cursor?.term && peer.textVersion
+      ? (peer.textRouteKey ?? peer.textCoverage ?? peer)
+      : (peer.routeKey ?? peer.coverage ?? peer.request ?? peer)
   const nextProbe = new WeakMap()
   // Recovery and interactive searches spend the same allowance at the receiver.
   async function paced(peer, send) {
@@ -111,7 +113,7 @@ export function createDiscovery({
     }
   }
   function eligible(cursor, peer, manual) {
-    const state = cursor.seen.get(revision(peer))
+    const state = cursor.seen.get(revision(peer, cursor))
     if (!state) return true
     if (state === 'refused') return manual
     if (state !== 'unhinted') return false
@@ -129,7 +131,7 @@ export function createDiscovery({
       stale = []
     for (const [id, peer] of direct) {
       if (!peer.volunteer) continue
-      const key = revision(peer)
+      const key = revision(peer, cursor)
       if (cursor && !eligible(cursor, peer, manual)) {
         const last = cursor.replies.get(id)
         if (!manual || last?.key !== key || !last.after) continue
@@ -150,10 +152,16 @@ export function createDiscovery({
         targets.map(async (target) => {
           const peer = direct.get(target)
           if (closed || signal.aborted || !peer?.volunteer) return
-          const key = revision(peer)
+          const key = revision(peer, cursor)
           return paced(peer, async () => {
             const current = direct.get(target)
-            if (closed || signal.aborted || !current?.volunteer || revision(current) !== key) return
+            if (
+              closed ||
+              signal.aborted ||
+              !current?.volunteer ||
+              revision(current, cursor) !== key
+            )
+              return
             const timeoutMs = Math.floor(until - performance.now())
             if (timeoutMs < 1) return
             const hint = term && current.textVersion ? current.textCoverage : current.coverage
@@ -198,7 +206,7 @@ export function createDiscovery({
           result.status !== 'fulfilled' ||
           !result.value ||
           !peer?.volunteer ||
-          revision(peer) !== result.value.key
+          revision(peer, cursor) !== result.value.key
         )
           continue
         const { key, books } = result.value
@@ -374,7 +382,7 @@ export function createDiscovery({
     const live = new Map()
     for (const [target, { key, books }] of cursor.replies) {
       const peer = direct.get(target)
-      if (!peer?.volunteer || revision(peer) !== key) {
+      if (!peer?.volunteer || revision(peer, cursor) !== key) {
         cursor.replies.delete(target)
         continue
       }

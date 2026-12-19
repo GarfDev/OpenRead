@@ -216,7 +216,7 @@ export function createPeerNetwork({
       if (!active() || !peer || !(mask instanceof Uint8Array) || mask.length !== ROUTING_BYTES)
         return
       if (peer.coverage?.every((byte, i) => byte === mask[i])) return
-      if (peer.coverage && !peer.textVersion) peer.routeKey = {}
+      if (peer.coverage) peer.routeKey = {}
       peer.coverage = mask
       if (peer.volunteer) onVolunteers()
     })
@@ -232,7 +232,7 @@ export function createPeerNetwork({
       )
         return
       if (peer.textCoverage?.every((value, i) => value === mask[i])) return
-      if (peer.textCoverage) peer.routeKey = {}
+      if (peer.textCoverage) peer.textRouteKey = {}
       peer.textCoverage = mask
       onVolunteers()
     })
@@ -322,6 +322,7 @@ export function createPeerNetwork({
           accepts && state.providers === 1 && goodHash(state.providerKey)
             ? state.providerKey
             : undefined,
+        textRouteKey: textVersion ? (previous.textRouteKey ?? {}) : undefined,
         routeKey: accepts ? (sameRoute ? previous.routeKey : {}) : undefined,
         indexed,
         shards,

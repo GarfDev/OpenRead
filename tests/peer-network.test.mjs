@@ -711,3 +711,20 @@ test('a refused text page offers one explicit retry instead of automatic retries
   assert(!discovery.hasMore())
   assert.equal(calls, 2)
 })
+
+test('digest lookups follow the file hint even when the peer supports text pages', async (t) => {
+  const { room, discovery, controller, reply, asked } = await routed(t, { a: 'unknown' })
+  const { catalog: list, routing, textRouting } = room.actions
+  list.message({ items: [], volunteer: true, indexVersion: 1, textVersion: 1 }, peer)
+  routing.message(new Uint8Array(1024), peer)
+  textRouting.message(new Uint8Array(1024), peer)
+  const run = () => discovery.search(book.id, controller.signal, 'resume')
+  reply(() => (asked.length === 1 ? [] : [book]))
+  assert.equal(await run(), 0)
+  routing.message(new Uint8Array(1024).fill(255), peer)
+  assert(discovery.hasMore())
+  assert.equal(await run(), 1)
+  textRouting.message(new Uint8Array(1024).fill(255), peer)
+  assert.equal(await run(), 1)
+  assert.equal(asked.length, 2)
+})
