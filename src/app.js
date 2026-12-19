@@ -1048,12 +1048,13 @@ $('publish').onclick = async () => {
     $('publish').disabled = false
   }
 }
-async function toggleSeed(id) {
-  if (!library.setSharing(id, !seeds.has(id)))
+async function setSeed(id, share) {
+  if (!library.setSharing(id, share))
     return warn(t('The limit is 50 seeded books.', 'Đã đủ 50 tệp đang seed.'))
+  const stopped = !share && forgetSharing(id)
   announce()
   render()
-  if (!seeds.has(id)) await forgetSharing(id)
+  if (stopped) await stopped
   else if (!samples.has(id)) await persist(id)
 }
 function saveFile(id) {
@@ -1162,8 +1163,9 @@ function details(id) {
           ? t('Share publicly', 'Chia sẻ công khai')
           : t('I have permission · Seed and remember', 'Tôi có quyền chia sẻ · Seed và ghi nhớ'),
     )
+    const share = !seeds.has(id)
     $('toggle').onclick = async () => {
-      await toggleSeed(id)
+      await setSeed(id, share)
       $('details').close()
     }
     $('remove').onclick = async () => {

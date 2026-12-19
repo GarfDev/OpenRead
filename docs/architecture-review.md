@@ -81,7 +81,9 @@ A saved personal file matching a bundled story must remain withdrawn after reloa
 
 Check late routing hints before and after the 300 ms request boundary. The first hint must preserve valid hits. Subsequent changes must respect the request budget and withdrawal. Test bad manifests with a healthy second source and durable pin aliases. Simulate pressure during a Rust index rebuild and require a current catalog, immediate denial of removed pieces and recovery on rescan. The [cold entry comparison](capacity.md#cold-entry-in-029) met the ordinary p95 target under favorable conditions. Slower connections, ambiguous terms and misses can take longer.
 
-## 0.30.0 · First search and reading
+## 0.30 · First search and reading
+
+The 0.30.0 tag is retained for reproducibility. Its downloads were held after a reload during withdrawal restored a saved seed. For 0.30.1, interrupt the database write after Stop seeding, reload and check both the restored permission and the source count on another reader. Repeat for a personal copy matching a sample and for an unrelated file. See [browser storage](../SECURITY.md#browser-storage).
 
 Keep the book list, paper colors, type and familiar controls. The empty search form offers a local sample. Only the built-in text can appear inline. Opening a story must never enroll a reader as a source. Check the outgoing search count against a typed query, restore the privacy notice on edits and verify that filters cannot open a hidden story. Keep file information accessible and personal files separate. Test phone, tablet and desktop layouts with the same stories and synthetic editions in both languages and themes.
 

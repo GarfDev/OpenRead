@@ -180,6 +180,21 @@ try {
     assert.equal(await p.textContent('#story'), '')
     assert(await p.isVisible('#copyNotice'))
   }
+  // Simulate closing the page before the IndexedDB write can even start.
+  await p.click('#toggle')
+  await p.waitForSelector('#details', { state: 'hidden' })
+  await reload()
+  await title.click()
+  assert.equal(await p.textContent('#toggle'), 'Stop seeding')
+  await p.evaluate(() => {
+    globalThis.indexedDB.open = () => ({})
+    document.querySelector('#toggle').click()
+    document.querySelector('#toggle').click() // Repeating Stop must never grant permission.
+  })
+  await reload()
+  await title.click()
+  assert.match(await p.textContent('#toggle'), /I have permission/)
+  console.log('PASS interrupted withdrawal prevents automatic sharing')
   // Simulate an ambiguous pre-upgrade record and switch language before reopening.
   await p.evaluate(async () => {
     const db = await new Promise((resolve, reject) => {

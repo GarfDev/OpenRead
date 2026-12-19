@@ -1,7 +1,7 @@
 // Run the standalone HTML unchanged. Only signaling sockets and ICE configuration
 // are isolated. No HTTP requests to the host or public relays are permitted.
 import { WebSocketServer } from 'ws'
-import { chromium } from 'playwright-core'
+import { launchChrome } from '../fixtures/private-relay.mjs'
 import { verifyEvent } from 'nostr-tools/pure'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
@@ -80,8 +80,10 @@ try {
   )
   for (let i = 0; i < 155; i++)
     await writeFile(join(dir, 'other-' + i + '.txt'), 'Unrelated entry ' + i)
-  browser = await chromium.launch({ channel: 'chrome', args: ['--disable-background-networking'] })
+  browser = await launchChrome()
   const page = await browser.newPage()
+  // Only the fixture's fake device is visible. Gather loopback candidates in Chrome.
+  await page.context().grantPermissions(['microphone'])
   page.setDefaultTimeout(32000)
   page.on('pageerror', (e) => errors.push(e.message))
   if (trace) page.on('console', (msg) => console.log(msg.text().slice(0, 120)))

@@ -1,5 +1,6 @@
 import {
   CHUNK,
+  goodHash,
   publicBook,
   makeTransfer,
   acceptPiece,
@@ -36,12 +37,40 @@ function storage(operation, database = 'openread-p2p-v3') {
   })
 }
 
+// Require both the saved grant and a synchronously removable flag. A reload
+// can discard the IndexedDB transaction before even its open callback runs.
+const seedKey = (id) => 'openread.seed.' + id
+
+function revoke(id) {
+  try {
+    localStorage.removeItem(seedKey(id))
+  } catch {
+    // Still attempt the IndexedDB update when browser settings block storage.
+  }
+}
+
+function rememberSeed(id) {
+  try {
+    localStorage.setItem(seedKey(id), '1')
+    return true
+  } catch {
+    return false
+  }
+}
+
 export async function saveBook({ books, local, seeds }, id) {
   const book = books.get(id)
   const file = local.get(id)
+  const remembered = seeds.has(id) && rememberSeed(id)
   const put = (data) =>
     storage((store) =>
-      store.put({ ...book, file: data, sharing: seeds.has(id), sharingVersion: 2 }),
+      store.put({
+        ...book,
+        file: data,
+        sharing: remembered && seeds.has(id),
+        sharingVersion: 2,
+        requiresFlag: true,
+      }),
     )
   try {
     await put(file)
@@ -51,9 +80,11 @@ export async function saveBook({ books, local, seeds }, id) {
     const bytes = await file.arrayBuffer()
     if (local.get(id) === file) await put(bytes)
   }
+  if (seeds.has(id) && !remembered) throw new Error('Sharing preference unavailable')
 }
 
 export function stopSharing(id) {
+  revoke(id)
   return storage((store) => {
     const request = store.get(id)
     request.onsuccess = () => {
@@ -63,7 +94,10 @@ export function stopSharing(id) {
   })
 }
 
-export const removeBook = (id) => storage((store) => store.delete(id))
+export function removeBook(id) {
+  revoke(id)
+  return storage((store) => store.delete(id))
+}
 
 // Through 0.28, stopping a personal copy of a bundled story could leave sharing
 // enabled on disk. Pin both languages' original digests even if stories change.
@@ -83,14 +117,25 @@ export async function* savedBooks() {
   for (const id of ids) {
     const record = await storage((store) => {
       const request = store.get(id)
-      if (oldSamples.has(id))
-        request.onsuccess = () => {
-          const row = request.result
-          if (row?.sharing === true && row.sharingVersion !== 2) {
-            row.sharing = false
-            store.put(row)
+      request.onsuccess = () => {
+        const row = request.result
+        if (row?.sharing !== true || !goodHash(id)) return
+        if (oldSamples.has(id) && row.sharingVersion !== 2) {
+          row.sharing = false
+        } else if (!row.requiresFlag) {
+          // Migrate a saved grant before enabling the Stop button.
+          row.sharing = rememberSeed(id)
+          row.requiresFlag = true
+        } else {
+          try {
+            if (localStorage.getItem(seedKey(id)) === '1') return
+          } catch {
+            // Without both records the file stays private.
           }
+          row.sharing = false
         }
+        store.put(row)
+      }
       return request
     })
     if (!record) continue
