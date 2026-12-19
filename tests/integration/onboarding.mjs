@@ -137,6 +137,70 @@ try {
     (await readFile(await download.path())).equals(html),
     'Shared copy must be byte-identical to the app',
   )
+  // Replacing a bundled story with identical bytes must not bypass Stop seeding.
+  const reload = async () => {
+    await p.reload()
+    await p.waitForSelector('html[data-ready=true]')
+  }
+  await reload()
+  const [sample] = await Promise.all([
+    p.waitForEvent('download'),
+    p.locator('#rows tr[data-id] .primary').first().click(),
+  ])
+  await p.click('#add')
+  await p.setInputFiles('#file', {
+    name: 'Personal.txt',
+    mimeType: 'text/plain',
+    buffer: await readFile(await sample.path()),
+  })
+  await p.check('#remember')
+  await p.check('#rights')
+  await p.click('#publish')
+  await p.waitForSelector('#upload', { state: 'hidden' })
+  const title = p.locator('#rows .title').filter({ hasText: 'Personal' })
+  for (const reopen of [false, true]) {
+    if (reopen) {
+      await p.click('#toggle')
+      await p.waitForSelector('#details', { state: 'hidden' })
+      await reload()
+    }
+    await title.click()
+    assert.equal(await p.textContent('#toggle'), 'Stop seeding')
+    await p.click('#toggle')
+    await p.waitForSelector('#details', { state: 'hidden' })
+    await reload()
+    await title.click()
+    assert.match(await p.textContent('#toggle'), /I have permission/)
+    assert(await p.isVisible('#remove'))
+    assert(await p.isHidden('#story'))
+  }
+  // Simulate an ambiguous pre-upgrade record and switch language before reopening.
+  await p.evaluate(async () => {
+    const db = await new Promise((resolve, reject) => {
+      const open = globalThis.indexedDB.open('openread-p2p-v3')
+      open.onsuccess = () => resolve(open.result)
+      open.onerror = () => reject(open.error)
+    })
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction('books', 'readwrite')
+      const store = tx.objectStore('books')
+      const request = store.getAll()
+      request.onsuccess = () => {
+        const row = request.result.find((book) => book.name === 'Personal.txt')
+        delete row.sharingVersion
+        store.put({ ...row, sharing: true })
+      }
+      tx.oncomplete = resolve
+      tx.onabort = () => reject(tx.error)
+    })
+    db.close()
+  })
+  await p.keyboard.press('Escape')
+  await p.selectOption('#language', 'vi')
+  await reload()
+  await title.click()
+  assert.match(await p.textContent('#toggle'), /Tôi có quyền/)
+  console.log('PASS personal copy of a sample stays withdrawn after reload')
   await p.route('https://example.invalid/**', (r) =>
     r.fulfill({ body: html, contentType: 'text/html;charset=utf-8' }),
   )

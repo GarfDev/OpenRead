@@ -910,13 +910,9 @@ function clearEdition() {
   $('editionFields').open = false
   for (const input of $('editionFields').querySelectorAll('input')) input.value = ''
 }
-$('example').onclick = async () => {
+$('example').onclick = () => {
   clearEdition()
-  const texts = await Promise.all(
-    [...samples].map(
-      async (id) => catalog.get(id).name.slice(0, -4) + '\n\n' + (await local.get(id).text()),
-    ),
-  )
+  const texts = sampleStories().map(([title, content]) => title + '\n\n' + content)
   example = new File(
     [texts.join('\n\n———\n\n')],
     t('OpenRead – Three Short Stories.txt', 'OpenRead – Ba truyện ngắn.txt'),
@@ -1042,10 +1038,8 @@ async function toggleSeed(id) {
     return warn(t('The limit is 50 seeded books.', 'Đã đủ 50 tệp đang seed.'))
   announce()
   render()
-  if (!samples.has(id)) {
-    if (seeds.has(id)) await persist(id)
-    else await forgetSharing(id)
-  }
+  if (!seeds.has(id)) await forgetSharing(id)
+  else if (!samples.has(id)) await persist(id)
 }
 function saveFile(id) {
   const link = document.createElement('a')

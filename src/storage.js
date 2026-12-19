@@ -40,7 +40,9 @@ export async function saveBook({ books, local, seeds }, id) {
   const book = books.get(id)
   const file = local.get(id)
   const put = (data) =>
-    storage((store) => store.put({ ...book, file: data, sharing: seeds.has(id) }))
+    storage((store) =>
+      store.put({ ...book, file: data, sharing: seeds.has(id), sharingVersion: 2 }),
+    )
   try {
     await put(file)
   } catch (err) {
@@ -63,12 +65,34 @@ export function stopSharing(id) {
 
 export const removeBook = (id) => storage((store) => store.delete(id))
 
+// Through 0.28, stopping a personal copy of a bundled story could leave sharing
+// enabled on disk. Pin both languages' original digests even if stories change.
+const oldSamples = new Set([
+  '11b74ee5e9dc52b889460a2128736be0c349f6fe5bdfc3a5ba9aa6da870a80e7',
+  '239bb5dc6ce5b8079c6af86c1acdf78a06cf1e16e3bf490a7d3c2d2b05cdffe0',
+  '38a0aab62e59c5d0b6ab7720de4ae04b3f013e1fff7536c278f37ed9ed140039',
+  'a051587082fd2ab67e2f91641b601937d42945e9d0f7286916c21acf5a03aff6',
+  '8371351fa47aa62705354816c6aab5479721e4d4f4e1f4d3808aa021f6735099',
+  '45daec300e1a08332006d64ffd9f5aeb3671633c9d7cbcf138b4cbb1f3d03cef',
+])
+
 // Stored data may come from an older client. Revalidate each record separately
 // so that one corrupt file cannot prevent recovery of the remaining books.
 export async function* savedBooks() {
   const ids = await storage((store) => store.getAllKeys())
   for (const id of ids) {
-    const record = await storage((store) => store.get(id))
+    const record = await storage((store) => {
+      const request = store.get(id)
+      if (oldSamples.has(id))
+        request.onsuccess = () => {
+          const row = request.result
+          if (row?.sharing === true && row.sharingVersion !== 2) {
+            row.sharing = false
+            store.put(row)
+          }
+        }
+      return request
+    })
     if (!record) continue
     let saved = null
     try {

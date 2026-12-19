@@ -9,6 +9,19 @@ const { id } = book
 const connected = { connected: true }
 const filters = { view: 'all', sort: 'published', direction: -1, language: 'en' }
 
+test('a personal file replacing a sample with the same bytes has its own sharing choice', () => {
+  const catalog = new Catalog()
+  catalog.addVerified(book, file, { sample: true })
+  assert(catalog.samples.has(id))
+  assert(!catalog.seeds.has(id))
+  const personal = { ...book, name: 'Personal.txt' }
+  catalog.addVerified(personal, file, { share: true })
+  assert(!catalog.describe(personal, connected).sample)
+  assert(!catalog.samples.has(id))
+  assert(catalog.setSharing(id, false))
+  assert.deepEqual(catalog.announcement().books, [])
+})
+
 test('reading a piece requires a complete local copy, consent and a valid index', async () => {
   const catalog = new Catalog()
   assert.equal(catalog.setSharing(id, true), false)

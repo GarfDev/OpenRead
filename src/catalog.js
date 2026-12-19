@@ -22,6 +22,7 @@ export class Catalog {
     this.books.set(book.id, book)
     this.local.set(book.id, file)
     if (sample) this.samples.add(book.id)
+    else this.samples.delete(book.id)
     this.setSharing(book.id, share)
   }
 
