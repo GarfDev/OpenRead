@@ -92,7 +92,7 @@ export function createDiscovery({
       : (peer.routeKey ?? peer.coverage ?? peer.request ?? peer)
   const nextProbe = new WeakMap()
   // Recovery and interactive searches spend the same allowance at the receiver.
-  async function paced(peer, send) {
+  function queueProbe(peer) {
     const connection = peer.request ?? peer
     const previous = nextProbe.get(connection)
     let release
@@ -102,15 +102,7 @@ export function createDiscovery({
         release = resolve
       }),
     )
-    if (previous) {
-      const wait = (await previous) - performance.now()
-      if (wait >= 0) await new Promise((resolve) => setTimeout(resolve, Math.floor(wait) + 1))
-    }
-    try {
-      return await send()
-    } finally {
-      release(performance.now() + REQUEST_GAP)
-    }
+    return { previous, release }
   }
   function eligible(cursor, peer, manual) {
     const state = cursor.seen.get(revision(peer, cursor))
@@ -153,7 +145,14 @@ export function createDiscovery({
           const peer = direct.get(target)
           if (closed || signal.aborted || !peer?.volunteer) return
           const key = revision(peer, cursor)
-          return paced(peer, async () => {
+          const slot = queueProbe(peer)
+          let sent = false
+          try {
+            if (slot.previous) {
+              const wait = (await slot.previous) - performance.now()
+              if (wait >= 0)
+                await new Promise((resolve) => setTimeout(resolve, Math.floor(wait) + 1))
+            }
             const current = direct.get(target)
             if (
               closed ||
@@ -168,6 +167,7 @@ export function createDiscovery({
             const retry = cursor?.seen.get(key) === 'refused'
             cursor?.seen.set(key, hint || retry ? 'done' : 'unhinted')
             const options = { target, signal, timeoutMs }
+            sent = true
             if (term && peer.textVersion) {
               const previous = cursor.replies.get(target)
               const after = previous?.key === key ? previous.after : ''
@@ -194,7 +194,10 @@ export function createDiscovery({
             if (performance.now() > until || !Array.isArray(raw) || raw.length > LIMIT) return
             const books = readSummaries(raw)
             if (books) return { key, books }
-          })
+          } finally {
+            // Only a request that reached the transport spends a search slot.
+            slot.release(sent ? performance.now() + REQUEST_GAP : -Infinity)
+          }
         }),
       )
       if (closed || signal.aborted) return

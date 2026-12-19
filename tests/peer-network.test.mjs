@@ -728,3 +728,25 @@ test('digest lookups follow the file hint even when the peer supports text pages
   assert.equal(await run(), 1)
   assert.equal(asked.length, 2)
 })
+
+test('canceled searches in line behind recovery do not renew the cooldown', async (t) => {
+  const { discovery, reply, asked, controller } = await routed(t, { a: true })
+  let clock = 0
+  t.mock.method(performance, 'now', () => clock)
+  t.mock.method(globalThis, 'setTimeout', (resolve, ms) => {
+    clock += ms
+    queueMicrotask(resolve)
+  })
+  const held = Promise.withResolvers()
+  reply((_, query) => (query === book.id ? held.promise : [book]))
+  const recovery = discovery.recover(book.id, controller.signal)
+  const old = new AbortController()
+  const canceled = discovery.search('stale', old.signal)
+  old.abort()
+  const result = discovery.search('test', controller.signal)
+  held.resolve([])
+  await Promise.all([recovery, canceled])
+  assert.equal(await result, 1)
+  assert.equal(asked.length, 2)
+  assert.equal(clock, 301)
+})
