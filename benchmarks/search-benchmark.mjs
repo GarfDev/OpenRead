@@ -62,7 +62,16 @@ try {
           await new Promise((resolve) => setTimeout(resolve, 0))
           const before = performance.now()
           query.value = i % 2 ? 'book 0000000' : 'book'
+          // Include any typing delay and the completed render in the measurement.
+          const updated = new Promise((resolve) => {
+            const observer = new globalThis.MutationObserver(() => {
+              observer.disconnect()
+              resolve()
+            })
+            observer.observe(document.getElementById('rows'), { childList: true })
+          })
           query.dispatchEvent(new Event('input'))
+          await updated
           void document.body.offsetHeight
           const elapsed = performance.now() - before
           if (i >= 3) times.push(elapsed)

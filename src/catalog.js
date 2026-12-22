@@ -9,7 +9,6 @@ export class Catalog {
   books = new Map()
   local = new Map()
   seeds = new Set()
-  samples = new Set()
   sources = new Map()
   // Retain only a bounded history of unavailable listings. Live sources stay searchable.
   #offline = new Set()
@@ -17,12 +16,10 @@ export class Catalog {
 
   // Call only after the complete file has passed screening. A download can
   // finish after another action took the last seed slot.
-  addVerified(book, file, { share = false, sample = false } = {}) {
+  addVerified(book, file, { share = false } = {}) {
     this.#offline.delete(book.id)
     this.books.set(book.id, book)
     this.local.set(book.id, file)
-    if (sample) this.samples.add(book.id)
-    else this.samples.delete(book.id)
     this.setSharing(book.id, share)
   }
 
@@ -41,7 +38,6 @@ export class Catalog {
     this.#ordered = null
     this.seeds.delete(id)
     this.local.delete(id)
-    this.samples.delete(id)
   }
 
   announcement(wanted = '') {
@@ -175,7 +171,6 @@ export class Catalog {
       partialCount: partial.length,
       rustSources,
       local: this.local.has(id),
-      sample: this.samples.has(id),
     }
   }
 
@@ -197,7 +192,7 @@ export class Catalog {
     }
     const terms = searchTerms(query || '')
     const digest = goodHash(query)
-    const partial = terms.length === 1 && /^[0-9a-f]+$/.test(query)
+    const partial = terms.length === 1 && /^[0-9a-f]{8,63}$/.test(query)
     return this.#ordered.rows.filter((row) => {
       if (
         digest
@@ -219,12 +214,13 @@ export class Catalog {
       row.searchText = searchText(book)
       rows.push(row)
     }
-    const byName = new Intl.Collator(language).compare
+    const byName = new Intl.Collator(language, { numeric: true }).compare
     return rows.sort((a, b) => {
-      if (sort === 'name') return direction * byName(bookTitle(a), bookTitle(b))
+      if (sort === 'name')
+        return direction * byName(bookTitle(a), bookTitle(b)) || a.id.localeCompare(b.id)
       const result =
         sort === 'published' ? byDate(a, b, direction) : direction * (a[sort] - b[sort])
-      return result || byName(bookTitle(a), bookTitle(b))
+      return result || byName(bookTitle(a), bookTitle(b)) || a.id.localeCompare(b.id)
     })
   }
 }

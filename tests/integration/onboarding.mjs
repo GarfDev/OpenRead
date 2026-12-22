@@ -76,16 +76,13 @@ try {
     assert(await p.locator('#hosts').evaluate((d) => d.scrollWidth <= d.clientWidth))
     await p.click('#hosts [data-close]')
     await p.click('#add')
-    assert(await p.isHidden('#picked'))
-    await p.click('#example')
-    await p.waitForSelector('#picked:visible')
-    assert.match(await p.textContent('#picked'), vi ? /Ba truyện ngắn/ : /Three Short Stories/)
+    assert.equal(await p.locator('#example, #picked, #story, #rows tr').count(), 0)
     await p.setInputFiles('#file', {
       name: 'local.txt',
       mimeType: 'text/plain',
       buffer: Buffer.from('test'),
     })
-    assert(await p.isHidden('#picked'))
+    assert.equal(await p.inputValue('#bookTitle'), 'local')
     await p.click('#upload [data-close]')
   }
   console.log('PASS offline responsibility notice in English and Vietnamese at 320px')
@@ -137,30 +134,28 @@ try {
     (await readFile(await download.path())).equals(html),
     'Shared copy must be byte-identical to the app',
   )
-  // Replacing a bundled story with identical bytes must not bypass Stop seeding.
+  // Legacy fixture. A personal copy with a former built-in digest is still user data.
+  const legacy = Buffer.from(
+    'An left a maple leaf between two pages when she returned the book.\n\nThe next season it came back with a red blossom and a note.\n\n“Thank you for the autumn. Here is my summer.”',
+  )
   const reload = async () => {
     await p.reload()
     await p.waitForSelector('html[data-ready=true]')
   }
   await reload()
-  await p.click('#searchButton')
-  assert.equal(await p.textContent('#searchButton'), 'Read')
-  const [sample] = await Promise.all([
-    p.waitForEvent('download'),
-    p.locator('#rows tr[data-id] .primary').first().click(),
-  ])
+  assert.equal(await p.locator('#rows tr').count(), 0)
   await p.click('#add')
   await p.setInputFiles('#file', {
     name: 'Personal.txt',
     mimeType: 'text/plain',
-    buffer: await readFile(await sample.path()),
+    buffer: legacy,
   })
   await p.check('#remember')
   await p.check('#rights')
   await p.click('#publish')
   await p.waitForSelector('#upload', { state: 'hidden' })
   assert.equal(await p.inputValue('#query'), '')
-  assert.equal(await p.textContent('#searchButton'), 'Try sample')
+  assert.equal(await p.textContent('#searchButton'), 'Search')
   const title = p.locator('#rows .title').filter({ hasText: 'Personal' })
   for (const reopen of [false, true]) {
     if (reopen) {
@@ -176,8 +171,7 @@ try {
     await title.click()
     assert.match(await p.textContent('#toggle'), /I have permission/)
     assert(await p.isVisible('#remove'))
-    assert(await p.isHidden('#story'))
-    assert.equal(await p.textContent('#story'), '')
+    assert.equal(await p.locator('#story').count(), 0)
     assert(await p.isVisible('#copyNotice'))
   }
   // Simulate closing the page before the IndexedDB write can even start.
@@ -213,7 +207,7 @@ try {
   await p.setInputFiles('#file', {
     name: 'Renamed.txt',
     mimeType: 'text/plain',
-    buffer: await readFile(await sample.path()),
+    buffer: legacy,
   })
   await p.check('#remember')
   await p.check('#rights')
@@ -249,7 +243,7 @@ try {
   await reload()
   await title.click()
   assert.match(await p.textContent('#toggle'), /Tôi có quyền/)
-  console.log('PASS personal copy of a sample stays withdrawn after reload')
+  console.log('PASS legacy copy stays withdrawn after reload')
   await p.route('https://example.invalid/**', (r) =>
     r.fulfill({ body: html, contentType: 'text/html;charset=utf-8' }),
   )

@@ -2,21 +2,21 @@
 
 [Download OpenRead.html](https://github.com/GarfDev/OpenRead/releases/latest/download/OpenRead.html) · [Tiếng Việt](vi.md) · [Privacy](../SECURITY.md) · [Developer guide](../README.md)
 
-[Verify the HTML checksum](../CONTRIBUTING.md#verify-a-download) before opening a release file. Open the saved HTML file in desktop Chrome. It includes three sample stories you can download offline. Use your usual reader to open downloaded books.
+[Verify the HTML checksum](../CONTRIBUTING.md#verify-a-download) before opening a release file. Open the saved HTML file in desktop Chrome. Saved books remain available offline. Use your usual reader to open downloaded books.
 
 > OpenRead joins a public network automatically. Peers, Nostr relays and STUN servers may see your IP. Check your rights to download and redistribute each book separately. [Disclaimer](../DISCLAIMER.md)
 
-## Read a sample
+## Find a book
 
-With an empty search field and no filters, select **Try sample**. Press **Enter** on the selected title or choose **Read**. Choose **File details** for the filename and checksum. **Escape** returns to the results.
+Type a title, author or ISBN. Press **Enter** to focus the first result. **×** clears the query and keeps the filters.
 
-The automatic sample search stays local. Editing the query restores ordinary search and its privacy rules. Discovery runs independently. **Share publicly** makes the sample available to peers until you stop seeding or close the tab. The sample files use the language selected when you open the app.
+All dates are included by default, even unknown ones. On phones, open **Filters** to narrow results by genre, date, format or source status. Choose a sort field beside the result count and use the arrow to reverse it. **Reset** clears the query and filters and restores newest first.
 
 ## Try it with a friend
 
 1. Use **Invite** to send the app to a second device. The HTML copy excludes your books, settings and history. Both devices join the public network.
-2. On the first device, choose **Share → Use the sample collection**. Confirm permission, select **Start seeding** and keep the tab open.
-3. On the second device, search for **Three Short Stories** and select **Download**. Leave the sharing box unchecked for a download only. If the sender used Vietnamese, search for **Ba truyện ngắn**.
+2. On the first device, choose **Share** and select a file you may distribute. Confirm permission, select **Start seeding** and keep the tab open.
+3. On the second device, search for its title and select **Download**. Leave the sharing box unchecked for a download only.
 
 ![A browser downloads pieces from two peers, verifies the EPUB and offers to share the complete file.](flow.svg)
 

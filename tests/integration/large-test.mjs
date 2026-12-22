@@ -52,7 +52,7 @@ async function browserCheck(engine, origin, id) {
     await page.goto(origin)
     await page.locator('#catalogProgress').filter({ hasText: '1 / 21' }).waitFor()
     assert.equal(await page.isVisible('#total'), false)
-    assert.equal(await page.locator('#rows tr[data-id]').count(), 3)
+    assert.equal(await page.locator('#rows tr[data-id]').count(), 0)
     hold.resolve()
     await page.locator('#pageNumber').filter({ hasText: '1 / 11' }).waitFor()
     assert.deepEqual(pages, ['/openread/v2/catalog', '/openread/v2/catalog-stream'])
@@ -64,7 +64,7 @@ async function browserCheck(engine, origin, id) {
     await page.click('#prevPage')
     await page.fill('#query', 'bo')
     await page.fill('#query', 'book-')
-    assert.equal(await page.textContent('#pageNumber'), '1 / 10')
+    await page.locator('#pageNumber').filter({ hasText: '1 / 10' }).waitFor()
     await Promise.all([
       page.waitForResponse((r) => r.url().endsWith('/search')),
       page.fill('#query', 'Synthetic scan'),

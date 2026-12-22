@@ -27,7 +27,7 @@ async function open(n) {
   })
   if (n === 2) await p.context().setOffline(true)
   await p.goto(pathToFileURL(path).href)
-  await wait(p, '#total', '3 books')
+  await wait(p, '#total', '0 books')
   assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   assert.equal(await p.locator('#connect').count(), 0)
   if (n === 2) {
@@ -72,11 +72,14 @@ try {
   await wait(c, row + ' .seed', '2')
   assert.equal(await c.locator(row).count(), 1)
   await a.click('#add')
-  await a.click('#example')
-  await wait(a, '#picked', 'Selected')
+  await a.setInputFiles('#file', {
+    name: 'Orchard.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('Second synthetic title'),
+  })
   await a.check('#rights')
   await a.click('#publish')
-  await wait(c, '#rows', 'Three Short Stories')
+  await wait(c, '#rows', 'Orchard')
   await c.setViewportSize({ width: 1050, height: 850 })
   await c.screenshot({ path: 'preview.png', fullPage: true })
   await c.selectOption('#theme', 'dark')

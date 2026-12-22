@@ -139,6 +139,43 @@
     form > * {
       height: 35px;
     }
+    #searchBox {
+      display: flex;
+      position: relative;
+      min-width: 0;
+      flex: 1;
+    }
+    #query::-webkit-search-cancel-button {
+      display: none;
+    }
+    #query:not(:placeholder-shown) {
+      padding-right: 44px;
+    }
+    #clearQuery {
+      position: absolute;
+      inset: 0 0 0 auto;
+      width: 44px;
+      font-size: 20px;
+    }
+    #activeFilters {
+      display: none;
+    }
+    #summary {
+      column-gap: 8px;
+    }
+    #sorting {
+      display: flex;
+      margin-left: auto;
+    }
+    #sortField {
+      padding: 4px;
+      max-width: 46vw;
+      font-size: inherit;
+    }
+    #sortDirection {
+      min-width: 36px;
+      font-size: 18px;
+    }
     form button {
       font-weight: bold;
       white-space: nowrap;
@@ -368,12 +405,6 @@
         bold 24px Georgia,
         serif;
       margin: 0;
-    }
-    #story {
-      font:
-        1.125rem/1.55 Georgia,
-        serif;
-      white-space: pre-line;
     }
     dialog h3 {
       font-size: 15px;
@@ -687,12 +718,10 @@
       font-variant-numeric: tabular-nums;
       margin: 8px 0 0;
     }
-    #hosts details button,
-    #example {
+    #hosts details button {
       margin: 4px 0;
     }
-    #hosts .link,
-    #example {
+    #hosts .link {
       background: none;
       border: none;
       text-decoration: underline;
@@ -704,6 +733,11 @@
       margin-right: 6px;
     }
     @media (max-width: 675px), (pointer: coarse) and (max-width: 1024px) {
+      header:has(#filterToggle[aria-expanded='false']) #activeFilters:not([hidden]) {
+        display: block;
+        overflow-wrap: anywhere;
+        margin-top: 6px;
+      }
       #filterToggle + button {
         border-left: 1px solid #beac96;
       }
@@ -904,6 +938,8 @@
       summary,
       .sort,
       #preferences select,
+      #sortField,
+      #sortDirection,
       #metadata :is(input, select),
       #filters select,
       dialog label:has(input[type='checkbox']),
@@ -1050,14 +1086,17 @@
     </svg>
     <h1>OpenRead</h1>
     <form id="search">
-      <input
-        type="search"
-        id="query"
-        aria-label="Find books"
-        placeholder="Title, author, ISBN"
-        aria-describedby="searchPrivacy"
-        autocomplete="off"
-      /><button class="primary" id="searchButton">Search</button>
+      <div id="searchBox">
+        <input
+          type="search"
+          id="query"
+          aria-label="Find books"
+          placeholder="Title, author, ISBN"
+          aria-describedby="searchPrivacy"
+          autocomplete="off"
+        /><button type="button" id="clearQuery" aria-label="Clear search" hidden>×</button>
+      </div>
+      <button class="primary" id="searchButton">Search</button>
     </form>
     <small id="searchPrivacy" hidden></small>
     <small id="searchScope" role="status"></small>
@@ -1074,9 +1113,7 @@
       >
       <label
         >Release date<select id="release">
-          <option value="new">Newest first</option>
-          <option value="any" hidden>Any date</option>
-          <option value="old">Oldest first</option>
+          <option value="any">Any date</option>
           <option value="range">Date range…</option>
           <option value="unknown">Unknown date</option>
         </select></label
@@ -1102,6 +1139,7 @@
       ><label>To <input type="date" id="until" max="9999-12-31" /></label>
     </div>
 
+    <small id="activeFilters" hidden></small>
     <div class="links">
       <button id="filterToggle" aria-controls="filters range" aria-expanded="false">Filters</button>
       <button id="add" aria-label="Share a book">Share</button>
@@ -1129,8 +1167,17 @@
     <p id="notice" role="alert"></p>
     <div id="summary" class="line">
       <span id="catalogProgress" role="status" hidden></span><span id="total"></span>
-      <button id="reset" class="link" hidden>Clear filters</button>
       <span id="stats"></span>
+      <button id="reset" class="link" hidden>Reset</button>
+      <div id="sorting">
+        <select id="sortField" aria-label="Sort by">
+          <option value="published">Published</option>
+          <option value="name">Book title</option>
+          <option value="size">Size</option>
+          <option value="seed">Sources</option>
+          <option value="leech">Downloading</option></select
+        ><button id="sortDirection" type="button" aria-label="Descending">↓</button>
+      </div>
     </div>
     <div id="list">
       <table>
@@ -1166,7 +1213,7 @@
       <button id="nextPage">Next</button>
     </div>
     <div id="moreHosts" class="links" hidden></div>
-    <footer><span id="version">OpenRead · v1.0.0 · MIT</span></footer>
+    <footer><span id="version">OpenRead · v1.0.1 · MIT</span></footer>
   </main>
   <dialog id="disclaimer" aria-labelledby="disclaimerTitle">
     <h2 id="disclaimerTitle" tabindex="-1" autofocus>Your responsibilities</h2>
@@ -1343,7 +1390,7 @@
   <dialog id="gettingStarted">
     <h2>Finding and sharing books</h2>
     <ul>
-      <li>The three sample stories and saved books are available offline.</li>
+      <li>Saved books are available offline.</li>
       <li>
         OpenRead reconnects automatically. Peers, Nostr relays and STUN servers may see your IP.
       </li>
@@ -1369,10 +1416,7 @@
       </button>
     </div>
     <p id="fileInvite">Send the HTML file. Its local address only works on this device.</p>
-    <p>
-      The file contains only OpenRead and three sample stories. Your books, history and settings
-      stay here.
-    </p>
+    <p>This file contains only OpenRead. Your books, history and settings stay here.</p>
     <div class="tools">
       <a id="appFile" class="primary" download="OpenRead.html">Download OpenRead.html</a
       ><button data-close>Close</button>
@@ -1385,8 +1429,6 @@
       copies.
     </p>
     <input type="file" id="file" aria-label="Choose a book" />
-    <button id="example">Use the sample collection</button>
-    <p id="picked" role="status" hidden></p>
     <details>
       <summary>Supported formats</summary>
       <small id="formats"></small>
@@ -1438,13 +1480,11 @@
   </dialog>
   <dialog id="details" aria-labelledby="bookName">
     <h2 id="bookName"></h2>
-    <p id="story" hidden></p>
-    <details id="fileDetails" open>
-      <summary hidden>File details</summary>
+    <div>
       <p id="fileName"></p>
       <p id="info"></p>
       <small id="hash"></small>
-    </details>
+    </div>
     <div class="tools">
       <button data-close>Close</button><button id="save" class="primary" hidden>Download</button>
       <button id="toggle" hidden></button><button id="remove" hidden>Remove local copy</button>

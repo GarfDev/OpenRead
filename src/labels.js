@@ -17,7 +17,6 @@ export const vietnamese = {
   'Turning off discovery stops transfers and catalog checks across reloads.':
     'Tắt tìm peer sẽ dừng truyền tệp và kiểm tra danh mục, kể cả khi tải lại.',
   'Forget relay and turn off discovery': 'Quên relay và tắt tìm peer',
-  'File details': 'Thông tin tệp',
   Share: 'Chia sẻ',
   Invite: 'Mời bạn',
   Filters: 'Bộ lọc',
@@ -77,9 +76,7 @@ export const vietnamese = {
   'All genres': 'Tất cả thể loại',
   Uncategorized: 'Chưa phân loại',
   'Release date': 'Ngày phát hành',
-  'Newest first': 'Mới nhất trước',
   'Any date': 'Mọi ngày',
-  'Oldest first': 'Cũ nhất trước',
   'Date range…': 'Khoảng ngày…',
   'Unknown date': 'Chưa rõ ngày',
   Format: 'Định dạng',
@@ -92,7 +89,13 @@ export const vietnamese = {
   'Waiting for sources': 'Chờ nguồn',
   From: 'Từ',
   To: 'đến',
-  'Clear filters': 'Xóa bộ lọc',
+  Reset: 'Đặt lại',
+  'Clear search': 'Xóa từ khóa',
+  'Sort by': 'Sắp xếp theo',
+  Published: 'Phát hành',
+  Size: 'Dung lượng',
+  Sources: 'Nguồn',
+  Downloading: 'Đang tải',
   'Invite a friend': 'Mời bạn',
   'Cancel download': 'Hủy tải',
   'Download progress': 'Tiến độ tải',
@@ -110,7 +113,6 @@ export const vietnamese = {
   'Copy link': 'Sao chép link',
   'Download OpenRead.html': 'Tải OpenRead.html',
   Close: 'Đóng',
-  'Use the sample collection': 'Dùng tuyển tập 3 truyện mẫu',
   'Choose a book': 'Chọn sách',
   'I have permission to share this copy.': 'Tôi có quyền chia sẻ bản này.',
   Cancel: 'Hủy',
@@ -141,8 +143,7 @@ export const vietnamese = {
     'Peer có thể thấy IP và tìm sách bạn chia sẻ trong tab này.',
   Save: 'Lưu',
   'Finding and sharing books': 'Tìm và chia sẻ sách',
-  'The three sample stories and saved books are available offline.':
-    'Bạn có thể tải ba truyện mẫu và sách đã lưu khi ngoại tuyến.',
+  'Saved books are available offline.': 'Bạn có thể mở sách đã lưu khi ngoại tuyến.',
   'OpenRead reconnects automatically. Peers, Nostr relays and STUN servers may see your IP.':
     'OpenRead tự kết nối lại khi có mạng. Peer, relay Nostr và máy chủ STUN có thể thấy IP của bạn.',
   'Sources counts advertised full copies. Downloading counts people currently getting the file. Downloads resume automatically when missing pieces become available.':
@@ -155,8 +156,8 @@ export const vietnamese = {
     'Người nhận sẽ tham gia mạng công khai. Bất kỳ ai kết nối với bạn đều có thể tải sách bạn seed.',
   'Send the HTML file. Its local address only works on this device.':
     'Hãy gửi tệp HTML. Đường dẫn cục bộ chỉ dùng được trên máy bạn.',
-  'The file contains only OpenRead and three sample stories. Your books, history and settings stay here.':
-    'Tệp HTML chỉ chứa ứng dụng và ba truyện mẫu. Sách riêng, lịch sử và cài đặt của bạn vẫn ở trên máy.',
+  'This file contains only OpenRead. Your books, history and settings stay here.':
+    'Tệp chỉ chứa OpenRead. Sách, lịch sử và cài đặt vẫn ở trên máy bạn.',
   'Up to 250 MiB. Peers can keep the file, its name, metadata and hashes. You cannot recall copies.':
     'Tối đa 250 MiB. Peer có thể giữ tệp, tên, thông tin sách và mã băm. Bạn không thể thu hồi bản đã gửi.',
   'Save and seed again when I reopen OpenRead.': 'Lưu và seed lại khi tôi mở OpenRead.',

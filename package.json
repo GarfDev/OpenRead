@@ -12,7 +12,7 @@
     "test:network": "npm run build && node tests/integration/test.mjs",
     "check": "prettier --check . && npm run lint && npm test && npm run build",
     "lint": "eslint .",
-    "test:ui": "npm run build && node tests/integration/onboarding.mjs && node tests/integration/download-check.mjs && node tests/integration/ux-test.mjs",
+    "test:ui": "npm run build && node tests/integration/onboarding.mjs && node tests/integration/download-check.mjs && node tests/integration/ux-test.mjs && node tests/integration/search-test.mjs",
     "test:ipad": "npm run build && node tests/integration/ipad.mjs",
     "test:large": "npm run build && cargo build --release --locked --manifest-path host/Cargo.toml && node tests/integration/large-test.mjs",
     "test:host": "cargo build --locked --manifest-path host/Cargo.toml && node tests/integration/host-test.mjs",
@@ -39,7 +39,7 @@
     "puppeteer-core": "26.3.0",
     "ws": "8.23.3"
   },
-  "version": "1.0.0",
+  "version": "1.0.1",
   "license": "MIT",
   "description": "Browser-based, peer-to-peer library for redistributable books",
   "engines": {

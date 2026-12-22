@@ -1,6 +1,8 @@
 # Architecture review and release gates
 
-Register revision 14 · core baseline `2f90140` (0.30.1)
+Register revision 15 · core baseline `33d80d5` (1.0.0)
+
+The 1.0.1 reader replaces the 0.30 guided story with a catalog of saved and peer-sourced books. It never deletes or hides user files by name or digest. The legacy consent check for identical content still applies. Date filters and sort order are independent.
 
 OpenRead can keep serving a verified file after its original host leaves. Three independent conditions determine whether a **new** reader can obtain it. Someone must retain an authorized copy, both parties need a shared way to meet, and ICE must find a usable path. A search listing proves none of these. An existing transfer surviving a relay outage proves only that its established path still works.
 

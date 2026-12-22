@@ -6,7 +6,6 @@ import { turnServer } from './turn.js'
 import { hostSearch } from './host-search.js'
 import { rtcHosts } from './rtc-hosts.js'
 import { relayPanel } from './relay-panel.js'
-import { sampleStories } from './stories.js'
 import { BlockedFile } from './screen.js'
 import { hostOrigin, parseHosts, observeHost } from './webseeds.js'
 import {
@@ -55,8 +54,7 @@ import { joinRoom, getRelaySockets } from 'trystero'
 import { createCommunity } from './community.js'
 
 const library = new Catalog()
-const stories = new Map()
-const { books: catalog, local, seeds, samples, sources: peers } = library
+const { books: catalog, local, seeds, sources: peers } = library
 let job
 const replicas = createReplicas({
   library,
@@ -130,8 +128,7 @@ const renderCatalog = createCatalogView(library, {
   details,
   saveFile,
   ask,
-  onQuery(immediate, composing, sample) {
-    sampleSearch = !!sample
+  onQuery(immediate, composing) {
     composingQuery = !!composing
     searchNetwork(immediate)
   },
@@ -225,19 +222,17 @@ async function persist(id) {
     )
   }
 }
-async function addLocal(file, sample = false, edition) {
-  const meta = sample
-    ? { genre: 'Truyện ngắn', published: '2026-12-18' }
-    : classification({
-        title: $('bookTitle').value.trim() === bookTitle(file) ? '' : $('bookTitle').value,
-        edition,
-        genre: $('bookGenre').value,
-        published: $('published').value,
-      })
+async function addLocal(file, edition) {
+  const meta = classification({
+    title: $('bookTitle').value.trim() === bookTitle(file) ? '' : $('bookTitle').value,
+    edition,
+    genre: $('bookGenre').value,
+    published: $('published').value,
+  })
   const { book, bytes } = await inspectFile(file)
   file = new File([bytes], file.name)
   const b = { ...book, ...meta }
-  library.addVerified(b, file, { sample, share: !sample })
+  library.addVerified(b, file, { share: true })
   return b
 }
 let findRtc = true
@@ -260,7 +255,7 @@ try {
   /* Remote hosts must use HTTPS. */
 }
 
-let pendingSearch, composingQuery, sampleSearch
+let pendingSearch, composingQuery
 function candidatesChanged() {
   pendingSearch?.updateMore()
 }
@@ -278,20 +273,18 @@ function stopSearch() {
 $('searchMore').onclick = () => pendingSearch?.run(true)
 
 function searchPrivacy() {
-  show('searchPrivacy', sampleSearch || (relay !== null && navigator.onLine))
+  show('searchPrivacy', relay !== null && navigator.onLine)
   text(
     'searchPrivacy',
-    sampleSearch
-      ? t('This sample is on your device.', 'Mẫu này có sẵn trên máy.')
-      : t(
-          'Hosts and peers may see searches of 3–192 characters.',
-          'Host và peer có thể thấy từ khóa dài 3–192 ký tự.',
-        ),
+    t(
+      'Hosts and peers may see searches of 3–192 characters.',
+      'Host và peer có thể thấy từ khóa dài 3–192 ký tự.',
+    ),
   )
 }
 
 function searchNetwork(immediate = false) {
-  const term = sampleSearch ? '' : $('query').value.trim().toLowerCase()
+  const term = $('query').value.trim().toLowerCase()
   const normalized = isbn13(term) || term
   const length = Array.from(normalized).length
   const query = !composingQuery && length >= 3 && length <= 192 ? normalized : ''
@@ -919,47 +912,20 @@ for (const label of genres) {
 }
 for (const btn of document.querySelectorAll('[data-close]'))
   btn.onclick = () => btn.closest('dialog').close()
-let example
 function clearEdition() {
   $('bookAuthor').value = ''
   $('editionFields').open = false
   for (const input of $('editionFields').querySelectorAll('input')) input.value = ''
 }
-$('example').onclick = () => {
-  clearEdition()
-  const texts = sampleStories().map(([title, content]) => title + '\n\n' + content)
-  example = new File(
-    [texts.join('\n\n———\n\n')],
-    t('OpenRead – Three Short Stories.txt', 'OpenRead – Ba truyện ngắn.txt'),
-    {
-      type: 'text/plain',
-    },
-  )
-  $('file').value = ''
-  $('bookTitle').value = bookTitle(example)
-  $('bookGenre').value = 'Truyện ngắn'
-  $('published').value = '2026-12-18'
-  show('picked', true)
-  text('picked', t('Selected ', 'Đã chọn ') + example.name)
-}
 $('file').onchange = () => {
-  if (example) clearEdition()
   const file = $('file').files[0]
   $('bookTitle').value = file && goodFile(file) ? cleanTitle(bookTitle(file)) : ''
-  if (example) {
-    $('bookGenre').value = ''
-    $('published').value = ''
-  }
-  example = null
-  show('picked', false)
 }
 $('add').onclick = () => {
   clearEdition()
   $('bookTitle').value = ''
   $('bookGenre').value = ''
   $('published').value = ''
-  example = null
-  show('picked', false)
   $('remember').checked = false
   $('rights').checked = false
   $('file').value = ''
@@ -972,7 +938,7 @@ const blockedMessage = () =>
     'Đã chặn tệp. Nội dung đáng ngờ, không được hỗ trợ hoặc không thể kiểm tra.',
   )
 $('publish').onclick = async () => {
-  const file = example || $('file').files[0]
+  const file = $('file').files[0]
   if (!goodFile(file))
     return text(
       'problem',
@@ -1033,7 +999,7 @@ $('publish').onclick = async () => {
     return text('problem', t('The limit is 50 seeded books.', 'Đã đủ 50 tệp đang seed.'))
   $('publish').disabled = true
   try {
-    const b = await addLocal(file, false, edition)
+    const b = await addLocal(file, edition)
     if ($('remember').checked) await persist(b.id)
     $('upload').close()
     announce()
@@ -1055,7 +1021,7 @@ async function setSeed(id, share) {
   announce()
   render()
   if (stopped) await stopped
-  else if (!samples.has(id)) await persist(id)
+  else await persist(id)
 }
 function saveFile(id) {
   const link = document.createElement('a')
@@ -1075,12 +1041,7 @@ function details(id) {
   const replica = replicas.entries.get(id)
   const copies = replicas.copies(b)
   text('bookName', bookTitle(b))
-  // Only built-in story text can appear inline. Never render a downloaded file.
-  const sample = samples.has(id) && stories.has(id)
-  text('story', sample ? stories.get(id) : '')
-  show('story', sample)
-  $('fileDetails').open = !sample
-  $('fileDetails').querySelector('summary').hidden = !sample
+
   text('fileName', t('File name · ', 'Tên tệp · ') + b.name)
   text(
     'info',
@@ -1143,7 +1104,7 @@ function details(id) {
       )
     $('details').close()
   }
-  show('copyNotice', !!file && !sample)
+  show('copyNotice', !!file)
   show('save', !!file || (available && !job))
   $('save').onclick = () => {
     $('details').close()
@@ -1153,15 +1114,13 @@ function details(id) {
     else ask(id)
   }
   show('toggle', !!file)
-  show('remove', !!file && !samples.has(id))
+  show('remove', !!file)
   if (file) {
     text(
       'toggle',
       seeds.has(id)
         ? t('Stop seeding', 'Dừng seed')
-        : samples.has(id)
-          ? t('Share publicly', 'Chia sẻ công khai')
-          : t('I have permission · Seed and remember', 'Tôi có quyền chia sẻ · Seed và ghi nhớ'),
+        : t('I have permission · Seed and remember', 'Tôi có quyền chia sẻ · Seed và ghi nhớ'),
     )
     const share = !seeds.has(id)
     $('toggle').onclick = async () => {
@@ -1376,10 +1335,6 @@ async function start() {
       ),
     )
   } else relay = preference
-  for (const [title, content] of sampleStories()) {
-    const book = await addLocal(new File([content], title + '.txt'), true)
-    stories.set(book.id, content)
-  }
   try {
     for await (const saved of savedBooks()) {
       if (!saved) {

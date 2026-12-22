@@ -19,7 +19,7 @@
 
 ## Software and third-party content
 
-The [MIT license](LICENSE) covers OpenRead, its documentation and bundled samples. It grants no rights to third-party books. The authors and contributors do not review every file or control independent peers, relays or hosts.
+The [MIT license](LICENSE) covers OpenRead and its documentation. It grants no rights to third-party books. The authors and contributors do not review every file or control independent peers, relays or hosts.
 
 OpenRead is provided **as is**, without warranty. To the extent permitted by applicable law, the authors and copyright holders disclaim liability for claims or losses arising from use of the software, including user actions, third-party content, data loss and security incidents. Nothing here excludes rights or obligations that applicable law does not allow parties to exclude.
 

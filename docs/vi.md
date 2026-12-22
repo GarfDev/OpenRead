@@ -2,21 +2,21 @@
 
 [Tải OpenRead.html](https://github.com/GarfDev/OpenRead/releases/latest/download/OpenRead.html) · [English](usage.md) · [Quyền riêng tư](../SECURITY.md) · [Tài liệu phát triển](../README.md)
 
-[Đối chiếu mã băm của tệp HTML](../CONTRIBUTING.md#verify-a-download) trước khi mở bản phát hành. Mở tệp HTML bằng Chrome trên máy tính rồi chọn **Tiếng Việt**. Bạn có thể tải ba truyện mẫu ngay cả khi mất mạng. Dùng ứng dụng đọc sách trên máy để mở tệp.
+[Đối chiếu mã băm của tệp HTML](../CONTRIBUTING.md#verify-a-download) trước khi mở bản phát hành. Mở tệp HTML bằng Chrome trên máy tính rồi chọn **Tiếng Việt**. Sách đã lưu vẫn dùng được khi mất mạng. Dùng ứng dụng đọc sách trên máy để mở tệp.
 
 > OpenRead tự kết nối với mạng công khai. Peer, relay Nostr và máy chủ STUN có thể thấy IP của bạn. Quyền tải một cuốn sách chưa chắc đã bao gồm quyền chia sẻ lại. [Trách nhiệm khi sử dụng](../DISCLAIMER.md)
 
-## Đọc thử
+## Tìm và lọc sách
 
-Để trống ô tìm kiếm, bỏ các bộ lọc rồi chọn **Tìm thử**. Bấm **Enter** trên tựa sách vừa chọn hoặc bấm **Đọc**. Mở **Thông tin tệp** để xem tên tệp và mã băm. Bấm **Escape** để trở về kết quả.
+Nhập tên sách, tác giả hoặc ISBN. Có thể gõ tiếng Việt không dấu. **Enter** chọn kết quả đầu tiên. Nút **×** xóa từ khóa và giữ bộ lọc.
 
-Ứng dụng chỉ tìm truyện mẫu trên máy. Khi bạn sửa từ khóa, quy tắc tìm kiếm thông thường áp dụng trở lại. Chức năng tìm peer vẫn hoạt động độc lập. Nếu chọn **Chia sẻ công khai**, bạn cho phép peer tải truyện mẫu đến khi bạn dừng seed hoặc đóng tab. Ngôn ngữ của tệp mẫu được xác định khi mở ứng dụng.
+Mặc định danh sách gồm cả sách chưa rõ ngày phát hành. Trên điện thoại, mở **Bộ lọc** để chọn thể loại, ngày, định dạng và trạng thái nguồn. Chọn cách sắp xếp cạnh số kết quả, bấm mũi tên để đảo chiều. **Đặt lại** xóa từ khóa và bộ lọc, đưa sách mới nhất lên đầu.
 
 ## Thử với hai máy
 
 1. Chọn **Mời bạn** để gửi ứng dụng sang máy thứ hai. Tệp HTML không kèm sách riêng, lịch sử hay cài đặt của bạn. Cả hai máy cùng tham gia mạng công khai.
-2. Trên máy thứ nhất, chọn **Chia sẻ → Dùng tuyển tập 3 truyện mẫu**, xác nhận quyền chia sẻ rồi bấm **Bắt đầu seed**. Giữ tab này mở.
-3. Trên máy thứ hai, tìm **Ba truyện ngắn** rồi bấm **Tải**. Nếu máy thứ nhất dùng tiếng Anh, tìm **Three Short Stories**. Để trống ô chia sẻ nếu bạn chỉ muốn tải về.
+2. Trên máy thứ nhất, chọn **Chia sẻ**, chọn một tệp bạn có quyền chia sẻ, xác nhận rồi bấm **Bắt đầu seed**. Giữ tab này mở.
+3. Trên máy thứ hai, tìm theo tên sách rồi bấm **Tải**. Để trống ô chia sẻ nếu bạn chỉ muốn tải về.
 
 ![Trình duyệt nhận từng phần từ hai peer, kiểm tra tệp EPUB rồi chia sẻ lại nếu bạn đồng ý.](flow.svg)
 

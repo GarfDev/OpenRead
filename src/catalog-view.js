@@ -7,7 +7,6 @@ import { type } from './swarm.js'
 function rowStatus(book, connected) {
   if (book.seeding)
     return connected ? t('Seeding', 'Bạn đang seed') : t('Ready to seed', 'Sẵn sàng seed')
-  if (book.sample) return t('Sample story', 'Truyện mẫu có sẵn')
   if (book.local) return t('Downloaded', 'Đã tải về')
   if (book.downloading) return t('Downloading', 'Đang tải')
   if (book.seed === 1) return t('Only one seed', 'Nguồn duy nhất')
@@ -29,7 +28,7 @@ export function createCatalogView(
 ) {
   let expanded,
     filePage = 0
-  let sampleId
+  let typing
   let sort = 'published'
   let direction = -1
   const pageSize = 100
@@ -47,11 +46,8 @@ export function createCatalogView(
   $('prevPage').onclick = () => go(-1)
   $('nextPage').onclick = () => go(1)
   function render() {
-    if (sampleId && !library.samples.has(sampleId)) {
-      sampleId = undefined
-      $('query').value = ''
-      onQuery()
-    }
+    clearTimeout(typing)
+    show('clearQuery', !!$('query').value)
     const { connected, activeId, disabled } = session()
     const filters = {
       query: isbn13($('query').value.trim()) || $('query').value.trim().toLowerCase(),
@@ -72,7 +68,7 @@ export function createCatalogView(
       !!(
         filters.query ||
         filters.genre ||
-        filters.release !== 'new' ||
+        filters.release !== 'any' ||
         filters.format ||
         filters.view !== 'all' ||
         sort !== 'published' ||
@@ -86,7 +82,6 @@ export function createCatalogView(
       connected,
       activeId,
     })
-    if (sampleId) rows = rows.filter((b) => b.id === sampleId)
     if (ready.length) {
       const ids = new Set(ready.map((b) => b.id))
       rows = rows.map((b) =>
@@ -99,20 +94,21 @@ export function createCatalogView(
         rows = rows.filter((b) => !b.local && !b.available && !b.replica)
       if (sort === 'seed') rows.sort((a, b) => direction * (a.seed - b.seed))
     }
-    const search = $('searchButton')
-    search.textContent = sampleId
-      ? rows.length
-        ? t('Read', 'Đọc')
-        : t('Show', 'Hiện mẫu')
-      : $('reset').hidden && library.samples.size
-        ? t('Try sample', 'Tìm thử')
-        : t('Search', 'Tìm kiếm')
-    if (sampleId)
-      search.setAttribute(
-        'aria-label',
-        rows.length ? t('Read sample', 'Đọc mẫu') : t('Show sample', 'Hiện mẫu'),
+    const activeFilters = ['genre', 'release', 'type', 'status']
+      .filter((id) => $(id).selectedIndex > 0)
+      .map((id) =>
+        id === 'release' && range && (filters.from || filters.until)
+          ? (filters.from || '…') + ' – ' + (filters.until || '…')
+          : $(id).selectedOptions[0].text,
       )
-    else search.removeAttribute('aria-label')
+    text('activeFilters', activeFilters.join(' · '))
+    show('activeFilters', activeFilters.length > 0)
+    $('sortField').value = sort
+    const ascending = direction === 1
+    text('sortDirection', ascending ? '↑' : '↓')
+    const order = ascending ? t('Ascending', 'Tăng dần') : t('Descending', 'Giảm dần')
+    $('sortDirection').title = order
+    $('sortDirection').setAttribute('aria-label', order)
     for (const btn of document.querySelectorAll('[data-sort]')) {
       const active = btn.dataset.sort === sort
       btn.parentElement.setAttribute(
@@ -131,21 +127,26 @@ export function createCatalogView(
             'Start date must be on or before the end date.',
             'Ngày bắt đầu phải trước hoặc trùng ngày kết thúc.',
           )
-        : sampleId
-          ? t('Sample excluded by filters.', 'Mẫu không khớp bộ lọc.')
+        : activeFilters.length
+          ? t('No matches. Try fewer filters.', 'Không có kết quả. Hãy bớt bộ lọc.')
           : !navigator.onLine
-            ? t('Offline. No match on this device.', 'Ngoại tuyến. Không có kết quả trên máy.')
-            : disabled && filters.query
+            ? t(
+                'Offline. No matching books on this device.',
+                'Ngoại tuyến. Không có sách phù hợp trên máy.',
+              )
+            : disabled
               ? t(
-                  'No local match. Discovery is off in Hosts.',
+                  'No local matches. Discovery is off in Hosts.',
                   'Không có trên máy. Tìm peer đang tắt trong mục Host.',
                 )
-              : filters.query && !library.sources.size
-                ? t(
-                    'No local match. Looking for sources…',
-                    'Không tìm thấy trên máy. Đang tìm nguồn…',
-                  )
-                : t('No matching books.', 'Không có sách phù hợp.'),
+              : !library.sources.size
+                ? t('Looking for sources…', 'Đang tìm nguồn sách…')
+                : filters.query
+                  ? t(
+                      'No matches. Try a shorter title or author name.',
+                      'Không có kết quả. Thử rút gọn tên sách hoặc tác giả.',
+                    )
+                  : t('Search by title, author or ISBN.', 'Tìm theo tên sách, tác giả hoặc ISBN.'),
     )
     const groups = groupBooks(rows)
     text(
@@ -156,7 +157,7 @@ export function createCatalogView(
     text(
       'stats',
       [
-        library.local.size + t(' on device', ' trên máy'),
+        library.local.size ? library.local.size + t(' on device', ' trên máy') : '',
         library.seeds.size + ready.length
           ? library.seeds.size +
             ready.length +
@@ -167,6 +168,7 @@ export function createCatalogView(
         .filter(Boolean)
         .join(' · '),
     )
+    show('stats', !!$('stats').textContent)
     const focused = $('rows').querySelector('button:focus')
     $('rows').replaceChildren()
     show('empty', !rows.length)
@@ -324,20 +326,7 @@ export function createCatalogView(
   }
   $('search').onsubmit = (e) => {
     e.preventDefault()
-    if (sampleId) {
-      if (!$('empty').hidden) {
-        clearFilters()
-        render()
-        $('rows').querySelector('.title')?.focus()
-        return
-      }
-      return details(sampleId)
-    }
-    if ($('reset').hidden && library.samples.size && !$('query').value.trim()) {
-      sampleId = library.samples.values().next().value
-      $('query').value = bookTitle(library.books.get(sampleId))
-    }
-    onQuery(true, false, sampleId)
+    onQuery(true, false)
     render()
     $('rows').querySelector('.title')?.focus()
   }
@@ -346,41 +335,40 @@ export function createCatalogView(
     e.preventDefault()
     $('search').requestSubmit()
   }
-  $('query').oninput = (e) => {
-    sampleId = undefined
+  $('query').oninput = $('query').oncompositionend = (e) => {
+    show('clearQuery', !!e.target.value)
     onQuery(false, e.isComposing)
-    render()
+    clearTimeout(typing)
+    if (e.isComposing) return
+    // Coalesce large catalog scans. Enter and clearing the input always render now.
+    if (library.books.size > 500 && e.target.value) typing = setTimeout(render, 100)
+    else render()
   }
-  $('type').onchange = render
-  $('genre').onchange = $('status').onchange = $('from').onchange = $('until').onchange = render
-  $('release').onchange = () => {
-    sort = 'published'
-    direction = $('release').value === 'old' ? 1 : -1
-    render()
-  }
-  function clearFilters() {
-    for (const id of ['genre', 'type', 'from', 'until']) $(id).value = ''
-    $('release').value = 'new'
-    $('status').value = 'all'
-    sort = 'published'
-    direction = -1
-  }
-  $('reset').onclick = () => {
-    clearFilters()
+  for (const id of ['type', 'genre', 'status', 'from', 'until', 'release']) $(id).onchange = render
+  function clearQuery() {
     $('query').value = ''
-    sampleId = undefined
     onQuery()
     render()
     $('query').focus()
   }
+  $('clearQuery').onclick = clearQuery
+  $('reset').onclick = () => {
+    for (const id of ['genre', 'type', 'from', 'until']) $(id).value = ''
+    $('release').value = 'any'
+    $('status').value = 'all'
+    sort = 'published'
+    direction = -1
+    clearQuery()
+  }
+  function orderBy(field) {
+    direction = sort === field ? -direction : field === 'name' ? 1 : -1
+    sort = field
+    render()
+  }
+  $('sortField').onchange = () => orderBy($('sortField').value)
+  $('sortDirection').onclick = () => orderBy(sort)
   for (const btn of document.querySelectorAll('[data-sort]'))
-    btn.onclick = () => {
-      direction = sort === btn.dataset.sort ? -direction : btn.dataset.sort === 'name' ? 1 : -1
-      sort = btn.dataset.sort
-      if (['new', 'old', 'any'].includes($('release').value))
-        $('release').value = sort !== 'published' ? 'any' : direction === 1 ? 'old' : 'new'
-      render()
-    }
+    btn.onclick = () => orderBy(btn.dataset.sort)
 
   return render
 }

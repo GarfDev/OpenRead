@@ -6,13 +6,13 @@ OpenRead is a peer-to-peer book catalog and downloader. The browser client fits 
 
 > Discovery is on by default. To opt out, choose **Hosts → Community relay → Forget relay and turn off discovery**. To avoid the first connection, open the file with `#invite` while offline. Relays and peers can see your IP. Search recipients can record your terms. Use synthetic files for tests and check distribution rights before seeding. [Disclaimer](DISCLAIMER.md)
 
-For a first search on this device, leave the search field empty and select **Try sample**, then **Read**. The sample title stays on your device. Discovery runs separately.
+Search by title, author or ISBN. Results come from saved files and connected sources. Press **Enter** to focus the first result.
 
 ## Try OpenRead on two computers
 
 1. Download [OpenRead.html](https://github.com/GarfDev/OpenRead/releases/latest/download/OpenRead.html) on both computers. [Verify the file](CONTRIBUTING.md#verify-a-download) before opening it in desktop Chrome. No installation or host setup is required.
-2. On the first computer, choose **Share → Use the sample collection**. Confirm permission, select **Start seeding** and keep the tab open.
-3. On the second, search for **Three Short Stories** (or **Ba truyện ngắn** if the first computer uses Vietnamese). Select **Download** and leave sharing unchecked.
+2. On the first computer, choose **Share** and select a file you have permission to distribute. Confirm permission, select **Start seeding** and keep the tab open.
+3. On the second, search for its title. Select **Download** and leave sharing unchecked.
 
 Closing the first tab stops it from seeding. To finish the download, you need a reachable source for each missing piece. Some networks block direct WebRTC connections, and you can optionally add a trusted TURN relay under **Hosts** for new connections. See [Interrupted downloads](docs/usage.md#interrupted-downloads).
 
@@ -150,4 +150,4 @@ See [Contributing](CONTRIBUTING.md) for network tests, tab suspension, iPad chec
 
 ## License
 
-[MIT](LICENSE) covers the code, documentation and sample stories. Dependencies and third-party books retain their own terms.
+[MIT](LICENSE) covers the code and documentation. Dependencies and third-party books retain their own terms.

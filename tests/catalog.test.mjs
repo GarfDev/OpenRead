@@ -9,15 +9,12 @@ const { id } = book
 const connected = { connected: true }
 const filters = { view: 'all', sort: 'published', direction: -1, language: 'en' }
 
-test('a personal file replacing a sample with the same bytes has its own sharing choice', () => {
+test('a renamed file replacing a local copy with the same bytes has its own sharing choice', () => {
   const catalog = new Catalog()
-  catalog.addVerified(book, file, { sample: true })
-  assert(catalog.samples.has(id))
+  catalog.addVerified(book, file)
   assert(!catalog.seeds.has(id))
   const personal = { ...book, name: 'Personal.txt' }
   catalog.addVerified(personal, file, { share: true })
-  assert(!catalog.describe(personal, connected).sample)
-  assert(!catalog.samples.has(id))
   assert(catalog.setSharing(id, false))
   assert.deepEqual(catalog.announcement().books, [])
 })
@@ -196,4 +193,29 @@ test('match terms across public edition fields without treating file hashes as t
   assert.equal(count(id), 1)
   assert.equal(count('kieu aaa'), 0)
   assert.equal(count('kieu 2022'), 0)
+})
+
+test('ordering and short Vietnamese queries are independent of source arrival', () => {
+  const items = ['Đảo 10', 'Đảo 2', 'Đảo 2', 'Mai'].map((title, i) => ({
+    ...book,
+    title,
+    id: ['a', 'b', 'c', 'd'][i].repeat(64),
+    published: i === 3 ? '' : '2024-02-29',
+    edition: { author: i === 3 ? 'An' : 'Nguyễn Hà' },
+  }))
+  for (const input of [items, [...items].reverse()]) {
+    const catalog = new Catalog()
+    for (const item of input) catalog.addVerified(item, file)
+    const keys = (params) =>
+      catalog
+        .rows({ ...filters, ...params }, connected)
+        .map((x) => x.id[0])
+        .join('')
+    assert.equal(keys({ query: 'dao nguyen', sort: 'name', direction: 1 }), 'bca')
+    assert.equal(keys({ query: 'Đảo Hà'.normalize('NFD') }), 'bca')
+    assert.equal(keys({ query: 'ca' }), '')
+    assert.equal(keys({ query: 'cccccccc' }), 'c')
+    assert.equal(keys({ release: 'any', direction: 1 }), 'bcad')
+    assert.equal(keys({ release: 'unknown', sort: 'size' }), 'd')
+  }
 })

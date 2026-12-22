@@ -41,11 +41,17 @@ async function open(engine) {
       notice: document.querySelector('#notice').textContent,
     })),
   )
-  const [sample] = await Promise.all([
+  const buffer = Buffer.from('Local file for ' + engine.name())
+  await p.click('#add')
+  await p.setInputFiles('#file', { name: engine.name() + '.txt', mimeType: 'text/plain', buffer })
+  await p.check('#rights')
+  await p.click('#publish')
+  await p.waitForSelector('#upload', { state: 'hidden' })
+  const [download] = await Promise.all([
     p.waitForEvent('download'),
-    p.locator('#rows .primary').first().click(),
+    p.locator('#rows tr').filter({ hasText: engine.name() }).locator('.primary').click(),
   ])
-  assert((await readFile(await sample.path())).length > 0)
+  assert.deepEqual(await readFile(await download.path()), buffer)
   console.log(engine.name(), 'local download OK')
   return p
 }
