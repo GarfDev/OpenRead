@@ -34,3 +34,9 @@ Read one JSON object. Return one JSON object using these keys. Preserve list ord
 - `sha256` is the lowercase digest of the reassembled content of the native sequence 5 frames. Exclude each frame header.
 
 A mismatch exits nonzero. The example and self-check validate the exercise, not the submitting implementation. Record whether code was independently authored. This subset measures deterministic compatibility only. For runtime evidence record binding, offered and selected operations, verified file size and hash, and the live withdrawal result. A timeout or disconnect cannot establish a successful withdrawal.
+
+The optional [capacity exercise](vectors/allocation.json) is separate from the base answer sheet. For each case assign the next piece using [the reference policy](unified.md#piece-capacity), ignoring the supplied answer. The aggregate window has room. The first eligible offer wins an exact tie. Pipe a JSON list of indices or nulls in case order to the checker. This offline exercise compares scheduling decisions only.
+
+```sh
+python3 -B interop/browser/routing_vectors.py --allocation < protocol/vectors/allocation.json | node protocol/check.mjs --allocation
+```

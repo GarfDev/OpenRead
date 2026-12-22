@@ -81,7 +81,11 @@ export function check(report) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const q = exercises()
   const mode = process.argv[2]
-  if (mode === '--input') console.log(JSON.stringify(q))
+  if (mode === '--allocation') {
+    const expected = vector('allocation').map((row) => row.pick)
+    assert.deepEqual(JSON.parse(readFileSync(0, 'utf8')), expected)
+    console.log('UPP allocation examples match')
+  } else if (mode === '--input') console.log(JSON.stringify(q))
   else if (mode === '--example') console.log(JSON.stringify(reference(q)))
   else {
     check(mode ? JSON.parse(readFileSync(mode, 'utf8')) : reference(q))

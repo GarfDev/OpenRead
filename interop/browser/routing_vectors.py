@@ -14,6 +14,22 @@ def slot_hash(value):
     return h ^ (h >> 13)
 
 
+def allocate(case):
+    """One eligible piece, with spare room in the aggregate reader window."""
+    choices = []
+    for i, offer in enumerate(case['offers']):
+        if not case['eligible'][i]:
+            continue
+        limit = offer.get('pieceSlots')
+        if (browser_operation(offer) != 'lookup' or
+                type(limit) not in (int, float) or limit not in (1, 2, 3, 4)):
+            limit = 4
+        load = case['busy'][i]
+        if load < limit:
+            choices.append((load / limit, i))
+    return min(choices)[1] if choices else None
+
+
 def answers(data):
     def score(peer):
         fraction = slot_hash(f'{peer}:{slot}') / 2**32
@@ -45,4 +61,8 @@ def answers(data):
 
 
 if __name__ == '__main__':
-    print(json.dumps(answers(json.load(sys.stdin))))
+    data = json.load(sys.stdin)
+    if sys.argv[1:] == ['--allocation']:
+        print(json.dumps([allocate(case) for case in data]))
+    else:
+        print(json.dumps(answers(data)))
