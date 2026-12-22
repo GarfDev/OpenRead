@@ -59,6 +59,8 @@ function join(config, id, changed) {
     idleAfter = 0,
     answeredBy,
     searchingSince,
+    retrySearchAt,
+    searchDelay,
     expanded = false,
     stopped = false
   const listeners = new Set()
@@ -543,6 +545,20 @@ function join(config, id, changed) {
     const time = now()
     let dirty = false
     for (const [id, expiry] of seen) if (expiry <= time) seen.delete(id)
+    for (const c of clients)
+      for (const [id, challenge] of c.challenges) if (!fresh(challenge)) c.challenges.delete(id)
+    // A relay can stay open throughout a partition. Retry only the signed
+    // hello, on one approved socket, while a search has no live peers.
+    if (expanded && !live.size && Date.now() >= retrySearchAt) {
+      const route = clients
+        .filter((c) => online(c) && !c.challenges.size)
+        .sort((a, b) => a.published - b.published)[0]
+      if (route) {
+        announce(route, true)
+        searchDelay = Math.min(60000, searchDelay * 2)
+        retrySearchAt = Date.now() + searchDelay
+      }
+    }
     for (const [peer, until] of pending)
       if (until <= Date.now()) {
         pending.delete(peer)
@@ -595,7 +611,11 @@ function join(config, id, changed) {
     expand(value) {
       if (expanded === value) return
       expanded = value
-      if (value) searchingSince = Date.now()
+      if (value) {
+        searchingSince = Date.now()
+        searchDelay = 15000
+        retrySearchAt = searchingSince + searchDelay
+      }
       // A completed search can yield to the selected transfer. Idle peers
       // joining a busy room must not postpone their first ring indefinitely.
       else if (live.size) idleAfter = Date.now() + 3000
