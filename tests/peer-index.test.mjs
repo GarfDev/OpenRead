@@ -69,3 +69,29 @@ test('fallback only searches current volunteer summaries, excluding the requeste
   assert.deepEqual(find(book.id), [])
   assert.deepEqual(find('unrelated'), [])
 })
+
+test('only negotiated sparse masks accept ordered nonzero counters and never truncate dense data', async () => {
+  const { packMask, unpackMask } = await import('../src/peer-index.js')
+  const a = new Uint8Array(1024)
+  assert.equal(packMask(a).length, 1)
+  a[0] = 1
+  a[5] = 127
+  a[1023] = 255
+  const p = packMask(a)
+  assert.equal(p.length, 10)
+  assert.deepEqual(unpackMask(p, true), a)
+  assert(!unpackMask(p, false))
+  assert.deepEqual(unpackMask(a, false), a)
+  for (const invalid of [
+    [],
+    [2],
+    [1, 0],
+    [1, 4, 0, 1],
+    [1, 0, 0, 0],
+    [1, 0, 1, 2, 0, 0, 1],
+    [1, 0, 1, 2, 0, 1, 2],
+  ])
+    assert(!unpackMask(Uint8Array.from(invalid), true))
+  a.fill(1)
+  assert.equal(packMask(a), a)
+})

@@ -1,6 +1,8 @@
 import { buildTextIndex } from './text-index.js'
 import {
   ROUTING_BYTES,
+  packMask,
+  unpackMask,
   assignments,
   buildIndex,
   findNearby,
@@ -177,6 +179,7 @@ export function createPeerNetwork({
       ...current.providers?.capability(),
       ...(current.providers && {
         indexPages: 1,
+        sparseMask: 1,
         ...(settings().publish && { pageSource: true }),
         ...(settings().cache && { pageCache: true }),
         ...(settings().serve && { pageServe: true }),
@@ -218,41 +221,39 @@ export function createPeerNetwork({
       if (!book) throw Error('Book withdrawn')
       return book
     })
-    const routing = session.makeAction('routing')
-    routing.onReceive(({ byteLength }) => byteLength === ROUTING_BYTES)
-    routing.onMessage((mask, { peerId }) => {
-      const peer = direct.get(peerId)
-      if (!active() || !peer || !(mask instanceof Uint8Array) || mask.length !== ROUTING_BYTES)
-        return
-      if (peer.coverage?.every((byte, i) => byte === mask[i])) return
-      if (peer.coverage) peer.routeKey = {}
-      peer.coverage = mask
-      if (peer.volunteer) onVolunteers()
-    })
-    const textRouting = session.makeAction('textRouting')
-    textRouting.onReceive(({ byteLength }) => byteLength === ROUTING_BYTES)
-    textRouting.onMessage((mask, { peerId }) => {
-      const peer = direct.get(peerId)
-      if (
-        !active() ||
-        !peer?.textVersion ||
-        !(mask instanceof Uint8Array) ||
-        mask.length !== ROUTING_BYTES
-      )
-        return
-      if (peer.textCoverage?.every((value, i) => value === mask[i])) return
-      if (peer.textCoverage) peer.textRouteKey = {}
-      peer.textCoverage = mask
-      onVolunteers()
-    })
+    function routeAction(name, field, key) {
+      const action = session.makeAction(name)
+      action.onReceive(({ byteLength }) => byteLength > 0 && byteLength <= ROUTING_BYTES)
+      action.onMessage((bytes, { peerId }) => {
+        const peer = direct.get(peerId)
+        if (!active() || !peer || (name === 'textRouting' && !peer.textVersion)) return
+        const mask = unpackMask(bytes, peer.sparseMask)
+        if (!mask || peer[field]?.every((b, i) => b === mask[i])) return
+        if (peer[field]) peer[key] = {}
+        peer[field] = mask
+        if (peer.volunteer) onVolunteers()
+      })
+      const sent = new WeakMap()
+      return (peer, target, mask) => {
+        const previous = sent.get(peer.request)
+        if (previous && (previous === mask || previous.every((b, i) => b === mask[i]))) return
+        sent.set(peer.request, mask)
+        action.send(peer.sparseMask ? packMask(mask) : mask, { target }).catch(() => {
+          if (sent.get(peer.request) === mask) sent.delete(peer.request)
+        })
+      }
+    }
+    const sendRouting = routeAction('routing', 'coverage', 'routeKey')
+    const sendText = routeAction('textRouting', 'textCoverage', 'textRouteKey')
     let textIndex = buildTextIndex([])
     let index = buildIndex([])
     function publishRoutes(target) {
       if (!active() || !volunteer || !direct.size) return
-      routing.send(index.coverage, target ? { target } : {}).catch(() => {})
-      for (const [id, peer] of direct)
-        if (peer.textVersion && (!target || target === id))
-          textRouting.send(textIndex.coverage, { target: id }).catch(() => {})
+      for (const [id, peer] of direct) {
+        if ((target && id !== target) || !peer.indexed) continue
+        sendRouting(peer, id, index.coverage)
+        if (peer.textVersion) sendText(peer, id, textIndex.coverage)
+      }
     }
     room.reindex = () => {
       index = buildIndex(volunteer ? direct : [])
@@ -327,6 +328,7 @@ export function createPeerNetwork({
         largeFiles,
         compact,
         indexPages: pages ? 1 : undefined,
+        sparseMask: compact && state.sparseMask === 1,
         pageSource: pages && accepts && state.pageSource === true,
         pageCache: pages && accepts && state.pageCache === true,
         pageServe: pages && accepts && state.pageServe === true,
@@ -351,7 +353,11 @@ export function createPeerNetwork({
           postingsChanged(previous, data.books, shards))
       )
         room.reindex()
-      else if (volunteer && textVersion && !previous.textVersion) publishRoutes(peerId)
+      else if (
+        volunteer &&
+        ((indexed && !previous.indexed) || (textVersion && !previous.textVersion))
+      )
+        publishRoutes(peerId)
       if (!!previous.indexed !== indexed || !!previous.textVersion !== textVersion) announce()
       if (previous.volunteer && !accepts) room.discovery.withdraw(peerId)
       if (
@@ -391,7 +397,6 @@ export function createPeerNetwork({
       clearTimeout(recoveryTimer)
       update(peerId, { books: new Map() })
       announce(peerId)
-      publishRoutes(peerId)
     })
     session.onPeerLeave(({ peerId }) => {
       if (!active()) return

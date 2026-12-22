@@ -19,6 +19,33 @@ export function covers(mask, query) {
   return !!(mask?.[bit >>> 3] & (1 << (bit & 7)))
 }
 
+// Peers opt in before receiving sparse routing counters. Dense or legacy
+// masks keep their original wire representation. Empty masks cost one byte.
+export function packMask(mask) {
+  const packed = [1]
+  for (let i = 0; i < ROUTING_BYTES; i++) {
+    if (!mask[i]) continue
+    if (packed.length + 3 >= ROUTING_BYTES) return mask
+    packed.push(i >> 8, i & 255, mask[i])
+  }
+  return Uint8Array.from(packed)
+}
+
+export function unpackMask(bytes, compact) {
+  if (!(bytes instanceof Uint8Array)) return
+  if (bytes.length === ROUTING_BYTES) return bytes
+  if (!compact || bytes[0] !== 1 || bytes.length >= ROUTING_BYTES || bytes.length % 3 !== 1) return
+  const mask = new Uint8Array(ROUTING_BYTES)
+  let previous = -1
+  for (let i = 1; i < bytes.length; i += 3) {
+    const index = bytes[i] * 256 + bytes[i + 1]
+    if (index <= previous || index >= ROUTING_BYTES || !bytes[i + 2]) return
+    mask[index] = bytes[i + 2]
+    previous = index
+  }
+  return mask
+}
+
 // Rendezvous hashing moves only the affected copies when a neighbor leaves.
 export function assignments(ids) {
   const masks = new Map(ids.map((id) => [id, Array(SLOTS).fill('0')]))
