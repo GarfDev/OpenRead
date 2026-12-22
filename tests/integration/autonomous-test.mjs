@@ -425,7 +425,20 @@ try {
     await Promise.all(members.slice(i, Math.min(i + 4, departingCount)).map(join))
     guard()
   }
-  await members[1].p.waitForSelector(row)
+  // Observe the idle departure separately. Keep the assertion but let a
+  // missing idle listing produce a cold and recovery transcript as well.
+  let idleVisible = true
+  try {
+    await members[1].p.waitForSelector(row)
+  } catch (error) {
+    if (error.name !== 'TimeoutError') throw error
+    idleVisible = false
+  }
+  log({
+    idleVisible,
+    staggered,
+    idle: await members[1].p.evaluate(() => globalThis.readerTraffic()),
+  })
   assert(members.slice(0, departingCount).every((m) => m.dials > 0))
   log({
     before: count,
@@ -506,6 +519,7 @@ try {
     assert.deepEqual(errors, [])
     log({ healed: true, visibleMs, verifiedMs: ms(started), verified, isolatedColdMiss: true })
   }
+  assert(idleVisible, 'idle control did not receive the listing before departure')
 } finally {
   await browser?.close()
   relay.close()

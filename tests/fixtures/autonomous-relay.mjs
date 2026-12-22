@@ -125,7 +125,7 @@ export function datagrams(errors) {
   let dropped = 0
   return {
     async register(i, offer, port) {
-      assert(/^[A-Za-z0-9+/]{4,256}$/.test(offer))
+      assert(/^\d{1,24}:[A-Za-z0-9+/]{4,256}$/.test(offer))
       assert(Number.isInteger(port) && port > 1024 && port <= 65535)
       if (!pipes.has(offer)) {
         const socket = createSocket('udp4')
@@ -186,14 +186,49 @@ export function instrument(allowed) {
     typeof data === 'string'
       ? new TextEncoder().encode(data).length
       : (data.byteLength ?? data.size)
+  // Count application frames separately. Neither payloads nor action
+  // arguments enter the log. WS and UDP remain the billing boundary.
+  const byAction = {}
+  function account(data) {
+    let name = 'other'
+    if (data instanceof ArrayBuffer || ArrayBuffer.isView(data)) {
+      const bytes =
+        data instanceof ArrayBuffer
+          ? new Uint8Array(data)
+          : new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
+      if (bytes.length >= 2 && bytes[0] === 3) {
+        if ((bytes[1] & 15) === 2) name = 'bulk'
+        else if (bytes.length >= 36) {
+          const tag = String.fromCharCode(...bytes.subarray(2, 34)).split('\0')[0]
+          if (
+            [
+              'catalog',
+              'routing',
+              'textRouting',
+              'piece',
+              'manifest',
+              'providerPut',
+              'find',
+              'textFind',
+              '@_response',
+            ].includes(tag)
+          )
+            name = tag
+        }
+      }
+    }
+    byAction[name] = (byAction[name] ?? 0) + size(data)
+  }
   function observe(channel) {
     const send = channel.send.bind(channel)
     channel.send = (data) => {
       send(data)
       sent += size(data)
+      account(data)
     }
     channel.addEventListener('message', (e) => {
       received += size(e.data)
+      account(e.data)
     })
     return channel
   }
@@ -211,8 +246,11 @@ export function instrument(allowed) {
           const offer =
             this.localDescription?.type === 'offer' ? this.localDescription : this.remoteDescription
           const token = offer?.sdp.match(/^a=ice-ufrag:(\S+)/m)?.[1]
-          if (!token) return
-          const port = await globalThis.meterPort(token, c.port)
+          // Chrome can use just four characters for the ICE fragment.
+          // Distinguish concurrent offers by their SDP session as well.
+          const sid = offer?.sdp.match(/^o=- (\d+) /m)?.[1]
+          if (!token || !sid) throw Error('missing meter key')
+          const port = await globalThis.meterPort(sid + ':' + token, c.port)
           const init = c.toJSON()
           init.candidate = init.candidate.replace(' ' + c.port + ' typ', ' ' + port + ' typ')
           const candidate = new globalThis.RTCIceCandidate(init)
@@ -258,6 +296,6 @@ export function instrument(allowed) {
         pairs++
       }
     }
-    return { sent, received, pairs, pcs: pcs.length }
+    return { sent, received, pairs, pcs: pcs.length, byAction }
   }
 }
