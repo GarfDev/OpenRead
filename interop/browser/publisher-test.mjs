@@ -145,8 +145,9 @@ try {
     expected,
   ]
   if (native) args.push('--native')
-  child = spawn('python3', ['-BI', reader, ...args], {
-    cwd: dirname(reader),
+  const rust = process.env.OPENREAD_RUST_READER
+  child = spawn(rust ? resolve(rust) : 'python3', rust ? args : ['-BI', reader, ...args], {
+    cwd: rust ? import.meta.dirname : dirname(reader),
     stdio: ['ignore', 'pipe', 'inherit'],
   })
   const exit = once(child, 'exit')

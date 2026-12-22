@@ -1,0 +1,14 @@
+[package]
+name = "openread-rust-reader"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "MIT"
+
+[dependencies]
+base64 = "0.22"
+serde_json = "1"
+sha2 = "0.10"
+tokio = { version = "1", features = ["rt", "macros", "io-util", "time", "process"] }
+unicode-normalization = "0.1"
+uuid = { version = "1", features = ["v4"] }
