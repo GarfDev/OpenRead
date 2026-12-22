@@ -3,7 +3,7 @@ import { defaultRelayUrls } from 'trystero'
 import { finalizeEvent, generateSecretKey, verifyEvent } from 'nostr-tools/pure'
 import { stopKind, stopTags } from './listing-stops.js'
 import { relayWindow, relayBudget } from './relay-rotation.js'
-import { demandGap, demandStart, firstCatalogWait, neighborIds } from './neighbors.js'
+import { demandGap, demandStart, firstCatalogWait, neighborIds, shouldReply } from './neighbors.js'
 
 // The Nostr room and directed topics must use the same kinds as Trystero 0.27.
 function kind(topic) {
@@ -45,6 +45,7 @@ function notice(e) {
 function join(config, id, changed) {
   const key = generateSecretKey()
   const live = new Set()
+  const introduced = new Set()
   const roster = new Map()
   const pending = new Map()
   const seen = new Map()
@@ -163,16 +164,10 @@ function join(config, id, changed) {
 
   function answer(client, event, peer) {
     if (client.answer || live.has(peer)) return
-    // Yield to a live return path, but keep a few independent replies on
-    // the first hello. A silent upstream must not cost a whole retry interval.
-    const following = answeredBy && live.has(answeredBy) && roster.get(answeredBy)?.returned
-    if (following) {
-      const fanout = roster.has(peer) ? 3 : 2
-      if (Math.random() * Math.max(4, roster.size) > fanout) return
-    }
-    // Thin the reply burst in well-connected rooms. The signed hello still
-    // enters our dial roster even if this particular response is skipped.
-    if (live.size > 5 && Math.random() * live.size > 5) return
+    const upstream = live.has(answeredBy) && roster.get(answeredBy)
+    const following = upstream?.returned && upstream.routes.get(client) > now()
+    const repeated = roster.get(peer)?.routes.get(client) > now()
+    if (!shouldReply(following, repeated, roster.size, live.size - introduced.size)) return
     const sub = client.sub
     const wait = Math.max(0, (client.answered ?? 0) + 1000 - Date.now())
     client.answer = setTimeout(
@@ -183,7 +178,9 @@ function join(config, id, changed) {
           )
           if (stopped || client.sub !== sub || live.has(peer) || !fresh(event)) return
           client.answered = Date.now()
-          send(client, topic, JSON.stringify({ peerId: self, response: event.id }))
+          const entry = roster.get(peer)
+          if (entry && send(client, topic, JSON.stringify({ peerId: self, response: event.id })))
+            entry.answered = true
         } catch {
           // A failed topic hash cannot establish a return path.
         } finally {
@@ -505,11 +502,12 @@ function join(config, id, changed) {
     const initiated =
       lastDial?.peerId === peerId && pending.get(peerId) === lastDial.attempt + offerLease
     pending.delete(peerId)
-    if (initiated && roster.get(peerId)?.returned) answeredBy = peerId
+    const entry = roster.get(peerId)
+    if (initiated && entry?.returned) answeredBy = peerId
+    if (!initiated && entry?.answered && entry.defer > Date.now()) introduced.add(peerId)
     if (initiated && !pending.size) {
       // Allow the first catalog to arrive before widening a cold search.
-      const settle =
-        roster.get(peerId)?.returned && live.size === 1 ? Date.now() + firstCatalogWait : 0
+      const settle = entry?.returned && live.size === 1 ? Date.now() + firstCatalogWait : 0
       reschedule(Math.max(settle, lastDial.attempt + demandGap(0, true)))
     }
     changed()
@@ -517,7 +515,13 @@ function join(config, id, changed) {
   room.onPeerLeave(({ peerId }) => {
     if (stopped) return
     live.delete(peerId)
-    if (peerId === answeredBy) answeredBy = undefined
+    introduced.delete(peerId)
+    if (peerId === answeredBy) {
+      answeredBy = undefined
+      // There is no first catalog to wait for if its channel disappeared.
+      if (!live.size && !pending.size && lastDial?.peerId === peerId)
+        nextDial = lastDial.attempt + demandGap(0, true)
+    }
     if (!live.size) idleAfter = 0
     roster.delete(peerId)
     wake()
@@ -556,6 +560,7 @@ function join(config, id, changed) {
     roster.clear()
     pending.clear()
     live.clear()
+    introduced.clear()
     seen.clear()
     return leave()
   }

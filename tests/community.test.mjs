@@ -6,7 +6,7 @@ import { hashTopic } from '@trystero-p2p/core'
 import { finalizeEvent, generateSecretKey, verifyEvent } from 'nostr-tools/pure'
 import { createCommunity } from '../apps/web/community.js'
 import { stopKind, stopTags } from '../apps/web/listing-stops.js'
-import { neighborIds } from '../apps/web/neighbors.js'
+import { demandGap, firstCatalogWait, neighborIds, shouldReply } from '../apps/web/neighbors.js'
 
 const appId = 'openread-p2p-v3'
 const url = 'ws://127.0.0.1:8137'
@@ -490,4 +490,38 @@ test('meeting demand cancels the extra hello even with a fresh reply', async (t)
   net.expand(false)
   await tick(1000)
   assert.equal(events.filter((e) => JSON.parse(e.content).hello).length, 1)
+})
+
+test('yield the first hello only on a working return path, keeping independent retries', (t) => {
+  const random = t.mock.method(Math, 'random', () => 0.1)
+  assert(!shouldReply(true, false, 8, 2))
+  assert(shouldReply(true, true, 8, 2))
+  assert(shouldReply(false, false, 8, 2))
+  random.mock.mockImplementation(() => 0.9)
+  assert(!shouldReply(true, true, 8, 2))
+  assert(!shouldReply(false, false, 8, 8))
+  assert(shouldReply(false, false, 8, 2))
+})
+
+test('a signed reply from a stalled peer leaves the independent route eligible', async (t) => {
+  const { net, sign, receive, events, tick, dials } = await setup(t)
+  net.expand(true)
+  for (const peerId of ids.slice(0, 2))
+    receive(sign({ peerId, response: events[0].id }, true, {}, generateSecretKey()))
+  await tick(350)
+  await tick(0)
+  assert.deepEqual(dials(), [await target(ids[0])])
+  await tick(749)
+  assert.equal(dials().length, 1)
+  await tick(1)
+  await tick(0)
+  assert.deepEqual(dials(), await Promise.all(ids.slice(0, 2).map(target)))
+})
+
+test('only a completed setup without outstanding offers earns the faster search pace', () => {
+  assert.equal(demandGap(1, true), demandGap(1, false))
+  assert.equal(demandGap(1, false), 320)
+  assert(demandGap(2, false) > demandGap(1, false))
+  assert(demandGap(0, true) < demandGap(0, false))
+  assert(firstCatalogWait > demandGap(0, true))
 })
