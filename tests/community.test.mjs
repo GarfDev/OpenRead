@@ -525,3 +525,26 @@ test('only a completed setup without outstanding offers earns the faster search 
   assert(demandGap(0, true) < demandGap(0, false))
   assert(firstCatalogWait > demandGap(0, true))
 })
+
+test('a periodic beacon yields to a directed answer arriving just after the first dial slot', async (t) => {
+  const { net, sign, receive, events, tick, dials } = await setup(t)
+  net.expand(true)
+  receive(sign({ peerId: ids[0], hello: false, nonce: 'periodic' }))
+  await tick(370)
+  await tick(0)
+  assert.deepEqual(dials(), [])
+  receive(sign({ peerId: ids[1], response: events[0].id }, true, {}, generateSecretKey()))
+  await tick(0)
+  await tick(0)
+  assert.deepEqual(dials(), [await target(ids[1])])
+})
+
+test('periodic-only peers still receive a bounded first dial when nobody answers', async (t) => {
+  const { net, sign, receive, tick, dials } = await setup(t)
+  net.expand(true)
+  receive(sign({ peerId: ids[0], hello: false, nonce: 'periodic' }))
+  await tick(350)
+  await tick(350)
+  await tick(0)
+  assert.deepEqual(dials(), [await target(ids[0])])
+})

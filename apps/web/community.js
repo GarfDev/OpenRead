@@ -406,6 +406,11 @@ function join(config, id, changed) {
       entry.defer = 0
     } else if (msg.nonce?.startsWith('or1:') && entry.defer === undefined) {
       entry.defer = Date.now() + 2400 + Math.random() * 1200
+    } else if (msg.hello === false && entry.defer === undefined) {
+      // A periodic broadcast may beat a fresh directed reply by a few ms.
+      // Give the latter one extra slot, without postponing a legacy-only
+      // room on subsequent broadcasts or delaying explicit referrals.
+      entry.defer = joinedAt + 2 * demandStart
     }
     entry.routes.set(client, Math.max(entry.routes.get(client) ?? 0, event.created_at + 90))
     if (!live.has(peer) && !pending.has(peer)) {
