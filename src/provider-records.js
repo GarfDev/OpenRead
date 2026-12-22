@@ -1,4 +1,5 @@
 import { finalizeEvent, generateSecretKey, getPublicKey, verifyEvent } from 'nostr-tools/pure'
+import { listingTag, stopKind, stopTags } from './listing-stops.js'
 import { goodHash } from './swarm.js'
 
 const kind = 20747
@@ -9,9 +10,10 @@ const payload = (peerId, digest, available, seq) =>
 export function createProviderSigner(peerId) {
   if (!validPeer(peerId)) throw TypeError('Invalid peer ID')
   let secret = generateSecretKey()
+  const key = getPublicKey(secret)
   let seq = 0
   return {
-    key: getPublicKey(secret),
+    key,
     sign(digest, available) {
       if (!secret || !Number.isSafeInteger(seq + 1)) throw Error('Provider signer unavailable')
       if (!goodHash(digest) || typeof available !== 'boolean') throw TypeError('Invalid provider')
@@ -21,6 +23,28 @@ export function createProviderSigner(peerId) {
           created_at: Math.floor(Date.now() / 1000),
           tags: [],
           content: payload(peerId, digest, available, ++seq),
+        },
+        secret,
+      )
+    },
+    stop(event) {
+      const record = readProvider(event)
+      if (!secret || !record?.available || record.key !== key || record.peerId !== peerId)
+        throw TypeError('Invalid listing')
+      const time = Math.floor(Date.now() / 1000)
+      return finalizeEvent(
+        { kind: stopKind, created_at: time, tags: stopTags(listingTag(event), time), content: '' },
+        secret,
+      )
+    },
+    signPage(hash) {
+      if (!secret || !goodHash(hash)) throw TypeError('Invalid page hash')
+      return finalizeEvent(
+        {
+          kind: 20748,
+          created_at: Math.floor(Date.now() / 1000),
+          tags: [],
+          content: JSON.stringify(['openread-index-v1', peerId, hash]),
         },
         secret,
       )
