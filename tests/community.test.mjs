@@ -82,7 +82,10 @@ async function setup(t, urls = [url]) {
     )
   const receive = (event, sub = sock.sub) =>
     sock.onmessage({ data: JSON.stringify(['EVENT', sub, event]) })
-  const dials = () => events.filter((e) => e.tags[0][1] !== root).map((e) => e.tags[0][1])
+  const dials = () =>
+    events
+      .filter((e) => e.tags[0][1] !== root && !JSON.parse(e.content).response)
+      .map((e) => e.tags[0][1])
   return {
     net,
     self,
@@ -436,4 +439,15 @@ test('an explicit empty relay selection cannot fall back to defaults', () => {
     )
   }
   assert.deepEqual(net.getRelaySockets(), {})
+})
+
+test('a signed newcomer has time to dial first, then the responder can repair a lost reply', async (t) => {
+  const { sign, receive, tick, dials } = await setup(t)
+  receive(sign({ peerId: ids[0], hello: true, nonce: 'or1:' + 'f'.repeat(24) }))
+  await tick(1100)
+  await tick(1000)
+  assert.equal(dials().length, 0)
+  await tick(2000)
+  await tick(0)
+  assert.equal(dials().length, 1)
 })

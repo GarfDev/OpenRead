@@ -62,9 +62,13 @@ function join(config, id, changed) {
   let clients = []
   const online = (c) => c.sub && c.pipe?.socket?.readyState === 1
 
+  let alarm = Infinity
   function wake() {
-    if (!timer && !stopped)
-      timer = setTimeout(pump, Math.max(expanded ? 0 : 450, nextDial - Date.now()))
+    const due = Math.max(Date.now() + (expanded ? 0 : 450), nextDial)
+    if (stopped || (timer && alarm <= due)) return
+    clearTimeout(timer)
+    alarm = due
+    timer = setTimeout(pump, due - Date.now())
   }
 
   function reschedule(deadline) {
@@ -79,18 +83,31 @@ function join(config, id, changed) {
     const time = Date.now()
     if (!self || !roster.size) return
     const ring = expanded ? null : neighborIds(self, [...live, ...roster.keys()], live.size)
-    let next
+    let next,
+      deferred = Infinity
     for (const [peer, entry] of roster) {
       const requested = entry.signal && !entry.signal.aborted
       if (live.has(peer) || pending.has(peer) || (ring && !ring.has(peer) && !requested)) continue
       if (![...entry.routes].some(([c, expiry]) => expiry > now() && online(c))) continue
+      // Let a modern newcomer initiate. Otherwise every existing neighbor
+      // can start an expensive inbound handshake for the same announcement.
+      if (!requested && entry.defer > time) {
+        deferred = Math.min(deferred, entry.defer)
+        continue
+      }
       if (requested) {
         next = entry
         break
       }
       if (!next || entry.attempt < next.attempt) next = entry
     }
-    if (!next) return
+    if (!next) {
+      if (Number.isFinite(deferred)) {
+        alarm = deferred
+        timer = setTimeout(pump, deferred - time)
+      }
+      return
+    }
     next.signal = null
     next.attempt = time
     pending.set(next.peerId, time + offerLease)
@@ -98,7 +115,8 @@ function join(config, id, changed) {
     for (const [client, expiry] of next.routes)
       if (expiry > now() && online(client)) client.forward(client.root, { peerId: next.peerId })
     lastDial = { peerId: next.peerId, attempt: time }
-    nextDial = time + demandGap(pending.size, false)
+    nextDial =
+      time + Math.max(next.returned && !live.size ? 750 : 0, demandGap(pending.size, false))
     wake()
   }
 
@@ -135,6 +153,9 @@ function join(config, id, changed) {
 
   function answer(client, event, peer) {
     if (client.answer || live.has(peer)) return
+    // Thin the reply burst in well-connected rooms. The signed hello still
+    // enters our dial roster even if this particular response is skipped.
+    if (live.size > 5 && Math.random() * live.size > 5) return
     const sub = client.sub
     const wait = Math.max(0, (client.answered ?? 0) + 1000 - Date.now())
     client.answer = setTimeout(
@@ -342,8 +363,16 @@ function join(config, id, changed) {
       roster.set(peer, entry)
       changed()
     }
+    if (!root) {
+      entry.returned = true
+      entry.defer = 0
+    } else if (msg.nonce?.startsWith('or1:') && entry.defer === undefined) {
+      entry.defer = Date.now() + 2400 + Math.random() * 1200
+    }
     entry.routes.set(client, Math.max(entry.routes.get(client) ?? 0, event.created_at + 90))
-    if (!live.has(peer) && !pending.has(peer)) wake()
+    if (!live.has(peer) && !pending.has(peer)) {
+      wake()
+    }
   }
 
   function retire(client) {
@@ -435,7 +464,11 @@ function join(config, id, changed) {
     const initiated =
       lastDial?.peerId === peerId && pending.get(peerId) === lastDial.attempt + offerLease
     pending.delete(peerId)
-    if (expanded && initiated && !pending.size) reschedule(lastDial.attempt + demandGap(0, true))
+    if (initiated && !pending.size) {
+      // Allow the first catalog to arrive before widening a cold search.
+      const settle = roster.get(peerId)?.returned && live.size === 1 ? Date.now() + 470 : 0
+      reschedule(Math.max(settle, lastDial.attempt + demandGap(0, true)))
+    }
     changed()
   })
   room.onPeerLeave(({ peerId }) => {
