@@ -18,6 +18,8 @@ Closing the first tab stops it from seeding. To finish the download, you need a 
 
 ## Repository map
 
+The [unified peer integration](docs/unified-peer.md) treats volunteer browsers and hosts as equal participants. See the [acceptance ledger](docs/peer-ledger.md) for measured scope and remaining work. This branch retains the previous version labels and has no published build.
+
 | Component                                               | Start here                                                                                      |
 | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
 | [Protocol](protocol/README.md)                          | Browser and host contracts, transport bindings, index pages and shared vectors                  |
@@ -26,7 +28,9 @@ Closing the first tab stops it from seeding. To finish the download, you need a 
 | [JavaScript SDK](packages/sdk-js/README.md)             | Native RTC reader with its own npm lock                                                         |
 | [Independent browser reader](interop/browser/README.md) | Python and Node example, with a separate dependency lock                                        |
 
-The root npm project builds the web app and runs the repository tests. Neither reader package is a runtime dependency of the apps. The host embeds the root HTML at compile time. [Export a component](CONTRIBUTING.md#export-a-component) without installing the full project.
+The [Rust room reader](interop/rust-reader/README.md) can also consume browser data. It uses a Node and Chrome transport adapter. The [portable exercises](protocol/README.md#volunteer-extensions-and-portable-checks) need no product implementation.
+
+The root npm project builds the web app and runs the repository tests. The apps run independently of the SDK and reader examples. The host embeds the root HTML at compile time. [Export a component](CONTRIBUTING.md#export-a-component) without installing the full project.
 
 ## Build a reader
 

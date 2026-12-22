@@ -1,0 +1,76 @@
+# OpenRead · 45 mục nghiệm thu
+
+[Phạm vi và cách tái hiện](unified-peer.md) · [Bộ thử và điều kiện thực địa](peer-trials.md) · [Đặc tả](../protocol/README.md)
+
+**26 đạt trong phạm vi ghi rõ, 14 một phần, 5 chờ điều kiện.** Đây là kết quả cục bộ của nhánh `work/unified-peer`. Chưa phê duyệt phát hành. Mỗi mục có căn cứ và bước tiếp theo. Mục đã đánh dấu không đại diện cho kiểm định an toàn hay kết quả WAN.
+
+Mười mục cũ đã đánh dấu được đối chiếu lại gồm 5, 6, 10, 11, 16, 17, 18, 33, 34, 35. Mốc trước là `04377f0`. Các mã ngắn chỉ lần thêm thay đổi hoặc mốc đo. Bản sản phẩm chốt `b631c6f` bổ sung chào lại khi phân vùng sau các lượt `cd736bc`, `528cab2` và `9e1121c`. Mã đo hiệu năng, định dạng và phần Rust không đổi. Mục không có mã là điều kiện ngoài dự án. Đối chiếu phép đo Chrome theo bảng trong [kết quả](unified-peer.md#measurements), tách lượt không có đường. Giữ đóng các cổng rà soát đang dừng.
+
+## Giao thức chung
+
+- [x] **01 · Thống nhất giao thức giao tiếp giữa Rust host và browser** — Đạt cục bộ. `3c0d605` · Python nhận cùng tệp 524.325 B từ room v3 và RTC v1, kiểm từng mảnh, SHA và rút. Giữ hai binding khi đổi UPP.
+- [x] **02 · Tự công bố năng lực của từng peer** — Đạt cục bộ. `3c0d605`, `e0bd02c` · `upp`, các cờ chỉ mục và `shardWeight` trong catalog hoặc answer tương ứng. Thương lượng lại sau khi kết nối lại.
+- [ ] **03 · Tự phân phối công việc theo tài nguyên được đóng góp** — Một phần. `e0bd02c` · hai chủ mỗi phần, giảm tải cho máy yếu, giới hạn yêu cầu và sửa bản sao. Đo trên máy có tài nguyên khác nhau. Chưa cân tải xuyên hai binding.
+- [ ] **04 · Cho phép mọi implementation tương thích tham gia cung cấp dịch vụ** — Một phần. `cd736bc` · cả Rust và web phục vụ `lookup`. Không có đặc quyền theo loại phần mềm. Cần thêm một bên cung cấp độc lập theo đặc tả.
+
+## Khám phá và kết nối lại
+
+- [x] **05 · Tự tìm peer qua relay** — Đạt cục bộ. `cd736bc` · `rtc-test` tìm lại Rust sau restart, Chrome 100→50 tự tìm sau khi duyệt nhóm. Giữ đối chứng Off khi đổi cấu hình.
+- [x] **06 · Tự chuyển relay khi gặp sự cố** — Đạt cục bộ. `cd736bc` · `leaderless-test --approved` tải 736.000 B qua R2, `community.test` kiểm xoay vòng. Đo thêm trên relay được cho phép ngoài phòng lab.
+- [ ] **07 · Tự học và cập nhật danh sách điểm hẹn đáng tin cậy** — Một phần. `e0bd02c` · chỉ ưu tiên đường phản hồi đã ký trong tập được duyệt. Nhóm tối đa ba địa chỉ tùy chọn, địa chỉ mới vẫn phải được duyệt. Không học URL lạ từ gợi ý.
+- [x] **08 · Phục hồi khi toàn bộ relay mặc định biến mất nhưng vẫn còn điểm hẹn khác có thể tiếp cận** — Đạt cục bộ. `cd736bc` · hai đầu không dùng mặc định, đường A mất, người mới gặp nguồn qua B đã duyệt. Không có điểm hẹn chung thì giữ trạng thái mất kết nối.
+- [ ] **09 · Tự kết nối lại sau khi thiết bị ngủ hoặc đổi mạng** — Một phần. `aab96ae` · `peer-network.test` gộp sự kiện thức, tránh thay kênh khỏe và không mở khi Off. Cần suspend và đổi mạng vật lý.
+
+## Chỉ mục và tìm kiếm
+
+- [x] **10 · Chỉ mục phân tán và Delta Sync** — Đạt cục bộ. `b4817b1` · `index-coverage` giữ 5.400/5.400 kết quả và 100 truy vấn vắng. Kiểm lại khi thay mã hóa hoặc lease.
+- [x] **11 · Tìm theo tên, tác giả, ISBN, ngôn ngữ** — Đạt cục bộ. `cd736bc` · `text-query`, `library`, `rtc-text-test`, mô phỏng 5 ngôn ngữ, ISBN và NFD. Đo độ phủ truy vấn chung ngoài giới hạn trang.
+- [x] **12 · Tự cân bằng các mảnh chỉ mục theo năng lực peer** — Đạt cục bộ. `e0bd02c` · `peer-index.test` và `upp-routing.test` tính lại 64 vị trí theo trọng số. Theo dõi phân bố dưới tải thực.
+- [x] **13 · Tự bổ sung mảnh chỉ mục bị thiếu** — Đạt cục bộ. `b4817b1` · `index-pages.test` và `text-query.test` thay chủ đã rời, sửa trang qua mirror. Thiếu mọi bản hợp lệ vẫn phải chờ.
+- [x] **14 · Hợp nhất kết quả khi các phần mạng kết nối lại** — Đạt cục bộ. `b4817b1` · mô phỏng nối lại, giữ delta và 4.900/4.900 mục sau rút. Đo thêm với phân vùng kéo dài và máy khác.
+- [ ] **15 · Kiểm chứng tìm kiếm trên hàng triệu đầu sách và nhiều mạng thực tế** — Một phần. `9f0fffa` · SQLite 20 đợt × 100.000 tựa. 240 hit, 20 ISBN và 20 miss đúng. Chưa phải hai triệu tựa đồng thời trên nhiều mạng.
+
+## Tải và duy trì bản sao
+
+- [x] **16 · Tải từ nhiều nguồn** — Đạt cục bộ. `cd736bc` · `swarm.test`, mô hình 3 nguồn trong `continuity`. Đo với các thiết bị độc lập.
+- [x] **17 · Xác minh từng mảnh và toàn bộ tệp** — Đạt cục bộ. `cd736bc` · Python, SDK, Rust reader và Chrome xác minh mảnh và tệp. Giữ cả hai cấp kiểm khi đổi kích thước.
+- [x] **18 · Phục hồi bản sao đã được đồng ý** — Đạt cục bộ. `cd736bc` · Chrome `replica-test` sửa sau khi đóng A, rút giữa chừng, cấp lại. Bản sao tab chỉ sống trong phiên.
+- [x] **19 · Phát hiện sách có nguy cơ biến mất** — Đạt cục bộ. `b4817b1` · `replica-churn` phân biệt không còn nguồn, một nguồn và nhiều đường. Số đường trực tiếp chỉ là ước lượng.
+- [x] **20 · Ưu tiên nhân bản sách hiếm trong phạm vi được phép** — Đạt cục bộ. `b4817b1` · 16 cặp mô phỏng, trung bình 2,375→5 bản sẵn sàng ở mốc 128 KiB. Đo thời gian chờ tệp lớn cùng độ hiếm.
+- [ ] **21 · Phân bố bản sao giữa các thiết bị và nhà vận hành độc lập** — Chờ. `cd736bc` · chỉ có phiên và khóa tạm trên một máy. Cần chủ thiết bị độc lập tự nguyện và xác nhận riêng.
+- [x] **22 · Tự điều chỉnh số bản sao theo nhu cầu và độ ổn định** — Đạt cục bộ. `e0bd02c` · `replicas.test` thay mục tiêu 3↔2 theo yêu cầu, tài nguyên và hai đường ổn định 5 phút. Tiếp tục giữ giới hạn và quyền từng tệp.
+
+## Giới hạn và quyền
+
+- [ ] **23 · Hạn chế ảnh hưởng của nhiều danh tính giả** — Một phần. `cd736bc` · giữ trần công việc chung, từng đường và từng nguồn. Chỉ kiểm tải chức năng. Chưa xác nhận chống Sybil, rà soát dừng vẫn dừng.
+- [x] **24 · Đánh giá độ tin cậy dựa trên hoạt động đã xác minh** — Đạt cục bộ. `e0bd02c` · `swarm.test` ưu tiên đường vừa cấp byte sau khi kiểm tệp, không lưu danh tính. Không suy thành uy tín lâu dài hay quyền xuất bản.
+- [ ] **25 · Ngăn thông tin giả làm sai lệch kết quả tìm kiếm** — Một phần. `cd736bc` · gợi ý cần đối chiếu listing trực tiếp, lọc cục bộ và xác minh byte. SHA không xác thực tác giả hoặc sự thật của metadata.
+- [ ] **26 · Hoàn thiện cơ chế thu hồi và hết hạn dữ liệu** — Một phần. `cd736bc` · rút khi kênh còn mở trên cả hai binding, thời hạn proof trong nhật ký cục bộ. Có thể trễ nếu ngắt mạng, bỏ lỡ stop hoặc khởi động lại.
+- [ ] **27 · Kiểm định bảo mật độc lập cho bản tích hợp** — Chờ. Chưa có kiểm định độc lập cho tích hợp. Giữ nguyên các lượt rà soát đã dừng. Không giao lại hay coi test chức năng là phê duyệt.
+
+## Hiệu năng
+
+- [x] **28 · Giảm lưu lượng điều khiển từ 92 KiB xuống dưới 32 KiB ở p95** — Đạt cục bộ. `b631c6f` · Chrome đồng phiên bản 100→50 p95 94.271→31.868 B. 45/46 trong mức. Hỗn hợp 1.0.1 vượt trần. Theo dõi đuôi và tổng mạng.
+- [x] **29 · Tối ưu tìm kiếm không có kết quả xuống dưới 2 giây** — Đạt cục bộ. `cd736bc` · mô hình 100.000 ID, 20/20 miss đúng, p95 2.470→1.910 ms. Không áp kết quả này cho máy cô lập hoặc WAN.
+- [ ] **30 · Giới hạn RAM, CPU, dung lượng và băng thông theo thiết bị** — Một phần. `e0bd02c` · hạn mức tab, luồng, tệp và host. Nhật ký thử có trần riêng. Chưa có trần CPU hay RSS cứng cho mọi thiết bị.
+- [x] **31 · Tự giảm hoạt động khi thiết bị yếu, pin thấp hoặc mạng chậm** — Đạt cục bộ. `e0bd02c` · `resources.test`, `swarm.test` và `replicas.test` giảm lượt đồng thời, chỉ mục và mục tiêu. Tín hiệu thiết bị mô phỏng. Cần đo pin vật lý.
+- [ ] **32 · Kiểm chứng hoạt động qua NAT, CGNAT và mạng di động** — Chờ. `cd736bc` · chỉ có loopback. Cần cấp phép thiết bị và các mạng NAT, CGNAT, cellular.
+
+## Liên thông
+
+- [x] **33 · Đặc tả giao thức độc lập** — Đạt cục bộ. `3e2434c` · xuất riêng `protocol/`, tài liệu hai binding và mẫu độc lập. Theo dõi khả năng triển khai bên ngoài ở mục 39.
+- [x] **34 · SDK JavaScript** — Đạt cục bộ. `cd736bc` · SDK xuất riêng đạt 14 ca, ví dụ RTC 570.000 B và rút đạt. Giữ gói trong repo.
+- [x] **35 · Client Python độc lập ở mức tải trực tiếp** — Đạt cục bộ. `cd736bc` · cùng reader Python dùng hai binding và dữ liệu chung, kiểm rút. Mẫu đọc trực tiếp cần adapter Node và Chrome.
+- [ ] **36 · Đặc tả đầy đủ cho định tuyến, sao lưu và chỉ mục phân tán giữa các implementation** — Một phần. `3e2434c` · `routing.md`, `index-pages.md`, quy tắc giới thiệu, thu hồi và sao lưu tự nguyện. Chưa có xác nhận phân mảnh và sao lưu giữa các triển khai ngoài dự án.
+- [x] **37 · Quy tắc nâng cấp protocol và tương thích ngược** — Đạt cục bộ. `3e2434c` · `process.md`, thương lượng phiên, quay về find/search2/search và kiểm hai bản cũ. Giữ vector cũ trong lần đổi kế tiếp.
+- [x] **38 · Bộ kiểm thử để bất kỳ developer nào cũng có thể tự xác nhận tương thích** — Đạt cục bộ. `3e2434c` · `protocol/check.mjs`, Python trả kết quả, `upp-routing.test` đối chiếu web. Bộ con xác định, cần kiểm khi chạy thực tế riêng.
+- [ ] **39 · Ít nhất một implementation do bên ngoài dự án phát triển** — Chờ. `cd736bc` · client viết tách mã ứng dụng nhưng cùng dự án. Chờ triển khai thực sự do bên ngoài tự viết.
+
+## Kiểm chứng ngoài phòng lab và quy trình mở
+
+- [ ] **40 · Chạy thử trên thiết bị vật lý thuộc nhiều mạng khác nhau** — Chờ. `528cab2` · kit cục bộ, chưa có máy được phép ở mạng khác. Chỉ làm theo kế hoạch sau phê duyệt riêng.
+- [ ] **41 · Chạy liên tục 30 ngày không cần quản trị mạng tập trung** — Một phần. `0f0f616` · smoke hoàn tất, chạy giới hạn một giờ có nhật ký và kiểm khoảng trống. Chưa có 30 ngày liên tục. Mô hình không xác nhận uptime của mạng thật.
+- [ ] **42 · Kiểm chứng khi 50–90% peer rời mạng** — Một phần. `b631c6f` · Chrome cùng máy 46/46, 26/26, 6/6 khi có đường. Lượt 90% vào dồn trượt chuẩn bị, vào lệch thời điểm mới đạt. Đối chiếu phép đo độc lập ngoài phòng lab.
+- [ ] **43 · Kiểm chứng khi nhà sáng lập ngừng toàn bộ hạ tầng của mình** — Một phần. `cd736bc` · Chrome mất nguồn ban đầu và A, không có dịch vụ nhà sáng lập, còn B. Hai cửa vào chung bus thử. Cần vận hành độc lập trên nhiều mạng.
+- [ ] **44 · Đo khả năng phục hồi sau khi mạng bị chia cắt** — Một phần. `b631c6f` · Chrome giữ lượt trượt. Ở mức mất 90%, trước sửa quá 45 giây, sau sửa xác minh lại trong 4,399 giây. Cần đo hội tụ và rút qua WAN.
+- [x] **45 · Xây dựng quy trình đề xuất và phát triển tiêu chuẩn mở** — Đạt cục bộ. `3e2434c` · `protocol/process.md` mở đề xuất, bằng chứng, phản hồi, quyết định và ngừng hỗ trợ. Chưa có tổ chức tiêu chuẩn bên ngoài phê duyệt.
