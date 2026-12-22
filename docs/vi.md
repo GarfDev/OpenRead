@@ -12,6 +12,12 @@ Nhập tên sách, tác giả hoặc ISBN. Có thể gõ tiếng Việt không d
 
 Mặc định danh sách gồm cả sách chưa rõ ngày phát hành. Trên điện thoại, mở **Bộ lọc** để chọn thể loại, ngày, định dạng và trạng thái nguồn. Chọn cách sắp xếp cạnh số kết quả, bấm mũi tên để đảo chiều. **Đặt lại** xóa từ khóa và bộ lọc, đưa sách mới nhất lên đầu.
 
+## Chỉ mục tìm kiếm
+
+Mở **Host → Chỉ mục tìm kiếm · tab này**. Khi bật **Hỗ trợ peer tìm sách**, bạn có thể cho peer lưu tạm thông tin sách đang chia sẻ, lưu thông tin có chữ ký trong RAM hoặc trả lời tìm kiếm từ chỉ mục. Ba quyền này mặc định tắt. Chọn từng quyền rồi lưu.
+
+Peer nhận yêu cầu thấy từ khóa hoặc mã băm. Khi bạn rút thông tin đã cho phép lưu tạm, relay thấy một mã có chữ ký. Gợi ý hết hạn sau 60 giây tính từ lúc ký. Bên nhận có thể giữ thông tin đã nhận. Các quyền này không cho phép sao chép tệp. Nếu bạn đồng ý giữ bản sao trong tab và nguồn mất kết nối, tab có thể tìm nguồn khác theo mã băm.
+
 ## Thử với hai máy
 
 1. Chọn **Mời bạn** để gửi ứng dụng sang máy thứ hai. Tệp HTML không kèm sách riêng, lịch sử hay cài đặt của bạn. Cả hai máy cùng tham gia mạng công khai.

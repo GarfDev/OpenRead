@@ -16,6 +16,10 @@ Search by title, author or ISBN. Results come from saved files and connected sou
 
 Closing the first tab stops it from seeding. To finish the download, you need a reachable source for each missing piece. Some networks block direct WebRTC connections, and you can optionally add a trusted TURN relay under **Hosts** for new connections. See [Interrupted downloads](docs/usage.md#interrupted-downloads).
 
+## Build a reader
+
+The [native RTC wire specification](docs/wire.md) and [reader SDK](sdk/README.md) cover signed discovery, search, retrieval and verification. See [signed index pages](docs/index-pages.md) for the separate browser extension. All three page permissions start off.
+
 ## Build from source
 
 Use Node.js 24 and npm. The repository includes the compiled WebAssembly scanner.

@@ -81,6 +81,16 @@ Put only books you may redistribute in that folder. Open [the local catalog](htt
 
 Use v0.16.0 or later on both devices. Run `./openread-host --share ./public-books --p2p` to make the entire indexed folder publicly searchable and downloadable. In Chrome, keep **Hosts → Find public WebRTC hosts** enabled. With v0.16.1 on both ends, you can browse without typing a search. If the shared 32 MiB RTC metadata budget is exhausted or the host uses v0.16.0, search for at least three characters or add the HTTPS host for full browsing. A Rust WebRTC label identifies a direct source. Discovery needs a shared relay. Some networks block the direct connection.
 
+## Search index
+
+Open **Hosts → Search index · this tab**. With **Help peers search** on, choose any permissions you want and save. All three start off.
+
+- Let peers cache the titles and metadata of files you already share.
+- Keep signed listings from peers in memory and repair missing pages.
+- Answer searches using the pages you have permission to share.
+
+A search recipient can see the term or file hash. Relays see a signed code when you withdraw a published listing. A hint expires 60 seconds after signing. Other readers may keep information they already received. Index settings do not authorize file copies. A separately approved session replica may ask other peers for the file by hash if the original source disappears.
+
 ## Session replicas
 
 Open a book's title and check the filename, size and SHA-256 digest. For a book offered by a directly connected browser, confirm that you may download and redistribute it, then choose **Share in this tab**. The tab collects and verifies its own copy if fewer than three matching complete copies are advertised, including the original. If three sources are already available, your approval reserves space on standby. After a source leaves, a standby tab waits about 1–2 seconds for one remaining source or 3–5 seconds for two, then checks again. Among approved files ready to copy, the one with fewer direct sources goes first. If a copy fails, the tab waits before trying another source. If every source has failed, it waits for a new one. Your own downloads have priority. Withdraw the approval to cancel future repairs. Advertisements are estimates. They cannot prove that peers are independent or will stay available.
