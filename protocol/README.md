@@ -9,7 +9,7 @@ Implementations choose a wire contract by peer type and negotiate capabilities a
 | Browser     | [Direct reader](browser-wire.md) and [room v3 transport](browser-transport.md) | [Discovery, identity, frames and transfers](vectors/browser.json) |
 | Native host | [RTC v1](host-wire.md)                                                         | [Requests, replies and file verification](vectors/host.json)      |
 
-[Signed index pages](index-pages.md) extend browser discovery with optional, consented metadata exchange. They are unnecessary for a direct transfer.
+[Signed index pages](index-pages.md) extend browser discovery with optional, consented metadata exchange. They are unnecessary for a direct transfer. A [signed sequence](vectors/index-pages.json) demonstrates a full page, an insertion and a deletion. See [how to reconstruct it](index-pages.md#example-of-a-deletion-and-handoff).
 
 This directory is self-contained. Implement one peer type first and check its examples locally. The examples are synthetic. Use fresh keys, timestamps and nonces for actual sessions. Both paths require compatible signaling and an ICE route. Discovery, sharing and retaining copies are separate choices.
 

@@ -2,6 +2,8 @@
 
 Local follow-up to the [first integration](unified-peer.md) and [45-item ledger](peer-ledger.md). Product snapshot `ef3c154`, standalone source `0800cc3`, exported suite `749ce17`, optional Python scheduling check `9183d6d`. No change to UPP 1, either transport version, discovery defaults or consent requirements. No release approval.
 
+See the [later handoff trial](peer-handoff.md) for the separate room mirror, updated byte counts and the new burst results. The tables here preserve the earlier measurements.
+
 ## Who can serve
 
 The web reader assigned two pieces to a consenting room source and one to Rust over native RTC. Replacing Rust with the separate Node provider produced the same split. Both runs used the same 524,325-byte synthetic TXT with SHA-256 `171929fc88d817ab5cdbecbfdbb3545d2575b33144c1cec0afaf9c3bb28e0656`. The web source stopped sharing. The reader retained its private copy. After removing only that test copy via the UI, a new ISBN request retrieved all three pieces from the remaining volunteer. The capacity hint limits pending work on an eligible route. It gives no source priority by implementation, rights over other sources or new permission to serve.

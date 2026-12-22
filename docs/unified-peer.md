@@ -2,7 +2,7 @@
 
 Local integration after [1.5](acceptance-1.5.md). No release or version change. A browser volunteer and a host volunteer are equal participants. Being present, stable or fast never grants extra authority. The protocol does not require any particular operator. Discovery still requires a shared approved rendezvous or a reachable existing path. Operators may choose different transport bindings.
 
-See the [mixed-source follow-up](peer-parity.md) for the current build and the [45-item ledger](peer-ledger.md) for the prior ten checks, current evidence, revision and next step per item. [Trial kit](peer-trials.md) describes local reproduction, resource limits and the separate field plan.
+See the [signed handoff](peer-handoff.md) and [mixed-source baseline](peer-parity.md) for the current build and the [45-item ledger](peer-ledger.md) for the prior ten checks, current evidence, revision and next step per item. [Trial kit](peer-trials.md) describes local reproduction, resource limits and the separate field plan.
 
 ## Seven work areas
 
@@ -10,10 +10,10 @@ See the [mixed-source follow-up](peer-parity.md) for the current build and the [
 | ----------------------------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | Shared application protocol               | [UPP 1](../protocol/unified.md), direct lookup over existing room v3 and native RTC v1  | Roles outside negotiated capabilities remain unavailable.                                                                |
 | Autonomous discovery                      | Signed response pacing, delayed join through another approved relay, wake recovery, Off | No route exists when no authorized rendezvous or peer remains. Physical sleep and network migration await a field trial. |
-| Search and index custody                  | Weighted shards, handoff, reordered delta repair, five-language fixture                 | Real multi-network convergence and simultaneous million-title load                                                       |
+| Search and index custody                  | Weighted shards, handoff, reordered delta repair, five-language fixture                 | Cross-network convergence and distributed load at million-title scale                                                    |
 | Availability                              | Rare-first repair, demand and resource changes, verified copies, revocation             | Distinct devices and operator diversity                                                                                  |
 | Resource efficiency                       | Matched browser and simulator comparisons below                                         | Legacy traffic, tail variance, WAN and hardware budgets                                                                  |
-| Interoperability                          | Python, JS SDK, Rust consumer and three serving implementations                         | Outside implementation and cross-implementation mirror trials                                                            |
+| Interoperability                          | Python, JS SDK, Rust reader, three sources and a separate signed-page mirror            | Outside authorship and multi-device replication                                                                          |
 | Independent validation and field evidence | Local synthetic checks only                                                             | Prior stopped reviews stay stopped. No approval, release, external pilot or 30-day result.                               |
 
 ## Reproduce locally
