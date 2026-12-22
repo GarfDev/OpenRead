@@ -54,10 +54,12 @@ export function createListingStops() {
   // An overloaded directory may miss a stop. Ignore its hints for one
   // full lease rather than evicting a live withdrawal to admit a stranger.
   const blocked = new Map()
-  let overloaded = 0
+  // Keep accepting verified withdrawals while a signer is blocked. If
+  // exact denial slots also fill, quarantine only the affected prefix.
+  let overflow
+  const bucket = (key) => parseInt(key.slice(0, 3), 16)
   function store(map, key, item, signer) {
     const now = Date.now()
-    if (blocked.get(signer) > now || overloaded > now) return false
     if (!map.has(key)) {
       let count = 0
       for (const [id, entry] of map) {
@@ -66,8 +68,14 @@ export function createListingStops() {
       }
       if (count >= 128 || map.size >= 1024) {
         for (const [id, until] of blocked) if (until <= now) blocked.delete(id)
-        if (blocked.size >= 256) overloaded = now + 65000
-        else blocked.set(signer, now + 65000)
+        const until = Math.max(now + 65000, item.expires)
+        if (blocked.has(signer) || blocked.size < 256)
+          blocked.set(signer, Math.max(blocked.get(signer) ?? 0, until))
+        else {
+          overflow ??= new Float64Array(4096)
+          const i = bucket(signer)
+          overflow[i] = Math.max(overflow[i], until)
+        }
         return true
       }
     }
@@ -93,11 +101,17 @@ export function createListingStops() {
       const key = scope(record)
       const old = floors.get(key)
       if (old && old.seq >= record.seq && old.expires > Date.now()) return false
-      return store(floors, key, { seq: record.seq, expires: record.expires + 5000 }, record.key)
+      return store(
+        floors,
+        key,
+        { seq: record.seq, expires: Math.max(old?.expires ?? 0, record.expires + 5000) },
+        record.key,
+      )
     },
     permits(event, record) {
       if (!record?.available || record.expires <= Date.now()) return false
-      if (overloaded > Date.now() || blocked.get(record.key) > Date.now()) return false
+      if (overflow?.[bucket(record.key)] > Date.now() || blocked.get(record.key) > Date.now())
+        return false
       const floor = floors.get(scope(record))
       if (floor && floor.expires > Date.now() && record.seq <= floor.seq) return false
       const stop = notices.get(record.key + listingTag(event))
@@ -105,7 +119,7 @@ export function createListingStops() {
     },
     clear() {
       blocked.clear()
-      overloaded = 0
+      overflow = undefined
       floors.clear()
       notices.clear()
     },

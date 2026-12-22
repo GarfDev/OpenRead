@@ -107,3 +107,55 @@ test('a clock correction cannot leave a live lease after the stop expires', (t) 
   assert(readProvider(old))
   assert(!cache.permits(old, readProvider(old)))
 })
+
+test('late withdrawals during quarantine survive its end and cannot hide an independent source', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now })
+  const signer = createProviderSigner(peer)
+  const other = createProviderSigner(peer)
+  const cache = createListingStops()
+  for (let i = 0; i < 129; i++)
+    cache.withdraw({
+      key: signer.key,
+      peerId: peer,
+      digest: i.toString(16).padStart(64, '0'),
+      seq: 1,
+      available: false,
+      expires: now + 60000,
+    })
+  t.mock.timers.tick(59000)
+  const a = signer.sign(digest, true)
+  const b = signer.sign('8'.repeat(64), true)
+  assert(cache.notice(signer.stop(a)))
+  assert(cache.withdraw(readProvider(signer.sign('8'.repeat(64), false))))
+  t.mock.timers.tick(7000)
+  for (const event of [a, b]) assert(!cache.permits(event, readProvider(event)))
+  const good = other.sign(digest, true)
+  assert(cache.permits(good, readProvider(good)))
+})
+
+test('full directory and denial table never forget an unrecorded stop after recovery', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now })
+  const cache = createListingStops()
+  const issuer = (n) => n.toString(16).padStart(3, '0') + '0'.repeat(61)
+  const withdraw = (n, i = 0) =>
+    cache.withdraw({
+      key: issuer(n),
+      peerId: peer,
+      digest: i.toString(16).padStart(64, '0'),
+      seq: 2,
+      available: false,
+      expires: Date.now() + 60000,
+    })
+  for (let n = 0; n < 8; n++) for (let i = 0; i < 128; i++) withdraw(n, i)
+  for (let n = 8; n < 265; n++) withdraw(n)
+  t.mock.timers.tick(50000)
+  withdraw(264, 1)
+  t.mock.timers.tick(16000)
+  const permits = (n) =>
+    cache.permits(
+      { pubkey: issuer(n), sig: 'a'.repeat(128) },
+      { key: issuer(n), digest, peerId: peer, available: true, seq: 1, expires: now + 110000 },
+    )
+  assert(!permits(264))
+  assert(permits(265))
+})
