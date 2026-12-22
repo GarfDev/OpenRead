@@ -5,6 +5,8 @@ import { check, exercises } from '../protocol/check.mjs'
 import { assignments, packMask } from '../apps/web/peer-index.js'
 import { textSlot } from '../apps/web/text-index.js'
 import { foldSearch } from '../apps/web/library.js'
+import { readFileSync } from 'node:fs'
+import { pickPiece, pieceSlots } from '../apps/web/swarm.js'
 
 test('portable UPP exercise agrees with web shards, coverage and normalization', () => {
   const input = exercises()
@@ -24,4 +26,20 @@ test('portable UPP exercise agrees with web shards, coverage and normalization',
   }
   check(report)
   assert.throws(() => check({ ...report, masks: report.masks.slice(1) }), assert.AssertionError)
+})
+
+test('shared piece scheduling agrees with portable allocation examples', () => {
+  const cases = JSON.parse(
+    readFileSync(new URL('../protocol/vectors/allocation.json', import.meta.url)),
+  )
+  for (const { offers, busy, eligible, pick } of cases) {
+    const peers = new Map(offers.map((offer, i) => [i, { pieceSlots: pieceSlots(offer) }]))
+    const masks = new Map(eligible.map((ok, i) => [i, ok ? '1' : '0']))
+    const pending = new Map()
+    busy.forEach((n, i) => {
+      for (let j = 0; j < n; ++j) pending.set(pending.size + 1, i)
+    })
+    const choice = pickPiece(masks, [false], pending, new Set(), undefined, undefined, peers)
+    assert.equal(choice?.pid ?? null, pick)
+  }
 })

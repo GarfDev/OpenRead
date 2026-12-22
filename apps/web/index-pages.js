@@ -75,6 +75,7 @@ export function createIndexPages({
   signPage,
   permits,
   changed: notify = () => {},
+  conserving = () => false,
 }) {
   const sync = session.makeAction('indexSync', { kind: 'request' })
   const find = session.makeAction('indexFind', { kind: 'request' })
@@ -117,9 +118,32 @@ export function createIndexPages({
     )
   }
 
+  // A fresh direct listing supersedes older hints even before the signed delta
+  // arrives. Keep an unchanged digest as a private delta base only.
+  function matchesCatalog(page) {
+    const current = direct.get(page.id)
+    if (!current) return true
+    return page.entries.every(({ row }) => {
+      const book = current.books?.get(row[0].id)
+      return book && JSON.stringify(summary(book)) === JSON.stringify(row[0])
+    })
+  }
+  function reconcile(peerId) {
+    for (const [key, page] of cache) {
+      if (peerId && page.id !== peerId) continue
+      const current = direct.get(page.id)
+      if (!page.baseOnly && current?.providerKey === page.seal.pubkey && !matchesCatalog(page)) {
+        page.baseOnly = true
+        const floor = floors.get(key)
+        if (floor?.id === page.seal.id) floor.retired = true
+      }
+      if (!can('cache') || !eligible(page)) cache.delete(key)
+    }
+  }
   function prune() {
     for (const [key, item] of floors) if (item.until <= Date.now()) floors.delete(key)
-    for (const [key, page] of cache) if (!can('cache') || !eligible(page)) cache.delete(key)
+    reconcile()
+    while (cache.size > capacity()) cache.delete(cache.keys().next().value)
     if (!can('publish')) own.clear()
     for (const [id, ctrl] of pulling) if (!can('cache') || !supplier(direct.get(id))) ctrl.abort()
   }
@@ -200,7 +224,7 @@ export function createIndexPages({
       return null
     prune()
     const pages = local()
-    if (can('serve')) for (const p of cache.values()) if (p.id !== id) pages.push(p)
+    if (can('serve')) for (const p of cache.values()) if (!p.baseOnly && p.id !== id) pages.push(p)
     for (let i = offset; i < pages.length; i++) {
       const p = pages[i]
       const delta = base && (base === p.previous || base === p.seal.id) ? base : ''
@@ -260,7 +284,7 @@ export function createIndexPages({
     if (
       (floor &&
         (generation < floor.generation ||
-          (generation === floor.generation && floor.id !== seal.id))) ||
+          (generation === floor.generation && (floor.retired || floor.id !== seal.id)))) ||
       (!floor && floors.size >= 256) ||
       (base && scope(prev) !== key)
     )
@@ -296,7 +320,7 @@ export function createIndexPages({
       new Set(p.entries.map((e) => e.record.digest)).size !== p.entries.length
     )
       return
-    if (!eligible(p, true)) return
+    if (!eligible(p, true) || !matchesCatalog(p)) return
     floors.set(key, {
       generation,
       id: seal.id,
@@ -360,6 +384,7 @@ export function createIndexPages({
   }
 
   // Keep one cursor per supplier. A bad base gets at most one full retry.
+  const capacity = () => (conserving() ? CAPACITY / 2 : CAPACITY)
   const positions = new Map()
   async function pull(id, controller) {
     const offset = positions.get(id) ?? 0
@@ -391,7 +416,7 @@ export function createIndexPages({
     cache.delete(key)
     const same = [...cache.values()].filter((p) => p.from === id)
     if (same.length >= 12) cache.delete(scope(same[0]))
-    if (cache.size >= CAPACITY) cache.delete(cache.keys().next().value)
+    while (cache.size >= capacity()) cache.delete(cache.keys().next().value)
     cache.set(key, page)
     notify()
   }
@@ -409,12 +434,12 @@ export function createIndexPages({
     prune()
     if (!can('cache')) return
     if (direct.size > 128) schedule(3500)
-    for (const id of suppliers(2 - pulling.size)) {
+    for (const id of suppliers((conserving() ? 1 : 2) - pulling.size)) {
       const ctrl = new AbortController()
       pulling.set(id, ctrl)
       pull(id, ctrl).finally(() => {
         pulling.delete(id)
-        schedule(positions.size ? 350 : 3500)
+        schedule((positions.size ? 350 : 3500) * (conserving() ? 2 : 1))
       })
     }
   }
@@ -448,7 +473,7 @@ export function createIndexPages({
         if (matchesBook(e.row[0], query)) candidates.push({ page, from, e })
     }
     try {
-      for (const page of cache.values()) collect(page)
+      for (const page of cache.values()) if (!page.baseOnly) collect(page)
       if (!candidates.length) {
         const targets = [...readers(3)]
         await Promise.all(
@@ -470,7 +495,13 @@ export function createIndexPages({
       const hints = new Map(),
         first = new Map()
       for (const { page, from, e } of candidates) {
-        if (!eligible(page) || (from ? !serves(direct.get(from)) : !can('cache'))) continue
+        if (
+          page.baseOnly ||
+          !eligible(page) ||
+          !matchesCatalog(page) ||
+          (from ? !serves(direct.get(from)) : !can('cache'))
+        )
+          continue
         const { peerId, key, digest } = e.record
         if (!first.has(key)) first.set(key, key + digest)
         hints.set(key + digest, { peerId, key, digest, event: { ...e.row[1], tags: [] } })
@@ -483,6 +514,7 @@ export function createIndexPages({
   }
   return {
     changed,
+    reconcile,
     lookup,
     close() {
       shutdown.abort()

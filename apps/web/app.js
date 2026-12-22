@@ -58,6 +58,7 @@ import { conserve } from './resources.js'
 let battery
 let limited = conserve(navigator)
 const conserving = () => limited
+let pacedUploads = false
 const library = new Catalog()
 const { books: catalog, local, seeds, sources: peers } = library
 let job
@@ -102,6 +103,7 @@ const rtc = createPeerNetwork({
   },
   getRelaySockets: () => ({ ...getRelaySockets(), ...community.getRelaySockets() }),
   conserving,
+  pacedUploads: () => pacedUploads,
   online: () => relay !== null && navigator.onLine,
   onSource: updateSource,
   onChange() {
@@ -583,6 +585,11 @@ const unavailableLimits = () =>
     'Không kiểm tra được hạn mức. Hãy kiểm tra bộ nhớ và giờ trên máy.',
   )
 function applyLimits(settings) {
+  const paced = settings.enabled && settings.rate < 512 * 1024
+  if (paced !== pacedUploads) {
+    pacedUploads = paced
+    if (seeds.size || replicas.entries.size) rtc.announce()
+  }
   const space = settings.enabled ? settings.space : 64 * 1024 * 1024
   if (space !== replicas.capacity) {
     if (replicas.setCapacity(space))

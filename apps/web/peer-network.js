@@ -19,6 +19,7 @@ import {
   availability,
   readCatalog,
   readSummaries,
+  pieceSlots,
   summary,
   goodHash,
 } from './swarm.js'
@@ -79,6 +80,7 @@ export function createPeerNetwork({
   getRelaySockets,
   online,
   conserving = () => false,
+  pacedUploads = () => false,
   onSource,
   onChange,
   onSendError,
@@ -202,6 +204,10 @@ export function createPeerNetwork({
         ...(settings().serve && { pageServe: true }),
       }),
       ...(volunteer && conserving() && { shardWeight: 1 }),
+      ...(volunteer &&
+        (all.books.length || all.extra.length) && {
+          pieceSlots: conserving() || pacedUploads() ? 1 : 2,
+        }),
       items: [...all.books, ...all.extra].map(summary),
       ...(volunteer ? { volunteer: true, upp: 1, indexVersion: 1, textVersion: 1 } : {}),
     }
@@ -313,6 +319,7 @@ export function createPeerNetwork({
         direct,
         community,
         settings,
+        conserving,
         onPages: onVolunteers,
         snapshot,
         volunteering: () => volunteer && active(),
@@ -386,6 +393,7 @@ export function createPeerNetwork({
         pageCache: pages && accepts && state.pageCache === true,
         pageServe: pages && accepts && state.pageServe === true,
         volunteer: accepts,
+        pieceSlots: accepts ? pieceSlots(state) : undefined,
         textVersion,
         textShards,
         textCoverage: textVersion ? previous.textCoverage : undefined,

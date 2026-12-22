@@ -129,6 +129,8 @@ function setup(t, changed) {
       routing: h.mask ? (h.routing ?? 1) : undefined,
       routingCompact: h.routingCompact,
       textSearch: h.textSearch,
+      upp: h.upp,
+      pieceSlots: h.pieceSlots,
       offer: offer.id,
       sdp: description,
       presence: !!h.hints,
@@ -587,4 +589,19 @@ test('use search2 only after explicit negotiation and recheck all edition terms 
   await assert.rejects(lookup('kieu 1999', new AbortController().signal), /Invalid results/)
   await lookup(book.id, new AbortController().signal)
   assert.deepEqual(text.calls, ['ping', 'search2', 'search2', 'search'])
+})
+
+test('only a negotiated UPP answer offers a bounded native transfer window', async (t) => {
+  const e = setup(t)
+  for (const [upp, pieceSlots, expected] of [
+    [1, 1, 1],
+    [undefined, 1, undefined],
+    [1, 8, undefined],
+  ]) {
+    const h = host({ upp, pieceSlots })
+    e.relay(h.presence())
+    await e.answer(h)
+    assert.equal(e.sources.get(h.key).pieceSlots, expected)
+    await e.tick(1000)
+  }
 })

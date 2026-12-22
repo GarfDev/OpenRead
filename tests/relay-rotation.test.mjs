@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { relayWindow, relayBudget } from '../apps/web/relay-rotation.js'
+import { relayWindow, relayBudget, retryRoute } from '../apps/web/relay-rotation.js'
 
 test('adjacent UTC slots intersect across wrap, demand never escapes the approved list', () => {
   for (const count of [1, 2, 3, 5, 30]) {
@@ -48,4 +48,13 @@ test('frame, character, signer, socket and pooled quotas reset independently of 
   t.mock.timers.tick(1000)
   assert(allow('a', 'root', 'same'))
   assert(allow(null, 'publish'))
+})
+
+test('recovery learns a working approved path for one lease and falls back by last try', () => {
+  const a = { published: 1 },
+    b = { published: 8, preferredUntil: 90000 }
+  assert.equal(retryRoute([a, b], 80000), b)
+  assert.equal(retryRoute([a, b], 90000), a)
+  assert.equal(retryRoute([a], 80000), a)
+  assert.equal(retryRoute([], 80000), undefined)
 })

@@ -1,0 +1,41 @@
+[
+  {
+    "offers": [
+      { "upp": 1, "pieceSlots": 1 },
+      { "upp": 1, "pieceSlots": 2 }
+    ],
+    "busy": [1, 0],
+    "eligible": [true, true],
+    "pick": 1
+  },
+  {
+    "offers": [
+      { "upp": 1, "pieceSlots": 2 },
+      { "upp": 1, "pieceSlots": 3 }
+    ],
+    "busy": [1, 1],
+    "eligible": [true, true],
+    "pick": 1
+  },
+  {
+    "offers": [
+      { "upp": 1, "pieceSlots": 2 },
+      { "upp": 1, "pieceSlots": 1 }
+    ],
+    "busy": [2, 1],
+    "eligible": [true, true],
+    "pick": null
+  },
+  {
+    "offers": [{ "upp": 1, "pieceSlots": 4 }, {}],
+    "busy": [0, 1],
+    "eligible": [false, true],
+    "pick": 1
+  },
+  {
+    "offers": [{ "pieceSlots": 1 }, { "upp": 1, "pieceSlots": 1 }],
+    "busy": [1, 1],
+    "eligible": [true, true],
+    "pick": 0
+  }
+]

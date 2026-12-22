@@ -183,8 +183,13 @@ export function providers(peers, book) {
   return result
 }
 
+export function pieceSlots(offer) {
+  const n = offer?.pieceSlots
+  return offer?.upp === 1 && Number.isInteger(n) && n >= 1 && n <= MAX_IN_FLIGHT ? n : undefined
+}
+
 // Choose a scarce piece first. Random ties keep simultaneous arrivals from
-// asking for identical prefixes. Prefer peers with fewer outstanding requests.
+// asking for identical prefixes. Prefer peers with a lower fraction of their slots occupied.
 export function pickPiece(
   masks,
   done,
@@ -192,21 +197,25 @@ export function pickPiece(
   bad,
   random = Math.random,
   preferred = () => false,
+  peers,
 ) {
   const load = new Map()
   for (const pid of pending.values()) load.set(pid, (load.get(pid) || 0) + 1)
+  const capacity = (pid) => peers?.get(pid)?.pieceSlots ?? MAX_IN_FLIGHT
+  const occupied = (pid) => (load.get(pid) || 0) / capacity(pid)
   let best = null,
     ties = 0
   for (let i = 0; i < done.length; i++) {
     if (done[i] || pending.has(i)) continue
     const choices = []
-    for (const [pid, mask] of masks) if (mask[i] === '1' && !bad.has(pid)) choices.push(pid)
+    for (const [pid, mask] of masks)
+      if (mask[i] === '1' && !bad.has(pid) && occupied(pid) < 1) choices.push(pid)
     if (!choices.length || choices.length > (best?.rarity ?? Infinity)) continue
     if (!best || choices.length < best.rarity) ties = 0
     if (random() * ++ties >= 1) continue
     choices.sort(
       (a, b) =>
-        (load.get(a) || 0) - (load.get(b) || 0) ||
+        occupied(a) - occupied(b) ||
         Number(masks.get(b).includes('0')) - Number(masks.get(a).includes('0')) ||
         Number(preferred(b)) - Number(preferred(a)),
     )
@@ -332,7 +341,7 @@ export async function receive(
         }
       }
       while (active.size < (conserving() ? 2 : MAX_IN_FLIGHT)) {
-        const choice = pickPiece(masks, done, pending, bad, Math.random, preferred)
+        const choice = pickPiece(masks, done, pending, bad, Math.random, preferred, peers)
         if (!choice) break
         pending.set(choice.index, choice.pid)
         const promise = fetchPiece(choice).finally(() => active.delete(promise))

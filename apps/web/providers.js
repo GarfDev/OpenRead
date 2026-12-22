@@ -16,6 +16,7 @@ export function createProviders({
   volunteering,
   settings,
   onPages,
+  conserving,
 }) {
   const put = session.makeAction('providerPut')
   const find = session.makeAction('providerGet', { kind: 'request' })
@@ -59,6 +60,7 @@ export function createProviders({
       signPage: (hash) => signer?.signPage(hash),
       permits: stops.permits,
       changed: onPages,
+      conserving,
     })
   const unwatch = community.watchStops?.((event) => {
     if (shutdown.signal.aborted) return
@@ -359,6 +361,7 @@ export function createProviders({
     },
     changed,
     update(peerId, oldKey) {
+      pages?.reconcile(peerId)
       const peer = direct.get(peerId)
       if (!peer || peer.providerKey !== oldKey) received.delete(peerId)
       else {

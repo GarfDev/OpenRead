@@ -78,6 +78,7 @@ function network(t) {
       permits: stops.permits,
       snapshot: () => ({ books: [...n.items.values()], extra: [] }),
       changed: () => n.changes++,
+      conserving: () => n.limited,
     })
     t.after(() => {
       n.pages.close()
@@ -601,4 +602,57 @@ test('shared cache rotates across four full catalogs and keeps 32 pages after di
   assert.equal(wire.length, 40)
   const total = wire.reduce((n, call) => n + bytes(call.req) + bytes(call.reply), 0)
   t.diagnostic(JSON.stringify({ retained, total }))
+})
+
+test('a refreshed direct title retires its old hint before delta sync, leaving other issuers live', async (t) => {
+  const { node, connect, disconnect, tick, wire } = network(t)
+  const a = node('a', grant),
+    b = node('b', grant),
+    m = node('m', replica),
+    r = node('r')
+  a.add(1, { title: 'Orchard' })
+  b.add(1, { title: 'Orchard' })
+  connect(a, m)
+  connect(b, m)
+  connect(m, r)
+  await tick()
+  assert.equal((await r.pages.lookup('orchard')).length, 2)
+  const prior = wire.find((call) => call.name === 'indexSync' && call.target === a.id).reply[1].id
+  a.add(1, { title: 'Garden' })
+  m.pages.changed()
+  disconnect(a, m)
+  assert.deepEqual(
+    (await r.pages.lookup('orchard')).map((x) => x.peerId),
+    [b.id],
+  )
+  connect(a, m)
+  await tick()
+  const next = wire.findLast((call) => call.name === 'indexSync' && call.target === a.id)
+  assert.equal(next.req[1], prior)
+  assert.equal((await r.pages.lookup('garden'))[0].peerId, a.id)
+})
+
+test('low resource mode bounds page work and trims an existing cache without granting rights', async (t) => {
+  const { node, connect, disconnect, tick, wire } = network(t)
+  const m = node('m', { cache: true })
+  const a = node('a', grant, 50)
+  const b = node('b', grant)
+  for (let j = 51; j <= 100; j++) b.add(j)
+  connect(a, m)
+  connect(b, m)
+  for (let i = 0; i < 10; i++) await tick(350)
+  assert.equal(m.changes, 20)
+  m.limited = true
+  m.pages.changed()
+  const count = wire.length
+  await tick(350)
+  assert.equal(wire.length - count, 1)
+  disconnect(a, m)
+  disconnect(b, m)
+  let retained = 0
+  for (let j = 1; j <= 100; j++) retained += (await m.pages.lookup(digest(j))).length
+  assert.equal(retained, 16 * 5)
+  const r = node('r')
+  connect(m, r)
+  assert.deepEqual(await r.pages.lookup('Fixture'), [])
 })

@@ -48,7 +48,7 @@ function fakeRoom() {
     },
   }
 }
-function setup(sockets = {}, wanted = '', online = () => true) {
+function setup(sockets = {}, wanted = '', online = () => true, pacedUploads) {
   const catalog = new Catalog()
   const rooms = []
   const rtc = createPeerNetwork({
@@ -59,6 +59,7 @@ function setup(sockets = {}, wanted = '', online = () => true) {
     },
     getRelaySockets: () => sockets,
     online,
+    pacedUploads,
     onSource: (id, source) => catalog.updateSource(id, source),
     onChange: () => {},
     onSendError: assert.fail,
@@ -922,11 +923,15 @@ test('UPP lookup is direct, shares the find window and follows volunteering', as
   room.join(peer)
   const { catalog: list, lookup, find } = room.actions
   assert.equal(list.sent.data.upp, 1)
+  assert.equal(list.sent.data.pieceSlots, 2)
+  list.message(list.sent.data, peer)
+  assert.equal(catalog.sources.get('peer:' + peer.peerId).pieceSlots, 2)
   const query = 'test'
   assert.equal((await lookup.respond({ query }, peer))[0].id, book.id)
   assert.deepEqual(await find.respond({ query, leaf: true }, peer), [])
   rtc.setVolunteer(false)
   assert.equal(list.sent.data.upp, undefined)
+  assert.equal(list.sent.data.pieceSlots, undefined)
   room.join({ peerId: 'b' })
   assert.deepEqual(await lookup.respond({ query }, { peerId: 'b' }), [])
   rtc.disconnect()
@@ -958,4 +963,27 @@ test('wake events recover a stranded room once, preserve new peers and honor Off
   t.mock.timers.tick(60000)
   assert.equal(rooms.length, 2)
   assert.equal(rtc.connected, false)
+})
+
+test('a volunteer advertises a smaller window on a paced link without changing file rights', async () => {
+  let slow = true
+  const { rtc, catalog, rooms } = setup(
+    {},
+    '',
+    () => true,
+    () => slow,
+  )
+  catalog.addVerified(book, file, { share: true })
+  await rtc.connect()
+  rooms[0].join(peer)
+  const list = rooms[0].actions.catalog
+  assert.equal(list.sent.data.pieceSlots, 1)
+  slow = false
+  rtc.announce()
+  assert.equal(list.sent.data.pieceSlots, 2)
+  catalog.setSharing(book.id, false)
+  rtc.announce()
+  assert.equal(list.sent.data.pieceSlots, undefined)
+  assert.equal(list.sent.data.items.length, 0)
+  rtc.disconnect()
 })

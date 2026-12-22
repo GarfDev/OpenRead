@@ -1,7 +1,7 @@
 import { appendCatalogPage } from './stream.js'
 import { finalizeEvent, generateSecretKey, getPublicKey, verifyEvent } from 'nostr-tools/pure'
 import { v2 } from 'nostr-tools/nip44'
-import { CHUNK, goodHash, readSummaries, REQUEST_TIMEOUT_MS } from './swarm.js'
+import { CHUNK, goodHash, pieceSlots, readSummaries, REQUEST_TIMEOUT_MS } from './swarm.js'
 import { matchesBook } from './library.js'
 
 const topic = 'openread-rtc-v1'
@@ -157,7 +157,7 @@ export async function rtcCatalog(call, revision, progress, reserve = () => true)
   return snapshot.books
 }
 
-function sourceFor(key, call, update, sync, progress, pool, routingOp, searchOp) {
+function sourceFor(key, call, update, sync, progress, pool, routingOp, searchOp, slots) {
   let complete,
     latest,
     running = false,
@@ -178,6 +178,7 @@ function sourceFor(key, call, update, sync, progress, pool, routingOp, searchOp)
   }
   const source = {
     rtcHost: key,
+    pieceSlots: slots,
     ephemeral: true,
     lookup,
     request: (id, index, signal) => call('piece', { id, index }, signal),
@@ -304,6 +305,7 @@ function connect(
     supportsCatalog = false,
     supportsPresence = false,
     searchOp = 'search',
+    slots,
     routingOp,
     nextSample = 0,
     closed = false
@@ -349,6 +351,7 @@ function connect(
       pool,
       routingOp,
       searchOp,
+      slots,
     )
     let pending = false
     const ping = async () => {
@@ -407,6 +410,7 @@ function connect(
       )
         return
       searchOp = data.upp === 1 ? 'lookup' : data.textSearch === 1 ? 'search2' : 'search'
+      slots = pieceSlots(data)
       supportsCatalog = data.catalog === true
       supportsPresence = data.presence === true
       if (data.routing === 1) routingOp = data.routingCompact === 1 ? 'routing2' : 'routing'

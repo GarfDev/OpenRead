@@ -112,7 +112,7 @@ impl Signer {
     }
     pub fn answer(&self, offer: &Event, sdp: &str) -> Option<()> {
         let payload =
-            json!({"offer":offer.id.to_hex(),"sdp":sdp,"catalog":true,"presence":true,"routing":1,"routingCompact":1,"textSearch":1,"upp":1})
+            json!({"offer":offer.id.to_hex(),"sdp":sdp,"catalog":true,"presence":true,"routing":1,"routingCompact":1,"textSearch":1,"upp":1,"pieceSlots":1})
                 .to_string();
         let body = nip44::encrypt(
             self.keys.secret_key(),
@@ -529,7 +529,7 @@ mod tests {
         let data: serde_json::Value = serde_json::from_str(&body).unwrap();
         assert_eq!(
             data,
-            json!({"offer":request.id.to_hex(),"sdp":"sdp","catalog":true,"presence":true,"routing":1,"routingCompact":1,"textSearch":1,"upp":1})
+            json!({"offer":request.id.to_hex(),"sdp":"sdp","catalog":true,"presence":true,"routing":1,"routingCompact":1,"textSearch":1,"upp":1,"pieceSlots":1})
         );
         assert!(
             signer

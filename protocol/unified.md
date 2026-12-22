@@ -17,6 +17,14 @@ Run [room v3](browser-transport.md) with the [browser application binding](brows
 
 Unknown, nonnumeric or absent versions select the existing binding. Never probe an old connection with unknown requests. On a compact volunteering browser, send `find` with `{"query":"vuon doc lap","leaf":true}`. If not volunteering, use only listings already made available. On native, send `search2` for text when numeric `textSearch` is 1, otherwise `search`. Legacy digest queries use `search`. A negotiated refusal does not justify a legacy retry to the same source. Previously deployed 1.0.1 and 1.5 clients keep their existing operations.
 
+## Piece capacity
+
+A source MAY include `"pieceSlots":2` beside `"upp":1` in either offer. The value is the maximum number of simultaneous piece requests the source volunteers to accept from this reader on this session. Only integers 1 through 4 with negotiated UPP 1 have meaning. Ignore an absent, invalid or unrecognized hint and use the existing bounded transfer policy. Older readers can ignore the field. A new catalog replaces the previous hint. A disconnected route has no continuing offer.
+
+For a known limit a reader MUST count outstanding requests on that route before assigning another. A smaller offer does not invalidate verified pieces. Wait for outstanding requests to drain as necessary. Treat all eligible sources for the same authorized bytes equally across bindings. A larger offer grants no authority over a listing, metadata, quota or consent. Enforce local limits even when a remote implementation ignores this extension.
+
+The reference reader selects a scarce missing piece among routes with space. For equivalent candidates it minimizes outstanding requests divided by offered slots, using four slots for a legacy route. The local aggregate window is four, or two in conservation mode. The [allocation examples](vectors/allocation.json) use a single missing piece offered by each listed source, subject to eligibility. The result is a zero-based source index or null to wait. The examples describe this scheduling policy. Other readers can use smaller windows.
+
 ## Application exchange
 
 All JSON is UTF-8. The example selects a source using two independent queries. All operations run over the authenticated ordered channel. Correlate replies using the binding's request ID. A browser uses the action name and JSON body below. Native flattens the fields into a request with `op` and `seq`. A manifest request uses the digest string directly on room v3.

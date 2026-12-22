@@ -2,7 +2,7 @@ import { hashTopic, createTopicStrategy, genId, getRelays, makeSocket } from '@t
 import { defaultRelayUrls } from 'trystero'
 import { finalizeEvent, generateSecretKey, verifyEvent } from 'nostr-tools/pure'
 import { stopKind, stopTags } from './listing-stops.js'
-import { relayWindow, relayBudget } from './relay-rotation.js'
+import { relayWindow, relayBudget, retryRoute } from './relay-rotation.js'
 import { demandGap, demandStart, firstCatalogWait, neighborIds, shouldReply } from './neighbors.js'
 
 // The Nostr room and directed topics must use the same kinds as Trystero 0.27.
@@ -404,6 +404,7 @@ function join(config, id, changed) {
       // Keep a recently proven path available across a rotation. Its lease
       // cannot add an endpoint to the approved group or authorize content.
       client.busy = Date.now() + answerLease
+      entry.returnPath = client
       entry.returned = true
       introduced.delete(peer)
       entry.defer = 0
@@ -514,7 +515,14 @@ function join(config, id, changed) {
       lastDial?.peerId === peerId && pending.get(peerId) === lastDial.attempt + offerLease
     pending.delete(peerId)
     const entry = roster.get(peerId)
-    if (initiated && entry?.returned) answeredBy = peerId
+    if (initiated && entry?.returned) {
+      answeredBy = peerId
+      // One retry preference after a signed reply AND an established channel.
+      // Never persist a URL or change the agreed rotation.
+      const path = entry.returnPath
+      if (path && online(path) && entry.routes.get(path) > now())
+        path.preferredUntil = Date.now() + 90000
+    }
     // A later idle ring dial can complete after the introduction delay.
     // Only a reciprocal reply demonstrates that this neighbor answers too.
     if (entry?.answered && !entry.returned) introduced.add(peerId)
@@ -550,10 +558,12 @@ function join(config, id, changed) {
     // A relay can stay open throughout a partition. Retry only the signed
     // hello, on one approved socket, while a search has no live peers.
     if (expanded && !live.size && Date.now() >= retrySearchAt) {
-      const route = clients
-        .filter((c) => online(c) && !c.challenges.size)
-        .sort((a, b) => a.published - b.published)[0]
+      const route = retryRoute(
+        clients.filter((c) => online(c) && !c.challenges.size),
+        Date.now(),
+      )
       if (route) {
+        route.preferredUntil = 0
         announce(route, true)
         searchDelay = Math.min(60000, searchDelay * 2)
         retrySearchAt = Date.now() + searchDelay

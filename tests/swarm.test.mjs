@@ -281,3 +281,34 @@ test('constrained readers issue only two simultaneous reads and prefer a verifie
   ])
   assert.equal(hits[0], 'new')
 })
+
+test('share authorized work by available windows, reassign when one listing leaves', async () => {
+  for (const reverse of [false, true]) {
+    const a = { ...seed(), pieceSlots: 1 },
+      b = { ...seed(), pieceSlots: 2 }
+    const entries = [
+      ['first', a],
+      ['second', b],
+    ]
+    const peers = new Map(reverse ? entries.reverse() : entries)
+    const pending = [],
+      initial = []
+    const job = transfer()
+    const done = receive(job, {
+      peers,
+      progress: noop,
+      request: async (pid, i) => {
+        if (peers.has('first')) {
+          initial.push(pid)
+          await new Promise((resolve) => pending.push(resolve))
+        } else assert.equal(pid, 'second')
+        return part(i)
+      },
+    })
+    assert.deepEqual(initial.sort(), ['first', 'second', 'second'])
+    peers.delete('first')
+    for (const resume of pending) resume()
+    assert.equal((await done).count, book.parts.length)
+    assert.deepEqual(job.bytes, raw)
+  }
+})

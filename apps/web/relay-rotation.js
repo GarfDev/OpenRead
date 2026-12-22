@@ -56,3 +56,18 @@ export function relayBudget() {
     return true
   }
 }
+
+// Pick only from currently eligible approved sockets. A tie goes to the
+// least recently tried path. A successful setup renews a single preference.
+export function retryRoute(routes, time) {
+  const recent = (c) => (c.preferredUntil > time ? c.preferredUntil : 0)
+  return routes.reduce(
+    (best, r) =>
+      !best ||
+      recent(r) > recent(best) ||
+      (recent(r) === recent(best) && r.published < best.published)
+        ? r
+        : best,
+    undefined,
+  )
+}
