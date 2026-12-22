@@ -1,0 +1,46 @@
+{
+  "topic": "openread-rtc-v1",
+  "textSearch": 1,
+  "summary": {
+    "name": "abc.txt",
+    "size": 3,
+    "id": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+  },
+  "parts": ["ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"],
+  "requests": [
+    { "op": "ping", "seq": 1 },
+    { "op": "search2", "seq": 2, "query": "đất" },
+    { "op": "search", "seq": 3, "query": "abc" },
+    {
+      "op": "manifest",
+      "seq": 4,
+      "id": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    },
+    {
+      "op": "piece",
+      "seq": 5,
+      "id": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+      "index": 0
+    }
+  ],
+  "pieceFramesHex": ["00000005006162", "000000050163"],
+  "unavailableHex": "0000000102",
+  "invalidFirstFramesHex": {
+    "short header": "00000001",
+    "wrong sequence": "010000000161",
+    "empty continuation": "0000000100",
+    "unknown flag": "0000000103",
+    "payload on error": "000000010261"
+  },
+  "invalidManifestOverrides": [
+    { "id": "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD" },
+    { "name": "../abc.txt" },
+    { "name": "abc.exe.pdf" },
+    { "size": 0 },
+    { "size": 262144001 },
+    { "size": 3.5 },
+    { "size": 262145 },
+    { "parts": ["short"] },
+    { "parts": [] }
+  ]
+}
