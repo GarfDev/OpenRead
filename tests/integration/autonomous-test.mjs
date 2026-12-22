@@ -12,6 +12,7 @@ const full = process.argv.includes('--full')
 const mixed = process.argv.includes('--mixed')
 // Reproduce the 1.5 memory layout without changing readers or byte accounting.
 const compact = process.argv.includes('--compact')
+const staggered = process.argv.includes('--staggered')
 assert(!compact || (full && !mixed), '--compact requires --full and a single revision')
 const count = full ? 100 : 12
 const loss = process.argv.find((arg) => arg.startsWith('--loss='))
@@ -380,6 +381,7 @@ try {
     count,
     departingCount,
     survivors,
+    staggered,
     chrome: browser.version(),
     id,
     bytes: payload.length,
@@ -412,7 +414,14 @@ try {
   await backup(members[departingCount + 1])
   const off = members.at(-1)
   await disable(off)
-  for (let i = 1; i < departingCount; i += 4) {
+  // A quiet viewer in a large burst need not neighbor a seeder on the sparse ring.
+  // In the staggered variant establish the live control first, and recheck
+  // it after the crowd joins. No surviving cold reader has connected yet.
+  if (staggered) {
+    await join(members[1])
+    await members[1].p.waitForSelector(row)
+  }
+  for (let i = staggered ? 2 : 1; i < departingCount; i += 4) {
     await Promise.all(members.slice(i, Math.min(i + 4, departingCount)).map(join))
     guard()
   }
