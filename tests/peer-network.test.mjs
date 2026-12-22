@@ -432,7 +432,9 @@ test('the third advertised route stays ahead of earlier negatives, then legacy t
   room.drop({ peerId: 'h' })
   asked.length = 0
   assert.equal(await search(), 1)
-  assert.deepEqual(asked, ['f', 'g', 'b'])
+  // Parallel cooldown timers can wake in either order. Both positives must precede legacy.
+  assert.deepEqual(asked.slice(0, 2).sort(), ['f', 'g'])
+  assert.deepEqual(asked.slice(2), ['b'])
 })
 
 test('cover every eligible volunteer on misses and stop before a later wave on a hit', async (t) => {
@@ -452,7 +454,14 @@ test('cover every eligible volunteer on misses and stop before a later wave on a
   asked.length = 0
   reply(() => [])
   assert.equal(await search(), 0)
-  assert.deepEqual(asked, Object.keys(masks))
+  for (let start = 0; start < asked.length; start += 3)
+    assert.deepEqual(
+      asked.slice(start, start + 3).sort(),
+      Object.keys(masks)
+        .slice(start, start + 3)
+        .sort(),
+    )
+  assert.equal(asked.length, Object.keys(masks).length)
 })
 
 test('Search more merges every bounded volunteer reply and retains alternate live sources', async (t) => {
