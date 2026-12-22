@@ -32,6 +32,22 @@ One candidate, one release. Compare against [1.0.1](https://github.com/GarfDev/O
 - [ ] Ship a standalone wire specification with explicit versions, capabilities, limits and fallback, a small SDK and runnable example, positive and negative vectors and an automated conformance suite. No registry publication.
 - [ ] An independently implemented client follows the spec without product or SDK imports. Demonstrate actual discovery, search, download, SHA-256 verification and withdrawal.
 
+### Browser implementation evidence
+
+- [x] Specify the [direct browser application](browser-wire.md) independently of the [room v3 transport](browser-transport.md). Ship [machine-readable examples](../interop/browser/vectors.json) for topics, discovery, identity, signaling, inline requests, bulk transfer and withdrawal. No product release number appears in negotiation.
+- [x] Run the [direct reader](../interop/browser/README.md) from outside the checkout with its own offline lock and no imports from the app, SDK or Trystero. Run `npm run test:browser-wire` for five Python and three Node checks. The integration controller is [browser-wire.mjs](../tests/integration/browser-wire.mjs). It controls only the consenting publisher and forwards signaling through a transient local relay.
+- [x] Demonstrate discovery through withdrawal against both browser releases below without a Rust host, founder service or catalog server. This verifies a new code path independent of the earlier native host example.
+- [ ] Confirm reproducibility by an unaffiliated implementer with no prior access to the reference code. Writing independent software in a second language and testing from a clean directory establishes dependency separation. The author of the first consumer also studied the existing implementation to document it.
+
+| Browser publisher | Standalone HTML SHA-256                                            | Observed first contact | Result    |
+| ----------------- | ------------------------------------------------------------------ | ---------------------- | --------- |
+| 1.5.0 candidate   | `35b6fbaaecbb908b6c2ed212f0a2c1dfd5eaa361f61785a0a422be53f60c401f` | Signed hello response  | Completed |
+| 1.0.1             | `6a9ee6a8990565936f95c7449d20ad2f7a3f8670eaa16f43f5deb7aa9ec2164f` | Inbound offer          | Completed |
+
+Each detached run used Chrome 159.0.8154.113, loopback WebSockets and a real host/host ICE association. External ICE servers were removed for isolation. With only an approved relay URL, the words `vuon doc lap` and explicit fetch/watch flags, the Python reader found “Vườn độc lập”. It requested the manifest and verified 262144 + 262144 + 37 bytes. Both whole-file digests were `171929fc88d817ab5cdbecbfdbb3545d2575b33144c1cec0afaf9c3bb28e0656`. After the publisher stopped, the reader observed removal, a fresh empty search and two explicit refusals. Losing the connection cannot satisfy the check. The relay saw nine and ten signed events respectively. No HTTP requests or tested title, filename, query or digest markers were observed. This is a limited observation, not a privacy guarantee.
+
+This covers one-hop, single-provider, consented TXT retrieval. A common signaling route and ICE connectivity remain necessary. A different ICE stack, multi-hop interoperability, public networks and independent external implementation are unverified. The stopped review remains pending. These functional results do not close the control budget or authorize publication.
+
 ## Release
 
 - [ ] Run clean checkout JS, Rust, browser and compatibility suites. Record independent security and QC decisions for the exact revision. Keep CommunityTURN, private evidence, credentials and labs out of the build.

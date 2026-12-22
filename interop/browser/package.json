@@ -1,0 +1,11 @@
+{
+  "name": "browser-wire-reader",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@noble/curves": "2.0.1",
+    "nostr-tools": "2.26.1",
+    "playwright-core": "1.66.0",
+    "ws": "8.23.3"
+  }
+}

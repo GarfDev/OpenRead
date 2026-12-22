@@ -18,6 +18,8 @@ Closing the first tab stops it from seeding. To finish the download, you need a 
 
 ## Build a reader
 
+For browser-to-browser interoperability, start with the [direct reader protocol](docs/browser-wire.md) and [WebRTC binding](docs/browser-transport.md). The [standalone example](interop/browser/README.md) uses Python, Node and Chrome. It works without the Rust host or the SDK.
+
 The [native RTC wire specification](docs/wire.md) and [reader SDK](sdk/README.md) cover signed discovery, search, retrieval and verification. See [signed index pages](docs/index-pages.md) for the separate browser extension. All three page permissions start off.
 
 ## Build from source

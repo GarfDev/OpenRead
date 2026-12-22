@@ -1,5 +1,13 @@
 # OpenRead wire protocol v3
 
+## Implement a compatible peer
+
+- **Browser reader.** Follow the normative [application profile](docs/browser-wire.md) and [signaling, channel and frame binding](docs/browser-transport.md). Check your bytes against the [fixtures](interop/browser/vectors.json) before trying the [standalone consumer](interop/browser/README.md).
+- **Native host reader.** Use the separate [host wire v1](docs/wire.md). Its catalog and request envelopes differ from browser room v3.
+- **Optional extensions.** This guide describes the broader client, including introductions, page exchange and replication. The direct reader does not require them.
+
+Choose by wire identifier and negotiated capabilities. Application release numbers are independent of these contracts.
+
 Browsers use Trystero with Nostr signaling, app ID `openread-p2p-v3` and public room `community`. Anyone can join without a stable identity. WebRTC carries control messages and file bytes. TURN defaults off. The browser may add one user-supplied ICE server to new community, introduction and Rust connections. Credentials remain in the tab and never form part of the signaling protocol. Existing connections keep their original ICE configuration.
 
 The browser room stays on v3. The [native host RTC wire](docs/wire.md) stays on v1. Application version 1.5.0 adds these optional browser capabilities.
