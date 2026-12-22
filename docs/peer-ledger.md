@@ -50,7 +50,7 @@ Mười mục cũ đã đánh dấu được đối chiếu lại gồm 5, 6, 10
 
 - [ ] **23 · Hạn chế ảnh hưởng của nhiều danh tính giả** — Một phần. `cd736bc` · giữ trần công việc chung, từng đường và từng nguồn. Chỉ kiểm tải chức năng. Chưa xác nhận chống Sybil, rà soát dừng vẫn dừng.
 - [x] **24 · Đánh giá độ tin cậy dựa trên hoạt động đã xác minh** — Đạt cục bộ. `e0bd02c` · `swarm.test` ưu tiên đường vừa cấp byte sau khi kiểm tệp, không lưu danh tính. Không suy thành uy tín lâu dài hay quyền xuất bản.
-- [ ] **25 · Ngăn thông tin giả làm sai lệch kết quả tìm kiếm** — Một phần. `92a856b` · giữ nguyên tổ hợp tên, tác giả, ấn bản của một nguồn. Khi rút, chọn nguồn còn lại. Hộp chi tiết phân biệt tệp riêng, nguồn trực tiếp, xung đột và ngoại tuyến. SHA không xác nhận tác giả hay nội dung mô tả.
+- [ ] **25 · Ngăn thông tin giả làm sai lệch kết quả tìm kiếm** — Một phần. `ce4aee0` · ưu tiên mô tả trên máy, rồi danh mục kết nối trước, cuối cùng mới đến kết quả tìm riêng lẻ. Đã kiểm hai thứ tự nguồn, cập nhật, rút, ISBN, sắp xếp và hai ấn bản khác byte. Không ghép trường giữa các nguồn. [Cảnh báo trong chi tiết](vi.md#tìm-sách-và-quyền-riêng-tư) cho biết có khác biệt, không phân xử mô tả nào đúng.
 - [x] **26 · Hoàn thiện cơ chế thu hồi và hết hạn dữ liệu** — Đạt cục bộ. `92a856b` · hai nguồn cùng digest, thông báo rút trễ loại đúng bên. Khi lỡ thông báo, còn gợi ý ở 59.999 ms và hết hạn tại 60.000 ms trên đồng hồ giả. Phiên mới chỉ thấy bên còn lại. Chrome lấy lại trang sau khi nguồn đóng, hết hạn trả rỗng. Chưa xác nhận sai lệch đồng hồ trên nhiều máy.
 - [ ] **27 · Kiểm định bảo mật độc lập cho bản tích hợp** — Chờ. Chưa có kiểm định độc lập cho tích hợp. Giữ nguyên các lượt rà soát đã dừng. Không giao lại hay coi test chức năng là phê duyệt.
 
@@ -58,7 +58,7 @@ Mười mục cũ đã đánh dấu được đối chiếu lại gồm 5, 6, 10
 
 - [x] **28 · Giảm lưu lượng điều khiển từ 92 KiB xuống dưới 32 KiB ở p95** — Đạt theo p95 cùng bản. `92a856b` · 100→50 giảm từ 94.271 B ban đầu qua 31.896 B xuống 31.756 B, 45/46 trong mức. Chi phí cả nhóm p95 khi có đường 325.796 B. Hỗn hợp 1.0.1 vẫn vượt ở 2/2, p95 57.440 B. Theo dõi thêm chi phí thiết lập kênh và định tuyến cũ.
 - [x] **29 · Tối ưu tìm kiếm không có kết quả xuống dưới 2 giây** — Đạt cục bộ. `cd736bc` · mô hình 100.000 ID, 20/20 miss đúng, p95 2.470→1.910 ms. Không áp kết quả này cho máy cô lập hoặc WAN.
-- [ ] **30 · Giới hạn RAM, CPU, dung lượng và băng thông theo thiết bị** — Một phần. `5595a3f` · [giới hạn theo ứng dụng](peer-islands.md#application-bounds). Web giữ tối đa 8 lượt đọc và 4 lượt nhận kể cả ghi tạm, giảm còn 2 và 2 khi tiết kiệm. Rust giữ tối đa 32 mảnh, 4 luồng danh mục, nhường sau 50 mục. Đã kiểm lúc đầy và phục hồi. Chưa có trần tổng CPU, RSS, đĩa hoặc lưu lượng toàn thiết bị.
+- [ ] **30 · Giới hạn RAM, CPU, dung lượng và băng thông theo thiết bị** — Một phần. `5595a3f` · [giới hạn theo ứng dụng](peer-islands.md#application-bounds). Web giữ tối đa 8 lượt đọc và 4 lượt nhận mỗi tab, giảm còn 2 và 2 khi tiết kiệm. Rust giữ 32 mảnh, 4 luồng danh mục, nhường sau 50 mục. `b9b6d74` và `ce4aee0` · [đã đo tốc độ dùng chung](#đo-hạn-mức-tải-lên-và-mô-tả-sách). Chưa có trần tổng CPU, RSS, đĩa hoặc lưu lượng toàn thiết bị.
 - [x] **31 · Tự giảm hoạt động khi thiết bị yếu, pin thấp hoặc mạng chậm** — Đạt cục bộ. `e0bd02c` · `resources.test`, `swarm.test` và `replicas.test` giảm lượt đồng thời, chỉ mục và mục tiêu. Tín hiệu thiết bị mô phỏng. Cần đo pin vật lý.
 - [ ] **32 · Kiểm chứng hoạt động qua NAT, CGNAT và mạng di động** — Chờ. `cd736bc` · chỉ có loopback. Cần cấp phép thiết bị và các mạng NAT, CGNAT, cellular.
 
@@ -80,3 +80,31 @@ Mười mục cũ đã đánh dấu được đối chiếu lại gồm 5, 6, 10
 - [x] **43 · Kiểm chứng khi nhà sáng lập ngừng toàn bộ hạ tầng của mình** — Đạt cục bộ. `4b98e6b` · [bốn tiến trình riêng](peer-islands.md#independent-process-trial). Nguồn đầu và A thoát trước khi mở hồ sơ mới. Qua B, tìm 791 ms, từ mở hồ sơ đến SHA 1.636 ms. D cô lập không có nguồn trong 10.019 ms. Cần người vận hành độc lập cho kết luận thực địa.
 - [x] **44 · Đo khả năng phục hồi sau khi mạng bị chia cắt** — Đạt cục bộ. `4b98e6b` · ngắt 66.002 ms qua hạn 60 giây. Bên còn kết nối thấy rút sau 175 ms. Qua C, máy đọc chỉ thấy 1 nguồn sau 397 ms, tải lại đủ 660.000 B đúng SHA sau 1.022 ms. Không suy ra TTL là nguyên nhân duy nhất. Cần đo lại trên WAN.
 - [x] **45 · Xây dựng quy trình đề xuất và phát triển tiêu chuẩn mở** — Đạt cục bộ. `3e2434c` · `protocol/process.md` mở đề xuất, bằng chứng, phản hồi, quyết định và ngừng hỗ trợ. Chưa có tổ chức tiêu chuẩn bên ngoài phê duyệt.
+
+## Đo hạn mức tải lên và mô tả sách
+
+Mốc `ce4aee0` gồm thay đổi Rust `b9b6d74`. Chỉ dùng tệp giả trên loopback. Mỗi dòng là một lượt hai bên đọc đồng thời, giới hạn 256 KiB/s và có sẵn 256 KiB lúc bắt đầu. Thời gian tối thiểu bằng số byte vượt phần có sẵn chia cho 262.144 B/s. Số đo gồm cả xác minh tệp, không phải p95.
+
+| Bên gửi                                                    | Tổng dữ liệu sách | Sàn lý thuyết | Hoàn tất | SHA-256 |
+| ---------------------------------------------------------- | ----------------: | ------------: | -------: | ------: |
+| Chrome 159, hai tab cùng vùng lưu trữ, hai người đọc riêng |       1.572.864 B |      5.000 ms | 5.105 ms |     2/2 |
+| Một host Rust, một người đọc HTTP và một WebRTC            |       1.048.650 B |   3.000,28 ms | 3.265 ms |     2/2 |
+
+- [Trình duyệt](vi.md#giới-hạn) dùng lại giao dịch IndexedDB chung. Bộ đếm hiển thị đúng 1.572.864 B. [Host](../apps/host/README.md#shared-book-upload-rate) dùng một bộ đếm cho cả hai đường. Mỗi tệp Rust có hai mảnh 256 KiB và mảnh cuối 37 B. Khi bỏ cờ giới hạn, đọc và rút qua RTC vẫn đạt.
+- Mặc định không hạn tốc. Khi bật, hạn mức tính lúc dành chỗ cho mảnh, gồm cả lần thử lại hoặc bị ngắt sau đó. Không tính tiêu đề gói, tín hiệu, danh mục và bộ đệm truyền. Thời gian chờ cấp hạn mức tối đa 7 giây. Rút nguồn không phải chờ hàng đợi. Mỗi tiến trình host hay vùng lưu trữ trình duyệt khác có mức riêng. Khởi động lại host sẽ có lại 256 KiB ban đầu.
+- Ba ca hồi quy mô tả từng trượt trước khi sửa đã đạt. Chrome kiểm tiếng Việt ở 320 px, tiếng Anh ở cửa sổ người đọc và thay đổi nguồn ở 768 px. Với cùng byte, hai bản trên máy giữ tên riêng. Máy đọc thấy cảnh báo thay đổi khi rút nguồn. Sau đó “bien diep” không ghép tên “Biển” và tác giả “Diệp” từ hai nguồn, “bien van” tìm được mô tả còn lại. Bộ lọc, sắp xếp và làm mới nguồn đạt trên 8 bố cục.
+- 306/306 ca JavaScript, 48 ca Rust đạt, bỏ qua 3 bài đo hiệu năng theo mặc định. HTML `f2a9b807…ab479` nhúng đúng một lần. Nhật ký cục bộ trong `release/openread-v1-evidence/unified-peer/owner/limits/` gồm `live-metadata.log`, `host-rate.log`, `no-rate.log`, `search.log`, `web.log`, `rust.log` và `SHA256SUMS`.
+
+Tái hiện từ thư mục gốc trên macOS với Chrome và phụ thuộc đã lưu. Đặt `CARGO_TARGET_DIR` tới thư mục dựng riêng để không dùng lại tệp đang đo.
+
+```sh
+export CARGO_TARGET_DIR="$(mktemp -d)"
+export OPENREAD_HOST="$CARGO_TARGET_DIR/debug/openread-host"
+npm_config_offline=true npm run check
+cargo build --manifest-path apps/host/Cargo.toml --locked --offline
+sandbox-exec -f tests/fixtures/loopback.sb cargo test --workspace --manifest-path apps/host/Cargo.toml --locked --offline
+sandbox-exec -f tests/fixtures/loopback.sb node tests/integration/shared-rate.mjs
+sandbox-exec -f tests/fixtures/loopback.sb node tests/integration/independent.mjs --upload-budget
+sandbox-exec -f tests/fixtures/loopback.sb node tests/integration/independent.mjs
+sandbox-exec -f tests/fixtures/loopback.sb node tests/integration/search-test.mjs
+```
