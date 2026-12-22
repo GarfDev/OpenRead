@@ -98,8 +98,15 @@ A detection, timeout, unavailable daemon or unexpected reply excludes the file f
 | `--share DIRECTORY`     | Required. Reads regular files directly in this directory. Skips hidden entries, nested directories, symlinks, hard links and unsupported names. |
 | `--listen IP:PORT`      | Defaults to `127.0.0.1:7331`. Binding to a public interface exposes the library to anyone who can connect.                                      |
 | `--scan-seconds N`      | Defaults to 30. Allowed values are 2 through 86400. Unchanged files reuse their manifests unless ClamAV is enabled.                             |
+| `--upload-kib N`        | Optional aggregate book upload rate in KiB/s for this host process. Accepts integers from 256 to 65536. Omit for unlimited rate.                |
 | `--check`               | Reports the number of indexed books and exits.                                                                                                  |
 | `--help` or `--version` | Shows usage or the installed version.                                                                                                           |
+
+### Shared book upload rate
+
+Add `--upload-kib 256` to your existing host command to share 256 KiB/s across **all** HTTP and WebRTC readers. No sharing or network options change. One piece (up to 256 KiB) can start immediately, including after idle time or a restart. Each process has its own allowance.
+
+The host reserves the piece length before reading, including retries and short final pieces. An interrupted read may still count. The 32 read slots include requests waiting for credit. A full queue or a wait over seven seconds returns HTTP 503 or an unavailable piece over RTC. Waiting leaves the catalog free for withdrawals. This limits admission of book bytes. Transport buffers, headers, signaling, catalog traffic and other processes can change the rate seen on the network.
 
 ### Neighbor indexes
 

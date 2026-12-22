@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { mkdtemp, writeFile, rm, unlink } from 'node:fs/promises'
+import { createInterface } from 'node:readline'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -61,6 +62,7 @@ relay.on('connection', (socket) => {
   })
 })
 
+const paced = process.argv.includes('--upload-budget')
 const dir = await mkdtemp(join(tmpdir(), 'openread-independent-'))
 let browser, host
 try {
@@ -85,10 +87,31 @@ try {
   console.log('Chrome', browser.version())
   host = spawn(
     resolve(process.env.OPENREAD_HOST || 'apps/host/target/debug/openread-host'),
-    ['--share', dir, '--listen', '127.0.0.1:0', '--relay', url, '--p2p', '--scan-seconds', '2'],
-    { stdio: ['ignore', 'ignore', 'inherit'] },
+    [
+      '--share',
+      dir,
+      '--listen',
+      '127.0.0.1:0',
+      '--relay',
+      url,
+      '--p2p',
+      '--scan-seconds',
+      '2',
+      ...(paced ? ['--upload-kib', '256'] : []),
+    ],
+    { stdio: ['ignore', paced ? 'pipe' : 'ignore', 'inherit'] },
   )
   await once(host, 'spawn')
+  let address
+  if (paced) {
+    for await (const line of createInterface({ input: host.stdout })) {
+      if (line.startsWith('Listening on ')) {
+        address = new URL(line.slice(13))
+        break
+      }
+    }
+    assert.equal(address.hostname, '127.0.0.1')
+  }
   const { request, textSearch } = await connect(page, url)
   const revision = await request('ping')
   assert.match(revision, /^[0-9a-f]{64}$/)
@@ -102,14 +125,33 @@ try {
   const book = await request('manifest', { id })
   for (const k of ['name', 'id', 'size']) assert.equal(book[k], hit[k])
   assert(Array.isArray(book.parts) && book.parts.length === Math.ceil(hit.size / 262144))
-  const pieces = []
-  for (const [index, part] of book.parts.entries()) {
-    const chunk = await request('piece', { id, index })
-    assert.equal(chunk.length, Math.min(262144, hit.size - index * 262144))
-    assert.equal(hash(chunk), part)
-    pieces.push(chunk)
+  async function read(piece) {
+    const pieces = []
+    for (const [index, part] of book.parts.entries()) {
+      const chunk = await piece(index)
+      assert.equal(chunk.length, Math.min(262144, hit.size - index * 262144))
+      assert.equal(hash(chunk), part)
+      pieces.push(chunk)
+    }
+    assert.equal(hash(Buffer.concat(pieces)), id)
+    return pieces
   }
-  assert.equal(hash(Buffer.concat(pieces)), id)
+  const start = performance.now()
+  const [pieces] = await Promise.all([
+    read((index) => request('piece', { id, index })),
+    paced &&
+      read(async (index) => {
+        const response = await fetch(new URL('/openread/v1/pieces/' + id + '/' + index, address))
+        assert.equal(response.status, 200)
+        return Buffer.from(await response.arrayBuffer())
+      }),
+  ])
+  if (paced) {
+    const elapsed = performance.now() - start
+    const total = 2 * sample.length
+    assert(total <= 262144 + (262144 * elapsed) / 1000)
+    console.log('PASS HTTP + RTC verified bytes', total, 'elapsed ms', Math.round(elapsed))
+  }
   console.log(
     'PASS search, search2=' + textSearch + ', manifest, pieces',
     pieces.map((p) => p.length),

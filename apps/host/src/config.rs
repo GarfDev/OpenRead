@@ -1,7 +1,7 @@
 use std::{net::SocketAddr, path::PathBuf, time::Duration};
 
 const HELP: &str =
-    "openread-host [--listen 127.0.0.1:7331] [--public-http] [--scan-seconds 30] [--clamd SOCKET] [--index-peer ORIGIN] [--public-origin ORIGIN] [--p2p] [--no-discovery] [--check] --share DIRECTORY
+    "openread-host [--listen 127.0.0.1:7331] [--public-http] [--scan-seconds 30] [--upload-kib N] [--clamd SOCKET] [--index-peer ORIGIN] [--public-origin ORIGIN] [--p2p] [--no-discovery] [--check] --share DIRECTORY
 
 Share supported books directly inside DIRECTORY. All clients that can reach
 this endpoint can download them. You are responsible for the files you serve,
@@ -9,6 +9,8 @@ redistribution rights and network access. File checks cannot rule out malware.
 HTTP defaults to the listener address and same-origin browser requests.
 --public-http accepts any Host and Origin and enables cross-origin reads from any website.
 Use it only for an intentionally public HTTP endpoint, including behind an HTTPS reverse proxy.
+--upload-kib N shares 256–65536 KiB/s across HTTP and WebRTC book uploads.
+One 256 KiB burst per process. Omit for unlimited rate. Excludes protocol overhead.
 --clamd requires a clean scan via a local ClamAV Unix socket at each index pass.
 --index-peer ORIGIN replicates public listings and exposes that origin in search results.
 Nostr discovery is on by default. Relays and discovered hosts see your IP.
@@ -29,6 +31,7 @@ pub struct Config {
     pub addr: SocketAddr,
     pub public_http: bool,
     pub period: Duration,
+    pub upload_kib: Option<u32>,
     pub peers: Vec<String>,
     pub discovery: bool,
     pub p2p: bool,
@@ -49,6 +52,7 @@ pub fn parse(mut args: impl Iterator<Item = String>) -> Result<Option<Config>, S
     let mut relays = Vec::new();
     let mut addr = "127.0.0.1:7331".parse().unwrap();
     let mut seconds = 30u64;
+    let mut upload_kib = None;
     let mut check = false;
     let mut clamd = None;
     while let Some(arg) = args.next() {
@@ -70,6 +74,14 @@ pub fn parse(mut args: impl Iterator<Item = String>) -> Result<Option<Config>, S
                     .ok_or("Missing address")?
                     .parse()
                     .map_err(|_| "Expected an IP:port")?
+            }
+            "--upload-kib" if upload_kib.is_none() => {
+                let rate = args
+                    .next()
+                    .and_then(|n| n.parse::<u32>().ok())
+                    .filter(|n| (256..=65536).contains(n))
+                    .ok_or("Expected --upload-kib 256–65536")?;
+                upload_kib = Some(rate);
             }
             "--scan-seconds" => {
                 seconds = args
@@ -144,6 +156,7 @@ pub fn parse(mut args: impl Iterator<Item = String>) -> Result<Option<Config>, S
         addr,
         public_http,
         period: Duration::from_secs(seconds),
+        upload_kib,
         check,
         clamd,
     }))
@@ -155,6 +168,22 @@ mod tests {
 
     fn args(items: &[&str]) -> impl Iterator<Item = String> {
         items.iter().map(|s| s.to_string())
+    }
+
+    #[test]
+    fn upload_limit_is_optional_and_bounded() {
+        let cfg = |values: &[&str]| parse(args(&["--share", "books"]).chain(args(values)));
+        assert_eq!(cfg(&[]).unwrap().unwrap().upload_kib, None);
+        for value in ["256", "65536"] {
+            assert_eq!(
+                cfg(&["--upload-kib", value]).unwrap().unwrap().upload_kib,
+                Some(value.parse().unwrap())
+            );
+        }
+        for value in ["0", "255", "65537", "none"] {
+            assert!(cfg(&["--upload-kib", value]).is_err());
+        }
+        assert!(cfg(&["--upload-kib", "256", "--upload-kib", "512"]).is_err());
     }
 
     #[test]

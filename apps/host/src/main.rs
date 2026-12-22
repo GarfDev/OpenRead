@@ -9,6 +9,7 @@ mod replicas;
 mod rtc;
 mod search;
 mod signaling;
+mod upload;
 
 use config::Config;
 use http::Host;
@@ -97,7 +98,8 @@ async fn main() -> io::Result<()> {
     }
     let publisher = cfg.public_origin.clone().map(discovery::Publisher::new);
     let host = Host::new(books, publisher.as_ref().map(|p| p.identity.clone()))
-        .map_err(io::Error::other)?;
+        .map_err(io::Error::other)?
+        .with_upload_limit(cfg.upload_kib);
     if cfg.discovery {
         eprintln!(
             "Nostr discovery enabled. Relays and discovered hosts may see your IP. Use --no-discovery to disable."

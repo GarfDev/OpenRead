@@ -198,6 +198,7 @@ pub struct Host {
     pub replicas: crate::replicas::Replicas,
     catalog: Arc<RwLock<Arc<Catalog>>>,
     slots: Arc<Semaphore>,
+    upload: Option<Arc<tokio::sync::Mutex<crate::upload::Upload>>>,
     streams: Arc<Semaphore>,
     searches: Arc<Semaphore>,
 }
@@ -549,6 +550,11 @@ impl Host {
         response
     }
 
+    pub fn with_upload_limit(mut self, kib: Option<u32>) -> Self {
+        self.upload = kib.map(|n| Arc::new(tokio::sync::Mutex::new(crate::upload::Upload::new(n))));
+        self
+    }
+
     pub async fn read_piece(&self, id: &str, index: usize) -> Result<bytes::Bytes, StatusCode> {
         let book = self
             .catalog
@@ -563,6 +569,33 @@ impl Host {
             .clone()
             .try_acquire_owned()
             .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+        if let Some(upload) = &self.upload {
+            // All waiters hold one of the existing 32 slots. Only the head
+            // sleeps. Never hold the catalog lock while pacing a piece.
+            let offset = index
+                .checked_mul(crate::library::CHUNK)
+                .ok_or(StatusCode::NOT_FOUND)?;
+            let bytes = (book.manifest.size as usize)
+                .checked_sub(offset)
+                .filter(|n| *n > 0)
+                .ok_or(StatusCode::NOT_FOUND)?
+                .min(crate::library::CHUNK);
+            tokio::time::timeout(std::time::Duration::from_secs(7), async {
+                upload.lock().await.admit(bytes).await;
+            })
+            .await
+            .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+            if !self
+                .catalog
+                .read()
+                .await
+                .books
+                .get(id)
+                .is_some_and(|current| Arc::ptr_eq(current, &book))
+            {
+                return Err(StatusCode::NOT_FOUND);
+            }
+        }
         task::spawn_blocking(move || {
             book.piece(index).map(|data| {
                 bytes::Bytes::from_owner(HeldPiece {
@@ -588,6 +621,7 @@ impl Host {
                 crate::signaling::under_pressure,
             )?))),
             slots: Arc::new(Semaphore::new(MAX_PIECE_READS)),
+            upload: None,
             searches: Arc::new(Semaphore::new(4)),
             streams: Arc::new(Semaphore::new(MAX_STREAMS)),
         })
@@ -702,6 +736,24 @@ impl Host {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn pacing_does_not_block_withdrawal_or_keep_a_retired_piece_alive() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("read.txt"), "Voluntary upload").unwrap();
+        let books = crate::library::scan(dir.path(), &Books::new(), None).unwrap();
+        let id = books.keys().next().unwrap().clone();
+        let host = Host::new(books, None).unwrap().with_upload_limit(Some(256));
+        let reader = host.clone();
+        let gate = host.upload.as_ref().unwrap().lock().await;
+        let mut pending = Box::pin(reader.read_piece(&id, 0));
+        assert!(futures_util::poll!(&mut pending).is_pending());
+        assert_eq!(host.slots.available_permits(), MAX_PIECE_READS - 1);
+        host.replace(Books::new()).await;
+        drop(gate);
+        assert_eq!(pending.await, Err(StatusCode::NOT_FOUND));
+        assert_eq!(host.slots.available_permits(), MAX_PIECE_READS);
+    }
 
     #[tokio::test]
     async fn catalog_yields_between_pages_and_releases_the_last_stream() {
