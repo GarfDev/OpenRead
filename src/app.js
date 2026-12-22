@@ -59,6 +59,7 @@ let job
 const replicas = createReplicas({
   library,
   busy: () => !!job,
+  locate: locateDigest,
   changed() {
     rtc.announce()
     showReplicas()
@@ -117,6 +118,12 @@ const rtc = createPeerNetwork({
     snapshot([...Array.from(seeds, (id) => catalog.get(id)), ...replicas.books()], job?.id ?? ''),
   readPiece: uploadReader(library, replicas, accountUpload),
 })
+async function locateDigest(id, signal) {
+  if (!rtc.connected || signal.aborted) return false
+  const paths = [rtc.lookupProviders(id, signal)]
+  if (rtc.hasPages) paths.push(rtc.lookupPages(id, signal))
+  return (await Promise.all(paths)).some(Boolean)
+}
 function announce() {
   replicas.reconcile()
   rtc.announce()
@@ -1193,7 +1200,19 @@ async function download(id, reseed, restored) {
     show('cancel', true)
     render()
     try {
-      b = await resolveManifest(b, peers, controller.signal)
+      try {
+        b = await resolveManifest(b, peers, controller.signal)
+      } catch (error) {
+        controller.signal.throwIfAborted()
+        // Do not retry a broken source alone. Seek a different direct
+        // provider or ask for an introduction by this exact digest.
+        if (!rtc.connected) throw error
+        const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(6500)])
+        const old = new Map([...peers].map(([key, p]) => [key, p.request]))
+        await Promise.allSettled([locateDigest(id, signal), rtc.discovery?.recover(id, signal)])
+        controller.signal.throwIfAborted()
+        b = await resolveManifest(b, peers, controller.signal, old)
+      }
       controller.signal.throwIfAborted()
       if (local.has(id)) throw Error('Already downloaded')
     } catch (err) {
@@ -1262,13 +1281,15 @@ async function download(id, reseed, restored) {
           transfer.waitingForPeers = true
           const controller = new AbortController()
           transfer.locating = controller
-          rtc
-            .lookupProviders(id, AbortSignal.any([controller.signal, transfer.controller.signal]))
-            .finally(() => {
-              if (job !== transfer || transfer.locating !== controller) return
-              transfer.locating = null
-              updateDemand()
-            })
+          const signal = AbortSignal.any([controller.signal, transfer.controller.signal])
+          Promise.allSettled([
+            locateDigest(id, signal),
+            rtc.discovery?.recover(id, signal),
+          ]).finally(() => {
+            if (job !== transfer || transfer.locating !== controller) return
+            transfer.locating = null
+            updateDemand()
+          })
           updateDemand()
         }
         transfer.findRust()

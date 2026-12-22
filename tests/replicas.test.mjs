@@ -10,11 +10,12 @@ const book = await bookMeta(new File([bytes], 'orchard.txt'))
 const second = await bookMeta(new File(['a'], 'other.txt'))
 const state = (r, b = book) => r.entries.get(b.id)?.state
 const until = (t, fn) => t.waitFor(() => assert.ok(fn()), { interval: 1, timeout: 2000 })
-function setup() {
+function setup(locate) {
   const library = new Catalog()
   const env = { library, busy: false, published: [], reads: [] }
   const r = createReplicas({
     library,
+    locate,
     busy: () => env.busy,
     changed: () => env.published.push(r.books().map((b) => b.id)),
   })
@@ -514,4 +515,26 @@ test('two failed advertisers cannot block a new source or trigger repeated attem
   assert.deepEqual(tried, ['peer:a', 'peer:b', 'bad piece', 'peer:c'])
   assert.deepEqual(reads, [['peer:c', second.id, 0]])
   assert.deepEqual(await r.readPiece({ id: second.id, index: 0 }), Uint8Array.of(97))
+})
+
+test('only a missing approved digest gets a bounded lookup and withdrawal cancels it', async () => {
+  const calls = []
+  const { r, library, add } = setup(async (id, signal) => {
+    calls.push({ id, signal })
+    await new Promise((resolve) => signal.addEventListener('abort', resolve, { once: true }))
+  })
+  for (const peer of ['peer:a', 'peer:b', 'peer:c']) add(peer)
+  assert(r.approve(book))
+  assert.equal(calls.length, 0)
+  for (const peer of [...library.sources.keys()]) library.updateSource(peer, null)
+  for (let n = 0; n < 50; n++) r.reconcile()
+  assert.deepEqual(
+    calls.map((x) => x.id),
+    [book.id],
+  )
+  r.revoke(book.id)
+  assert(calls[0].signal.aborted)
+  await setImmediate()
+  assert.equal(calls.length, 1)
+  assert.deepEqual(r.books(), [])
 })

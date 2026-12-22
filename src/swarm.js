@@ -91,9 +91,10 @@ export function readSummaries(items) {
   }
   return books
 }
-export async function resolveManifest(book, sources, signal) {
+export async function resolveManifest(book, sources, signal, previous) {
   if (valid(book)) return book
   for (const [key, source] of sources) {
+    if (previous?.has(key) && previous.get(key) === source.request) continue
     const item = source.books.get(book.id)
     if (!sameListing(book, item)) continue
     signal.throwIfAborted()
@@ -263,6 +264,7 @@ export async function receive(
 ) {
   const { book, bytes, done, controller } = job
   const { signal } = controller
+  let repairs = 0
   const pending = new Map(),
     bad = new Set(),
     retryAt = new Map(),
@@ -280,7 +282,13 @@ export async function receive(
         return
       }
       if (!(await acceptPiece(job, index, data))) {
-        bad.add(pid)
+        // A ticket route may switch leaves. Do not permanently blacklist
+        // every subsequent introduction after one corrupt reply.
+        const route = peers.get(pid)
+        if (route?.retryPiece && repairs++ < 2) {
+          route.retryPiece()
+          if (waiting) retryAt.set(pid, Date.now() + 350)
+        } else bad.add(pid)
         return
       }
     } finally {

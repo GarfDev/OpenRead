@@ -207,3 +207,24 @@ test('cancellation during hashing leaves the piece uncommitted', async () => {
   assert.equal(job.done[0], 0)
   assert(job.bytes.every((byte) => byte === 0))
 })
+
+test('a corrupt introduction can rotate leaves twice without accepting a bad piece', async () => {
+  const bytes = new TextEncoder().encode('verified')
+  const item = await bookMeta(new File([bytes], 'verified.txt'))
+  for (const fail of [false, true]) {
+    let switches = 0
+    const source = {
+      books: new Map([[item.id, item]]),
+      retryPiece: () => switches++,
+      request: () => (fail || switches < 2 ? new Uint8Array(bytes.length) : bytes),
+    }
+    const job = makeTransfer(item, false)
+    const pending = receive(job, { peers: new Map([['discovery', source]]), progress: () => {} })
+    if (fail) await assert.rejects(pending, MissingPiecesError)
+    else {
+      await pending
+      assert.deepEqual(job.bytes, bytes)
+    }
+    assert.equal(switches, 2)
+  }
+})

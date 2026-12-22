@@ -432,7 +432,7 @@ export function createPeerNetwork({
       announce()
     },
     get hasPages() {
-      return !!room?.providers && [...direct.values()].some((p) => p.pageServe)
+      return !!room?.providers && (!!rights.cache || [...direct.values()].some((p) => p.pageServe))
     },
     lookupPages(query, signal) {
       return room?.providers?.lookupPages(query, signal) ?? Promise.resolve(false)

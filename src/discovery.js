@@ -432,6 +432,7 @@ export function createDiscovery({
     const source = {
       books,
       ephemeral: true,
+      retryPiece: () => channel?.close(),
       async manifest(id, abort) {
         for (let attempt = 0; attempt < 3; attempt++) {
           try {

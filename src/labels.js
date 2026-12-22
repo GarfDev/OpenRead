@@ -45,8 +45,8 @@ export const vietnamese = {
   'Share in this tab': 'Chia sẻ trong tab này',
   'I have permission to download and redistribute this file.':
     'Tôi có quyền tải và phân phối lại tệp này.',
-  'Below three sources, this tab downloads, verifies and publicly shares a copy until you withdraw it or leave. The default limit is 64 MiB per tab.':
-    'Khi còn dưới 3 nguồn, tab tải, kiểm tra và chia sẻ công khai bản sao đến khi bạn thu hồi hoặc rời trang. Hạn mức mặc định là 64 MiB mỗi tab.',
+  'Below three sources, this tab may search peers by file hash, verify a copy and share it publicly until you withdraw or leave. Default limit 64 MiB.':
+    'Dưới 3 nguồn, tab có thể tìm theo mã băm, tải, kiểm tra và chia sẻ công khai đến khi bạn thu hồi hoặc rời trang. Mặc định 64 MiB.',
   'Connected relays': 'Các relay đã kết nối',
   Previous: 'Trang trước',
   Next: 'Trang sau',

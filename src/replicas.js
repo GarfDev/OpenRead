@@ -14,11 +14,14 @@ const QUOTA = 64 * 1024 * 1024
 const TARGET = 3
 const matches = (book, item) => item?.name === book.name && sameListing(book, item)
 
-export function createReplicas({ library, busy, changed }) {
+export function createReplicas({ library, busy, changed, locate }) {
   const entries = new Map()
   const verified = new Map()
   let capacity = QUOTA
-  let active
+  let active,
+    seeking,
+    wake,
+    nextLookup = 0
 
   function current(book, key) {
     const source = library.sources.get(key)
@@ -117,6 +120,8 @@ export function createReplicas({ library, busy, changed }) {
     entries.clear()
     verified.clear()
     active?.controller.abort()
+    seeking?.controller.abort()
+    clearTimeout(wake)
     changed()
   }
 
@@ -214,6 +219,35 @@ export function createReplicas({ library, busy, changed }) {
     )
   }
 
+  // Losing all direct sources never authorizes a different listing. Only
+  // seek the pre-approved digest and let normal catalog validation admit it.
+  function seek(missing) {
+    if (!locate) return
+    clearTimeout(wake)
+    if (seeking && (busy() || active || !missing.includes(seeking.entry)))
+      seeking.controller.abort()
+    if (seeking || active || busy() || !missing.length) return
+    const entry = missing.reduce((a, b) => ((a.due ?? 0) <= (b.due ?? 0) ? a : b))
+    const delay = Math.max(entry.due ?? 0, nextLookup) - Date.now()
+    if (delay > 0) {
+      wake = setTimeout(() => reconcile(), delay)
+      wake.unref?.()
+      return
+    }
+    const controller = new AbortController()
+    seeking = { entry, controller }
+    nextLookup = Date.now() + 3000
+    entry.misses = Math.min(5, (entry.misses ?? 0) + 1)
+    entry.due = Date.now() + 3000 * 2 ** entry.misses
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(6000)])
+    locate(entry.book.id, signal)
+      .catch(() => false)
+      .finally(() => {
+        seeking = null
+        reconcile()
+      })
+  }
+
   function reconcile(notify = false) {
     // Personal files always take priority over reserved replica slots.
     let slots = MAX_BOOKS - library.seeds.size
@@ -230,9 +264,12 @@ export function createReplicas({ library, busy, changed }) {
       active.controller.abort()
     }
     let next
+    const missing = []
     for (const entry of entries.values()) {
       if (entry.state === 'ready' || entry.state === 'copying') continue
       const { peers, count } = candidates(entry)
+      if (!peers.size) missing.push(entry)
+      else entry.misses = entry.due = 0
       if (!peers.size || peers.size >= TARGET) {
         clearTimeout(entry.timer)
         entry.timer = null
@@ -254,6 +291,7 @@ export function createReplicas({ library, busy, changed }) {
       copy(active)
       notify = true
     }
+    seek(missing)
     if (notify) changed()
   }
 
