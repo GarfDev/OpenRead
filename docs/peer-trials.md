@@ -38,6 +38,23 @@ node benchmarks/read-continuity.mjs hour.jsonl
 
 The runner opens a new journal exclusively and syncs each row. Smoke lasts three seconds. Local mode samples every 120 seconds for an hour. Month mode samples every 300 seconds for 30 elapsed days. Choose a fresh file per run. Do not resume, splice or backfill. A sibling file named `hour.jsonl.stop` stops at the next tick. SIGINT also works. Missed intervals above the allowed gap (125% with at least two seconds of slack), a two-second clock discrepancy, RSS reaching 160 MiB, CPU reaching 500 ms for a sample, or a 5 MiB journal limit stop the run. The reader returns nonzero for incomplete, stale, interrupted or invalid data. Leave the machine's normal sleep settings intact.
 
+## Hourly verified loopback study
+
+The separate Python runner uses a real signed RTC connection between a temporary Rust host and the SDK adapter at each hourly sample. It verifies a 570,000-byte synthetic file, a new empty search and denials after withdrawal. It does not keep the host running between samples. It measures opportunities to complete exchanges on one machine. It cannot certify continuous service or independent administration.
+
+Use a dedicated, unchanged export, with Python 3.9+, Node 24, locked dependencies and OS-enforced loopback isolation. From the export root build once as below. Keep the export available until the study ends. Do not start another run when one is already active.
+
+```sh
+cargo build --manifest-path apps/host/Cargo.toml --offline --locked
+node packages/sdk-js/build-loopback.mjs
+nice -n 15 python3 -B benchmarks/rtc-endurance.py smoke smoke.jsonl --local-only
+python3 -B benchmarks/rtc-endurance.py read smoke.jsonl
+```
+
+After a successful smoke and explicit local consent, substitute `month study.jsonl` for `smoke smoke.jsonl` once. Read with `python3 -B benchmarks/rtc-endurance.py read study.jsonl`. Exit 2 indicates an incomplete, stale or stopped run. Create `study.jsonl.stop` beside the log to stop. The runner checks it at least once per minute between probes. No automatic restart, sleep override or backfill. A process exit without a terminal record is incomplete even if the previous check passed.
+
+The plan has 721 slots including both ends of 30 elapsed days. A start over 30 seconds late, a two-second wall/monotonic discrepancy, changed binary or SDK pins, a failed assertion or a 45-second exchange timeout stops it. The journal has a 1 MiB ceiling. The Node heap setting is 80 MiB. After each exchange, the runner stops at eight seconds of child CPU or 256 MiB peak child RSS. These are sampled stop thresholds, not hard limits or combined memory measurements. Keep the original journal for any interruption.
+
 ## Outside evidence still required
 
 No approved independent device inventory or participant consent is present in this checkout. The following is a plan for a separately authorized trial. No field trial is started by the kit.

@@ -2,7 +2,7 @@
 
 Local integration after [1.5](acceptance-1.5.md). No release or version change. A browser volunteer and a host volunteer are equal participants. Being present, stable or fast never grants extra authority. The protocol does not require any particular operator. Discovery still requires a shared approved rendezvous or a reachable existing path. Operators may choose different transport bindings.
 
-See the [45-item ledger](peer-ledger.md) for the prior ten checks, current evidence, revision and next step per item. [Trial kit](peer-trials.md) describes local reproduction, resource limits and the separate field plan.
+See the [mixed-source follow-up](peer-parity.md) for the current build and the [45-item ledger](peer-ledger.md) for the prior ten checks, current evidence, revision and next step per item. [Trial kit](peer-trials.md) describes local reproduction, resource limits and the separate field plan.
 
 ## Seven work areas
 
@@ -13,7 +13,7 @@ See the [45-item ledger](peer-ledger.md) for the prior ten checks, current evide
 | Search and index custody                  | Weighted shards, handoff, reordered delta repair, five-language fixture                 | Real multi-network convergence and simultaneous million-title load                                                       |
 | Availability                              | Rare-first repair, demand and resource changes, verified copies, revocation             | Distinct devices and operator diversity                                                                                  |
 | Resource efficiency                       | Matched browser and simulator comparisons below                                         | Legacy traffic, tail variance, WAN and hardware budgets                                                                  |
-| Interoperability                          | Python, JS SDK, Rust consumer and two serving implementations                           | Outside implementation and cross-implementation mirror trials                                                            |
+| Interoperability                          | Python, JS SDK, Rust consumer and three serving implementations                         | Outside implementation and cross-implementation mirror trials                                                            |
 | Independent validation and field evidence | Local synthetic checks only                                                             | Prior stopped reviews stay stopped. No approval, release, external pilot or 30-day result.                               |
 
 ## Reproduce locally
@@ -51,6 +51,8 @@ Use [component exports](../CONTRIBUTING.md#export-a-component) to run the reader
 For the voluntary Rust consumer follow [the separate Rust reader instructions](../interop/rust-reader/README.md). The compact 100 → 50 layout matches the earlier 1.5 measurement. Only 49 departing auxiliary participants share four contexts at distinct origins. The original source and 50 remaining participants have individual contexts. Preserve the 36% free-memory floor. The 50 include two replicas, one Off, 46 reachable readers and one isolated reader. Count WS including upgrade plus measured UDP from invitation approval through SHA verification or timeout, minus one payload per successful download. Use nearest-rank p95 and include failed lookups. Track reader control ≤32,768 B, search <2,000 ms and ≥95% verified among reachable readers. Report all attempts separately. A successful process exit alone does not establish the latency or traffic targets.
 
 ## Measurements
+
+The figures below are earlier comparisons. The [mixed-source measurements](peer-parity.md) cover the follow-up build.
 
 Product revision `b631c6f`, local HTML SHA-256 `d9e0d3d15947e204b176c55e72a5d83ca4a9569f0db81854bd60bd7613ebfbcd`. No version bump or distribution build. The pre-recovery product `cd736bc` had HTML `c4361365…f85b8`. The historical reference is `04377f0`, HTML `35b6fbaa…c401f`. Departure fixtures `528cab2` and `9e1121c` do not change the product. The latest scheduling change is confined to the room adapter. Native sources, bindings, search model, index and SDK are unchanged. The version string alone cannot identify these local builds.
 
