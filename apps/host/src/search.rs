@@ -217,6 +217,92 @@ mod tests {
         }
     }
 
+    fn multilingual_row(id: usize) -> (&'static str, Option<String>, Option<String>) {
+        let (title, edition) = match id % 4 {
+            0 => ("vườn độc lập", "nguyễn ngọc vi"),
+            1 => ("the garden", "orchard en"),
+            2 => ("図書館", "東京 ja"),
+            _ => ("bibliothèque", "jardin fr"),
+        };
+        let isbn = if id.is_multiple_of(100_000) {
+            " 9780306406157"
+        } else {
+            ""
+        };
+        (
+            "entry.txt",
+            Some(format!("{title} {id:07}")),
+            Some(format!("{edition}{isbn}")),
+        )
+    }
+
+    #[test]
+    #[ignore = "opt-in single resident index, allow 3 GiB and five minutes"]
+    fn resident_multilingual_index() {
+        let start = std::time::Instant::now();
+        let peak_mib = || {
+            // SAFETY: getrusage writes to an allocated rusage on success.
+            let mut usage = std::mem::MaybeUninit::<libc::rusage>::uninit();
+            let peak = unsafe {
+                assert_eq!(libc::getrusage(libc::RUSAGE_SELF, usage.as_mut_ptr()), 0);
+                usage.assume_init().ru_maxrss
+            };
+            peak / if cfg!(target_os = "macos") {
+                1 << 20
+            } else {
+                1024
+            }
+        };
+        let pressure = || {
+            peak_mib() >= 3072
+                || start.elapsed().as_secs() >= 300
+                || crate::signaling::under_pressure()
+        };
+        let index = SearchIndex::build_checked((0..2_000_000).map(multilingual_row), pressure)
+            .unwrap()
+            .expect("resource threshold during resident build");
+        let built = start.elapsed();
+        let mut hits = Vec::new();
+        for block in 0..20 {
+            for (lang, words) in [
+                "vuon nguyen vi",
+                "garden orchard en",
+                "図書館 東京 ja",
+                "bibliothèque fr",
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                for offset in [0, 40008, 99996] {
+                    assert!(!pressure(), "resource threshold during resident query");
+                    let id = block * 100_000 + offset + lang;
+                    let query = format!("{words} {id:07}");
+                    let t = std::time::Instant::now();
+                    assert_eq!(index.find(&query, 50, true).unwrap(), [id]);
+                    hits.push(t.elapsed());
+                }
+            }
+            assert!(
+                index
+                    .find(&format!("absent{block:07}"), 50, true)
+                    .unwrap()
+                    .is_empty()
+            );
+        }
+        assert_eq!(
+            index.find("0-306-40615-2", 50, true).unwrap(),
+            (0..20).map(|i| i * 100_000).collect::<Vec<_>>()
+        );
+        hits.sort();
+        println!(
+            "resident 2000000 rows, build {built:?}, {} hits, p95 {:?}, 20 misses, 1 ISBN across 20 blocks, elapsed {:?}, peak RSS {} MiB",
+            hits.len(),
+            hits[227],
+            start.elapsed(),
+            peak_mib()
+        );
+    }
+
     // Batches bound peak memory. This measures catalog lookup only, not a
     // single resident two-million-row database or network convergence.
     #[test]
@@ -225,21 +311,7 @@ mod tests {
         let begin = std::time::Instant::now();
         let mut timings = Vec::new();
         for shard in 0..20 {
-            let rows = (0..100_000).map(|i| {
-                let id = shard * 100_000 + i;
-                let (title, edition) = match i % 4 {
-                    0 => ("vườn độc lập", "nguyễn ngọc vi"),
-                    1 => ("the garden", "orchard en"),
-                    2 => ("図書館", "東京 ja"),
-                    _ => ("bibliothèque", "jardin fr"),
-                };
-                let isbn = if i == 0 { " 9780306406157" } else { "" };
-                (
-                    "entry.txt",
-                    Some(format!("{title} {id:07}")),
-                    Some(format!("{edition}{isbn}")),
-                )
-            });
+            let rows = (0..100_000).map(|i| multilingual_row(shard * 100_000 + i));
             let index = SearchIndex::build(rows).unwrap();
             for (i, words) in [
                 "vuon nguyen vi",
