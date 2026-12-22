@@ -6,7 +6,7 @@ A reader can discover a Rust host, search it and retrieve one verified file with
 
 | Identifier                                         | Meaning                                                                  |
 | -------------------------------------------------- | ------------------------------------------------------------------------ |
-| 1.0.1 and 1.1.0                                    | Application versions. Neither goes into an offer or request.             |
+| 1.0.1 and 1.5.0                                    | Application versions. Neither goes into an offer or request.             |
 | `openread-rtc-v1`                                  | Native RTC wire, discovery topic and data channel label.                 |
 | `version: 2`                                       | Optional compact catalog page schema.                                    |
 | `textSearch: 1`, `routing: 1`, `routingCompact: 1` | Separate encrypted answer capabilities. Require the exact numeric value. |

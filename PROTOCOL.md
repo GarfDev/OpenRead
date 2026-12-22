@@ -2,7 +2,7 @@
 
 Browsers use Trystero with Nostr signaling, app ID `openread-p2p-v3` and public room `community`. Anyone can join without a stable identity. WebRTC carries control messages and file bytes. TURN defaults off. The browser may add one user-supplied ICE server to new community, introduction and Rust connections. Credentials remain in the tab and never form part of the signaling protocol. Existing connections keep their original ICE configuration.
 
-The browser room stays on v3. The [native host RTC wire](docs/wire.md) stays on v1. Application version 1.1.0 adds these optional browser capabilities.
+The browser room stays on v3. The [native host RTC wire](docs/wire.md) stays on v1. Application version 1.5.0 adds these optional browser capabilities.
 
 ## Signed rendezvous and expiry
 

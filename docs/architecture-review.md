@@ -2,7 +2,7 @@
 
 Register revision 16 · stable baseline `7b1f4e2` (1.0.1)
 
-The [1.1 acceptance checklist](acceptance-1.1.md) covers discovery, search, repair, resource protection and interoperability in a single release. CommunityTURN remains separate.
+The [1.5 acceptance checklist](acceptance-1.5.md) covers discovery, search, repair, resource protection and interoperability in a single release. CommunityTURN remains separate.
 
 The 1.0.1 reader replaces the 0.30 guided story with a catalog of saved and peer-sourced books. It never deletes or hides user files by name or digest. The legacy consent check for identical content still applies. Date filters and sort order are independent.
 

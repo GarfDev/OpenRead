@@ -1,4 +1,6 @@
-# OpenRead 1.1 acceptance
+# OpenRead 1.5.0 acceptance
+
+The five milestones share one integration line. Version 1.1.0 was a working label only. The earlier acceptance-1.1 checklist and its evidence remain historical. The browser room stays on v3 and the host wire stays on v1.
 
 One candidate, one release. Compare against [1.0.1](https://github.com/GarfDev/OpenRead/tree/7b1f4e29042cc8bcdbbb33eb33e9e3b65247226b). Keep each box open until a reproducible test exercises the integrated path on the candidate or a byte-matched input. Report the revision, fixture, denominator, rejected runs and limits. Results from research fixtures inform the design only.
 
