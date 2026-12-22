@@ -5,6 +5,7 @@ import { setImmediate } from 'node:timers/promises'
 import { hashTopic } from '@trystero-p2p/core'
 import { finalizeEvent, generateSecretKey, verifyEvent } from 'nostr-tools/pure'
 import { createCommunity } from '../src/community.js'
+import { stopKind, stopTags } from '../src/listing-stops.js'
 import { neighborIds } from '../src/neighbors.js'
 
 const appId = 'openread-p2p-v3'
@@ -14,7 +15,7 @@ const root = await hashTopic(roomPath)
 const target = (peerId) => hashTopic(JSON.stringify([roomPath, peerId]))
 const ids = Array.from({ length: 12 }, (_, i) => String(i).padStart(20, '0'))
 
-async function setup(t) {
+async function setup(t, urls = [url]) {
   t.mock.timers.enable({ apis: ['setInterval', 'setTimeout', 'Date'], now: 1700000000000 })
   const events = []
   const listeners = []
@@ -23,6 +24,7 @@ async function setup(t) {
   const original = globalThis.WebSocket
   globalThis.WebSocket = class {
     constructor(endpoint) {
+      this.frames = []
       this.url = endpoint
       this.readyState = 1
       sockets.push(this)
@@ -30,7 +32,8 @@ async function setup(t) {
     }
     send(data) {
       const [op, body, filter] = JSON.parse(data)
-      if (op === 'REQ') Object.assign(this, { sub: body, filter })
+      this.frames.push(JSON.parse(data))
+      if (op === 'REQ' && filter['#x']) Object.assign(this, { sub: body, filter })
       if (op === 'EVENT') {
         events.push(body)
         listeners.shift()?.()
@@ -45,7 +48,7 @@ async function setup(t) {
   const net = createCommunity(() => changes++)
   assert.deepEqual(net.getRelaySockets(), {})
   assert(!net.hasMore())
-  const open = () => net.joinRoom({ appId, relayConfig: { urls: [url] } }, 'community')
+  const open = () => net.joinRoom({ appId, relayConfig: { urls } }, 'community')
   const ready = published()
   const room = open()
   t.after(async () => {
@@ -61,12 +64,12 @@ async function setup(t) {
   }
   await tick(0)
   const sock = sockets[0]
-  assert.deepEqual(Object.keys(net.getRelaySockets()), [url])
+  assert.deepEqual(Object.keys(net.getRelaySockets()), [...urls].sort().slice(0, 2))
   assert.deepEqual(sock.filter['#x'], [root, await target(self)])
   assert.equal(sock.filter.kinds[0], 24112)
   assert(verifyEvent(events[0]))
   const secret = generateSecretKey()
-  const sign = (msg, direct = false, extra = {}) =>
+  const sign = (msg, direct = false, extra = {}, key = secret) =>
     finalizeEvent(
       {
         kind: sock.filter.kinds[Number(direct)],
@@ -75,7 +78,7 @@ async function setup(t) {
         content: JSON.stringify(msg),
         ...extra,
       },
-      secret,
+      key,
     )
   const receive = (event, sub = sock.sub) =>
     sock.onmessage({ data: JSON.stringify(['EVENT', sub, event]) })
@@ -216,4 +219,221 @@ test('an active search starts sooner without accelerating stalled negotiations',
   await tick(0)
   assert.equal(dials().length, 2)
   net.expand(false)
+})
+
+const urls = Array.from({ length: 5 }, (_, i) => 'ws://127.0.0.1:' + (8137 + i))
+const incoming = (...frame) => ({ data: JSON.stringify(frame) })
+
+test('only a fresh signed answer on the issuing route can introduce a candidate', async (t) => {
+  const { sockets, net, sign, receive, changes, tick, dials } = await setup(t, urls)
+  const [a, b] = sockets
+  const hello = a.frames.find(([op]) => op === 'EVENT')[1]
+  assert.match(JSON.parse(hello.content).nonce, /^or1:[0-9A-Za-z]{24}$/)
+  const msg = { peerId: ids[0], response: hello.id }
+  const good = sign(msg, true)
+  a.onmessage(incoming('OK', hello.id, true, ''))
+  receive(sign({ peerId: ids[1], pong: true }, true))
+  receive(sign({ ...msg, offer: 'junk' }, true))
+  receive(sign({ ...msg, response: 'wrong' }, true))
+  receive(sign(msg, true, { created_at: hello.created_at - 6 }))
+  receive(sign(msg, true, { created_at: hello.created_at + 3 }))
+  receive({ ...good, sig: 'a'.repeat(128) })
+  b.onmessage(incoming('EVENT', b.sub, good))
+  await tick(0)
+  assert(!net.hasMore())
+  assert.deepEqual(dials(), [])
+  await tick(1200)
+  receive(good)
+  receive(good)
+  assert.equal(changes(), 1)
+  assert(net.hasMore())
+  for (let i = 0; i < 5; i++) await tick(1000)
+  receive(sign({ ...msg, peerId: ids[1] }, true))
+  assert.equal(changes(), 1)
+})
+
+test('a burst of signed challenges gets one signed, directed response and no echo', async (t) => {
+  const { events, sign, receive, tick, published, changes } = await setup(t)
+  const msg = { peerId: ids[0], hello: true, nonce: 'or1:' + 'a'.repeat(24) }
+  const hello = sign(msg)
+  receive(sign({ ...msg, hello: false }))
+  receive(sign({ ...msg, nonce: 'or1:bad' }))
+  receive(sign(msg, false, { created_at: hello.created_at - 6 }))
+  assert.equal(changes(), 0)
+  const sent = published()
+  receive(hello)
+  receive(hello)
+  receive(sign({ ...msg, peerId: ids[1] }))
+  await tick(310)
+  await sent
+  assert.equal(events.length, 2)
+  const [own, reply] = events
+  assert.equal(reply.tags[0][1], await target(ids[0]))
+  assert.equal(reply.pubkey, own.pubkey)
+  assert(verifyEvent(reply))
+  assert.deepEqual(JSON.parse(reply.content), {
+    peerId: JSON.parse(own.content).peerId,
+    response: hello.id,
+  })
+  await tick(400)
+  assert.equal(events.length, 2)
+})
+
+test('shared slots overlap, expand after relay loss and retire late callbacks on leave', async (t) => {
+  const { net, sockets, room, tick, sign, changes } = await setup(t, [...urls].reverse())
+  const active = () => Object.keys(net.getRelaySockets())
+  const old = sockets[0]
+  const late = old.onmessage
+  for (let i = 0; i < 5; i++) await tick(1000)
+  assert.deepEqual(active(), urls.slice(0, 3))
+  for (let i = 0; i < 2; i++) await tick(1000)
+  assert.deepEqual(active(), urls.slice(1, 3))
+  assert.equal(old.readyState, 3)
+  late(incoming('EVENT', old.sub, sign({ peerId: ids[0] })))
+  assert.equal(changes(), 0)
+  t.mock.method(Math, 'random', () => 0.9)
+  sockets[1].close()
+  await tick(1000)
+  assert.deepEqual(active(), urls.slice(1, 4))
+  assert.equal(sockets.at(-1).url, urls[3])
+  net.expand(true)
+  const open = sockets.at(-1)
+  const delayed = open.onmessage
+  await room.leave()
+  const count = sockets.length
+  delayed(incoming('EVENT', open.sub, sign({ peerId: ids[1] })))
+  await tick(90000)
+  assert.equal(sockets.length, count)
+  assert.equal(changes(), 0)
+  assert(sockets.every((s) => urls.includes(s.url) && s.readyState === 3))
+})
+
+test('one silent retry, backoff on CLOSED and no resubscription after leave', async (t) => {
+  const { sockets, tick, room, events, sign, receive, changes } = await setup(t)
+  t.mock.method(Math, 'random', () => 0.5)
+  const [s] = sockets
+  const challenges = () => events.filter((e) => JSON.parse(e.content).hello)
+  const first = s.sub
+  await tick(1200)
+  await tick(3000)
+  assert.equal(challenges().length, 2)
+  s.onmessage(incoming('CLOSED', first, 'busy'))
+  await tick(1499)
+  assert.equal(s.sub, first)
+  await tick(1)
+  assert.notEqual(s.sub, first)
+  receive(sign({ peerId: ids[0], response: events[0].id }, true))
+  assert.equal(changes(), 0)
+  const second = s.sub
+  s.onmessage(incoming('CLOSED', second, 'busy'))
+  await tick(2999)
+  assert.equal(s.sub, second)
+  await tick(1)
+  assert.notEqual(s.sub, second)
+  s.onmessage(incoming('CLOSED', s.sub, 'busy'))
+  await room.leave()
+  const count = s.frames.length
+  await tick(90000)
+  assert.equal(s.frames.length, count)
+  assert.equal(sockets.length, 1)
+})
+
+test('a noisy signer cannot spend another source’s entire presence budget', async (t) => {
+  const { sign, receive, changes, tick } = await setup(t)
+  for (let i = 0; i < 30; i++) receive(sign({ peerId: String(i).padStart(20, '0') }))
+  assert.equal(changes(), 16)
+  receive(sign({ peerId: 'h'.repeat(20) }, false, {}, generateSecretKey()))
+  assert.equal(changes(), 17)
+  await tick(1000)
+  receive(sign({ peerId: '0'.repeat(18) + '29' }))
+  assert.equal(changes(), 18)
+})
+
+test('opaque stops use one optional subscription per existing socket only', async (t) => {
+  const { net, sockets, receive, room, tick, open, published } = await setup(t)
+  const [s] = sockets
+  const subs = (sock) => sock.frames.filter(([op, , f]) => op === 'REQ' && f['#t'])
+  const time = Math.floor(Date.now() / 1000)
+  const event = finalizeEvent(
+    { kind: stopKind, created_at: time, tags: stopTags('a'.repeat(64), time), content: '' },
+    generateSecretKey(),
+  )
+  const raw = JSON.parse(JSON.stringify(event))
+  assert.deepEqual(subs(s), [])
+  assert(!net.publishStop({ ...event, content: 'private' }))
+  assert(!net.publishStop({ ...event, query: 'private' }))
+  assert(net.publishStop(event))
+  assert.deepEqual(s.frames.at(-1), ['EVENT', raw])
+  const notices = []
+  const off = net.watchStops((e) => notices.push(e))
+  const stop = net.watchStops(() => {})
+  assert.equal(subs(s).length, 1)
+  const [, sub, filter] = subs(s)[0]
+  assert.deepEqual(filter, {
+    kinds: [30478],
+    '#t': ['openread-stop-v1'],
+    since: time - 60,
+    limit: 256,
+  })
+  assert.notEqual(sub, s.sub)
+  receive(event)
+  receive({ ...event, tags: [] }, sub)
+  receive({ ...event, content: 'bad' }, sub)
+  receive({ ...event, kind: 0 }, sub)
+  receive({ ...event, created_at: time - 60, tags: stopTags('a'.repeat(64), time - 60) }, sub)
+  s.onmessage(incoming('EVENT', sub, event, 'x'.repeat(1024)))
+  receive(event, sub)
+  assert.deepEqual(notices, [raw])
+  assert(!net.hasMore())
+  stop()
+  s.onmessage(incoming('CLOSED', sub, 'busy'))
+  await tick(2100)
+  assert.equal(subs(s).length, 2)
+  assert.equal(sockets.length, 1)
+  s.close()
+  await tick(3500)
+  const next = sockets[1]
+  const [, fresh] = subs(next)[0]
+  assert.notEqual(fresh, sub)
+  next.onmessage(incoming('EVENT', sub, event))
+  next.onmessage(incoming('EVENT', fresh, event))
+  assert.equal(notices.length, 2)
+  off()
+  assert.deepEqual(next.frames.at(-1), ['CLOSE', fresh])
+  next.onmessage(incoming('EVENT', fresh, event))
+  assert.equal(notices.length, 2)
+  net.watchStops((e) => notices.push(e))
+  await room.leave()
+  assert(!net.publishStop(event))
+  const sent = published()
+  const another = open()
+  await another.ready
+  await sent
+  assert.deepEqual(subs(sockets.at(-1)), [])
+  await another.leave()
+})
+
+test('idle rotation backs off after the cold slot, a stalled subscription opens another path', async (t) => {
+  const { net, tick, sockets, room } = await setup(t, urls)
+  t.mock.method(Math, 'random', () => 0.9)
+  for (let i = 0; i < 7; i++) await tick(1000)
+  const c = sockets.find((s) => s.url === urls[2])
+  const hellos = (s) =>
+    s.frames.filter(([type, e]) => type === 'EVENT' && JSON.parse(e.content).hello)
+  assert.equal(hellos(c).length, 1)
+  c.onmessage(incoming('CLOSED', c.sub, 'busy'))
+  await tick(1000)
+  assert(Object.keys(net.getRelaySockets()).includes(urls[3]))
+  await room.leave()
+})
+
+test('an explicit empty relay selection cannot fall back to defaults', () => {
+  const net = createCommunity()
+  for (const urls of [[], null, [null], ['']]) {
+    assert.throws(
+      () => net.joinRoom({ appId, relayConfig: { urls } }, 'community'),
+      /Invalid relay/,
+    )
+  }
+  assert.deepEqual(net.getRelaySockets(), {})
 })
