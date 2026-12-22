@@ -125,7 +125,7 @@ const rtc = createPeerNetwork({
     warn(t('Could not send the catalog to a peer.', 'Chưa gửi được danh mục cho một peer.')),
   snapshot: () =>
     snapshot([...Array.from(seeds, (id) => catalog.get(id)), ...replicas.books()], job?.id ?? ''),
-  readPiece: uploadReader(library, replicas, accountUpload),
+  readPiece: uploadReader(library, replicas, accountUpload, conserving),
 })
 async function locateDigest(id, signal) {
   if (!rtc.connected || signal.aborted) return false
@@ -1367,7 +1367,6 @@ async function download(id, reseed, restored) {
           transfer.locating = null
           updateDemand()
         }
-        checkpointPiece(transfer, index)
         $('progress').value = count / b.parts.length
         text(
           'jobStatus',
@@ -1378,6 +1377,7 @@ async function download(id, reseed, restored) {
             numSources +
             t(' sources', ' nguồn đã gửi'),
         )
+        return checkpointPiece(transfer, index)
       },
     })
     show('cancel', false)

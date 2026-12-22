@@ -324,7 +324,8 @@ export async function receive(
     }
     if (typeof route?.request === 'function' && !route.retryPiece) contributors.add(route.request)
     used.add(pid)
-    progress(++count, used.size, index)
+    // A checkpoint holds its request slot until the write settles.
+    await progress(++count, used.size, index)
   }
   const active = new Set()
   try {
@@ -354,6 +355,7 @@ export async function receive(
         await waitForSource(job, next)
       }
     }
+    await Promise.all(active)
     if ((await sha(bytes)) !== book.id) throw new IntegrityError('SHA-256 mismatch')
     job.bytes = await screen(book.name, bytes)
     signal.throwIfAborted()

@@ -17,8 +17,20 @@ use tokio::{
 };
 
 const MAX_PIECE_READS: usize = 32;
+const MAX_STREAMS: usize = 4;
 const HTML: &str = include_str!("../../../OpenRead.html");
 const PAGE_SIZE: usize = 50;
+
+// Share the read budget across HTTP and RTC until the last body reference drops.
+struct HeldPiece {
+    data: Vec<u8>,
+    _permit: tokio::sync::OwnedSemaphorePermit,
+}
+impl AsRef<[u8]> for HeldPiece {
+    fn as_ref(&self) -> &[u8] {
+        &self.data
+    }
+}
 
 // Older replicas verify only IDs and filenames. Keep that digest on the wire.
 #[derive(Clone, Serialize, PartialEq)]
@@ -186,6 +198,7 @@ pub struct Host {
     pub replicas: crate::replicas::Replicas,
     catalog: Arc<RwLock<Arc<Catalog>>>,
     slots: Arc<Semaphore>,
+    streams: Arc<Semaphore>,
     searches: Arc<Semaphore>,
 }
 
@@ -338,18 +351,33 @@ async fn manifest(
 
 // One immutable revision per request. Only encode the next page as the client reads.
 async fn catalog_stream(State(host): State<Host>) -> Response {
+    let Ok(permit) = host.streams.clone().try_acquire_owned() else {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    };
     // A slow reader needs only the listing, not a retired SQLite index.
     let (ordered, revision) = {
         let current = host.catalog.read().await;
         (current.ordered.clone(), current.revision.clone())
     };
     let pages = ordered.len().div_ceil(PAGE_SIZE).max(1);
-    let chunks = futures_util::stream::iter((0..pages).map(move |page| {
-        let mut line =
-            Catalog::summary_page(&ordered, &revision, page).expect("in-range summary page");
-        line.push(b'\n');
-        Ok::<_, std::convert::Infallible>(line)
-    }));
+    let chunks = futures_util::stream::unfold(
+        (0, ordered, revision, permit),
+        move |(page, ordered, revision, permit)| async move {
+            if page == pages {
+                return None;
+            }
+            if page > 0 {
+                task::yield_now().await;
+            }
+            let mut line =
+                Catalog::summary_page(&ordered, &revision, page).expect("in-range summary page");
+            line.push(b'\n');
+            Some((
+                Ok::<_, std::convert::Infallible>(line),
+                (page + 1, ordered, revision, permit),
+            ))
+        },
+    );
     (
         [
             (header::CONTENT_TYPE, "application/x-ndjson"),
@@ -521,7 +549,7 @@ impl Host {
         response
     }
 
-    pub async fn read_piece(&self, id: &str, index: usize) -> Result<Vec<u8>, StatusCode> {
+    pub async fn read_piece(&self, id: &str, index: usize) -> Result<bytes::Bytes, StatusCode> {
         let book = self
             .catalog
             .read()
@@ -536,8 +564,12 @@ impl Host {
             .try_acquire_owned()
             .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
         task::spawn_blocking(move || {
-            let _permit = permit;
-            book.piece(index)
+            book.piece(index).map(|data| {
+                bytes::Bytes::from_owner(HeldPiece {
+                    data,
+                    _permit: permit,
+                })
+            })
         })
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
@@ -557,6 +589,7 @@ impl Host {
             )?))),
             slots: Arc::new(Semaphore::new(MAX_PIECE_READS)),
             searches: Arc::new(Semaphore::new(4)),
+            streams: Arc::new(Semaphore::new(MAX_STREAMS)),
         })
     }
 
@@ -671,6 +704,77 @@ mod tests {
     use super::*;
 
     #[tokio::test]
+    async fn catalog_yields_between_pages_and_releases_the_last_stream() {
+        use futures_util::StreamExt;
+        let dir = tempfile::tempdir().unwrap();
+        for i in 0..=PAGE_SIZE {
+            std::fs::write(
+                dir.path().join(format!("title-{i}.txt")),
+                format!("Entry {i}"),
+            )
+            .unwrap();
+        }
+        let books = crate::library::scan(dir.path(), &Books::new(), None).unwrap();
+        let host = Host::new(books, None).unwrap();
+        let mut chunks = catalog_stream(State(host.clone()))
+            .await
+            .into_body()
+            .into_data_stream();
+        assert!(chunks.next().await.unwrap().is_ok());
+        assert!(futures_util::poll!(chunks.next()).is_pending());
+        assert!(chunks.next().await.unwrap().is_ok());
+        assert!(chunks.next().await.is_none());
+        assert_eq!(host.streams.available_permits(), MAX_STREAMS);
+    }
+
+    #[tokio::test]
+    async fn slow_consumers_share_bounded_slots_and_recover_on_drop() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("held.txt"), vec![b'a'; 262144]).unwrap();
+        let books = crate::library::scan(dir.path(), &Books::new(), None).unwrap();
+        let id = books.keys().next().unwrap().clone();
+        let host = Host::new(books, None).unwrap();
+        assert_eq!(host.slots.available_permits(), MAX_PIECE_READS);
+        let mut held =
+            futures_util::future::join_all((0..MAX_PIECE_READS).map(|_| host.read_piece(&id, 0)))
+                .await;
+        assert_eq!(
+            held.iter()
+                .map(|p| p.as_ref().unwrap().len())
+                .sum::<usize>(),
+            8 * 1024 * 1024
+        );
+        let last = held[0].as_ref().unwrap().clone();
+        held.remove(0).unwrap();
+        assert_eq!(
+            host.clone().read_piece(&id, 0).await,
+            Err(StatusCode::SERVICE_UNAVAILABLE)
+        );
+        drop(last);
+        assert_eq!(host.read_piece(&id, 1).await, Err(StatusCode::NOT_FOUND));
+        assert_eq!(host.read_piece(&id, 0).await.unwrap().len(), 262144);
+        drop(held);
+        assert_eq!(host.slots.available_permits(), MAX_PIECE_READS);
+        let streams = futures_util::future::join_all(
+            (0..MAX_STREAMS).map(|_| catalog_stream(State(host.clone()))),
+        )
+        .await;
+        assert!(streams.iter().all(|s| s.status() == StatusCode::OK));
+        assert_eq!(
+            catalog_stream(State(host.clone())).await.status(),
+            StatusCode::SERVICE_UNAVAILABLE
+        );
+        drop(streams);
+        assert_eq!(host.streams.available_permits(), MAX_STREAMS);
+        let stream = catalog_stream(State(host.clone())).await;
+        let line = axum::body::to_bytes(stream.into_body(), 65536)
+            .await
+            .unwrap();
+        assert_eq!(line.last(), Some(&b'\n'));
+        assert_eq!(host.streams.available_permits(), MAX_STREAMS);
+    }
+
+    #[tokio::test]
     async fn search2_matches_across_fields_and_keeps_legacy_and_digest_lookup_exact() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("scan_033.txt"), "Hello").unwrap();
@@ -769,7 +873,10 @@ mod tests {
             host.read_piece(&withdrawn, 0).await,
             Err(StatusCode::NOT_FOUND)
         );
-        assert_eq!(host.read_piece(&survivor, 0).await.unwrap(), b"Keep");
+        assert_eq!(
+            host.read_piece(&survivor, 0).await.unwrap().as_ref(),
+            b"Keep"
+        );
         assert!(host.rtc_page(0).await.is_some());
         for mode in [false, true] {
             assert_eq!(host.local_search(&survivor, mode).await.unwrap(), expected);

@@ -188,14 +188,31 @@ export function beginCheckpoint(job, onFailure) {
   }
 }
 
-export function checkpointPiece(job, index) {
+export async function checkpointPiece(job, index) {
   if (!job.checkpoint || !job.onStorageFailure) return
   const { started, token } = job.checkpoint
-  const bytes = job.bytes.slice(index * CHUNK, (index + 1) * CHUNK)
-  pieces((store) => store.put({ id: [started, token, index], bytes })).catch(() => {
+  // Only temporary progress may time out. A delayed database open must
+  // not recreate a checkpoint after the transfer has already finished.
+  let timer
+  try {
+    await Promise.race([
+      pieces((store) => {
+        if (!job?.onStorageFailure) return { result: null }
+        const bytes = job.bytes.slice(index * CHUNK, (index + 1) * CHUNK)
+        return store.put({ id: [started, token, index], bytes })
+      }),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(Error('Checkpoint delayed')), 5000)
+      }),
+    ])
+  } catch {
     job.onStorageFailure?.()
     job.onStorageFailure = null
-  })
+  } finally {
+    clearTimeout(timer)
+    // An open request may outlive the timeout. Release the full file buffer.
+    job = null
+  }
 }
 
 export function forgetCheckpoint(job) {
@@ -206,7 +223,8 @@ export function forgetCheckpoint(job) {
   } catch {
     /* Storage may have been revoked. */
   }
-  pieces((store) => store.delete(range(job.checkpoint))).catch(() => {})
+  const checkpoint = job.checkpoint
+  pieces((store) => store.delete(range(checkpoint))).catch(() => {})
 }
 
 export async function restoreCheckpoint() {

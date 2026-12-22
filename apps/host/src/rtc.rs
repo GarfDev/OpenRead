@@ -1,5 +1,5 @@
 use crate::{http::Host, signaling::Signer};
-use bytes::{BufMut, BytesMut};
+use bytes::{BufMut, Bytes, BytesMut};
 use nostr::prelude::Event;
 use serde::Deserialize;
 use std::{sync::Arc, time::Duration};
@@ -195,12 +195,12 @@ async fn respond(host: &Host, signer: &Signer, channel: &dyn DataChannel) -> Opt
                 } else {
                     None
                 };
-                (seq, data)
+                (seq, data.map(Bytes::from))
             }
-            Request::Ping { seq } => (seq, Some(host.revision().await.into_bytes())),
-            Request::Routing { seq } => (seq, Some(host.routing(false).await)),
-            Request::Routing2 { seq } => (seq, Some(host.routing(true).await)),
-            Request::Catalog { seq, page } => (seq, host.rtc_page(page).await),
+            Request::Ping { seq } => (seq, Some(Bytes::from(host.revision().await))),
+            Request::Routing { seq } => (seq, Some(Bytes::from(host.routing(false).await))),
+            Request::Routing2 { seq } => (seq, Some(Bytes::from(host.routing(true).await))),
+            Request::Catalog { seq, page } => (seq, host.rtc_page(page).await.map(Bytes::from)),
             Request::Search { seq, query }
             | Request::Search2 { seq, query }
             | Request::Lookup { seq, query } => {
@@ -208,7 +208,9 @@ async fn respond(host: &Host, signer: &Signer, channel: &dyn DataChannel) -> Opt
                 (
                     seq,
                     if searches <= 6 {
-                        host.local_search(&query, text_search).await
+                        host.local_search(&query, text_search)
+                            .await
+                            .map(Bytes::from)
                     } else {
                         None
                     },
@@ -224,7 +226,8 @@ async fn respond(host: &Host, signer: &Signer, channel: &dyn DataChannel) -> Opt
                     host.books()
                         .await
                         .get(&id)
-                        .and_then(|book| serde_json::to_vec(&book.manifest).ok()),
+                        .and_then(|book| serde_json::to_vec(&book.manifest).ok())
+                        .map(Bytes::from),
                 )
             }
             Request::Piece { seq, id, index } => (seq, host.read_piece(&id, index).await.ok()),

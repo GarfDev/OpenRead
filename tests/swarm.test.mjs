@@ -312,3 +312,39 @@ test('share authorized work by available windows, reassign when one listing leav
     assert.deepEqual(job.bytes, raw)
   }
 })
+
+test('slow progress writes use the same bounded window as downloads including the final write', async () => {
+  for (const limit of [2, 4]) {
+    let calls = 0,
+      writes = 0,
+      peak = 0
+    const full = Promise.withResolvers(),
+      hold = Promise.withResolvers()
+    const finished = receive(transfer(), {
+      peers: new Map([
+        ['one', seed()],
+        ['two', seed()],
+      ]),
+      conserving: () => limit === 2,
+      request: (_, index) => {
+        calls++
+        return part(index)
+      },
+      async progress() {
+        peak = Math.max(peak, ++writes)
+        if (writes === limit) full.resolve()
+        await hold.promise
+        await new Promise((resolve) => setImmediate(resolve))
+        writes--
+      },
+    })
+    await full.promise
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.equal(calls, limit)
+    hold.resolve()
+    await finished
+    assert.equal(writes, 0)
+    assert.equal(calls, book.parts.length)
+    assert.equal(peak, limit)
+  }
+})
