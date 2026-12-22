@@ -481,3 +481,36 @@ test('a new term can start in the same turn as a canceled page request', async (
   )
   assert.equal(wire.length, 2)
 })
+
+test('an unchanged first page can gain a continuation after the next publication', async (t) => {
+  const { node, connect, disconnect, wire, tick } = network(t)
+  const source = node('a', grant, 5)
+  const mirror = node('m', replica)
+  connect(source, mirror)
+  await tick()
+  const first = wire.at(-1).reply
+  assert.equal(first[0], 0)
+  assert.equal(first[6].length, 5)
+
+  source.add(6)
+  source.pages.changed()
+  mirror.pages.changed()
+  await tick()
+  const refresh = wire.at(-1).reply
+  assert.equal(refresh[1].id, first[1].id)
+  assert.equal(refresh[5], first[1].id)
+  assert.deepEqual(refresh[6], [])
+  assert.equal(refresh[0], 1)
+  assert.equal(mirror.changes, 1)
+
+  await tick()
+  const next = wire.at(-1).reply
+  assert.equal(next[3], 1)
+  assert.equal(next[0], 0)
+  assert.equal(next[6][0][0].id, digest(6))
+  assert.equal(mirror.changes, 2)
+  disconnect(source, mirror)
+  const hits = await mirror.pages.lookup(digest(6))
+  assert.equal(hits.length, 1)
+  assert.equal(hits[0].peerId, source.id)
+})
