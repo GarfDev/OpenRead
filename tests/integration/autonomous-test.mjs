@@ -10,6 +10,9 @@ import { datagrams, instrument, rendezvous } from '../fixtures/autonomous-relay.
 
 const full = process.argv.includes('--full')
 const mixed = process.argv.includes('--mixed')
+// Reproduce the 1.5 memory layout without changing readers or byte accounting.
+const compact = process.argv.includes('--compact')
+assert(!compact || (full && !mixed), '--compact requires --full and a single revision')
 const count = full ? 100 : 12,
   half = count / 2
 const hash = (data) => createHash('sha256').update(data).digest('hex')
@@ -71,9 +74,100 @@ const relay = await rendezvous(
 )
 const udp = datagrams(errors)
 let browser
+// Only auxiliary departing members share renderer processes. All reader,
+// replica, Off and publisher contexts keep their own file: page.
+const racks = []
+const content = compact ? await readFile(html) : null
+const addr = (i) => 'http://127.0.0.1:' + (41000 + i) + '/OpenRead.html'
+async function rack(index) {
+  const page = await browser.newPage({
+    locale: 'en-US',
+    serviceWorkers: 'block',
+    viewport: { width: 640, height: 540 },
+  })
+  const c = page.context()
+  const parent = 'http://127.0.0.1:' + (42000 + index) + '/rack'
+  const urls = {}
+  for (let i = 1; i < half; i++) if (i % 4 === index) urls[addr(i)] = relay.a.url(i)
+  const models = new Map()
+  await c.grantPermissions(['microphone', 'local-network-access'])
+  // Only document navigation to an assigned virtual origin is fulfilled locally.
+  await c.route(/^https?:/i, (r) => {
+    const q = r.request(),
+      url = q.url().split('#')[0]
+    if (
+      q.isNavigationRequest() &&
+      q.method() === 'GET' &&
+      (url === parent || Object.hasOwn(urls, url))
+    )
+      return r.fulfill({
+        contentType: 'text/html',
+        body: url === parent ? '<title>Sessions</title>' : content,
+      })
+    errors.push('unapproved navigation/request')
+    return r.abort()
+  })
+  const owner = (frame) => {
+    while (frame && frame.url().startsWith('about:')) frame = frame.parentFrame()
+    return models.get(frame?.url().split('#')[0])
+  }
+  await c.exposeBinding('dial', ({ frame }, ok) => {
+    const m = owner(frame)
+    if (!ok || !m) errors.push('unapproved WS')
+    else m.dials++
+  })
+  await c.exposeBinding('meterPort', ({ frame }, token, port) =>
+    udp.register(owner(frame).i, token, port),
+  )
+  await c.addInitScript({
+    content: `(()=>{
+   let href=location.href
+   if(href.startsWith('about:')){try{href=parent.location.href}catch{}}
+   const approved=(${JSON.stringify(urls)})[href.split('#')[0]]
+   ;(${instrument.toString()})(approved)
+ })()`,
+  })
+  page.on('pageerror', (e) => errors.push(e.message))
+  page.on('websocket', (s) => {
+    if (!Object.values(urls).includes(s.url())) errors.push('wrong relay')
+  })
+  page.on('download', () => errors.push('unsolicited download'))
+  page.setDefaultTimeout(20000)
+  await page.goto(parent)
+  return { page, models }
+}
+async function prepareDeparture(i) {
+  const { page, models } = racks[i % 4]
+  const url = addr(i)
+  const m = { i, dials: 0 }
+  models.set(url, m)
+  await page.evaluate((url) => {
+    const f = globalThis.document.createElement('iframe')
+    f.src = url + '#invite'
+    f.allow = 'microphone; local-network-access'
+    f.width = 530
+    f.height = 465
+    f.name = url
+    globalThis.document.body.append(f)
+  }, url)
+  const p = (m.p = await (await page.waitForSelector('iframe[name="' + url + '"]')).contentFrame())
+  await p.waitForSelector(ready)
+  await p.waitForSelector('#bootstrapUrl')
+  assert.equal(m.dials, 0)
+  assert(!(await p.isChecked('#bootstrapRemember')) && !(await p.isChecked('#bootstrapConsent')))
+  await p.fill('#bootstrapUrl', relay.a.url(i))
+  await p.check('#bootstrapConsent')
+  return m
+}
+
 async function prepare(i) {
+  if (compact && i > 0 && i < half) return prepareDeparture(i)
   const endpoint = (i < half ? relay.a : i === count - 2 ? relay.island : relay.b).url(i)
-  const p = await browser.newPage({ locale: 'en-US', serviceWorkers: 'block' })
+  const p = await browser.newPage({
+    locale: 'en-US',
+    serviceWorkers: 'block',
+    ...(compact && { viewport: { width: 640, height: 540 } }),
+  })
   const context = p.context()
   const m = { p, i, legacy: mixed && i % 2 === 1, dials: 0, downloads: 0, approved: false }
   await context.grantPermissions(['microphone', 'local-network-access'])
@@ -101,6 +195,7 @@ async function prepare(i) {
   assert(!(await p.isChecked('#bootstrapRemember')) && !(await p.isChecked('#bootstrapConsent')))
   await p.fill('#bootstrapUrl', endpoint)
   await p.check('#bootstrapConsent')
+  if (compact) await p.requestGC()
   return m
 }
 async function reload(p, action) {
@@ -108,7 +203,30 @@ async function reload(p, action) {
   await p.waitForSelector(ready)
 }
 async function join({ p }) {
-  await reload(p, '#bootstrapApply')
+  if (compact && p.page) {
+    try {
+      await p.press('#bootstrapApply', 'Enter')
+      await p.waitForFunction(
+        () =>
+          globalThis.location.hash === '' &&
+          globalThis.document.documentElement.dataset.ready === 'true' &&
+          !globalThis.document.querySelector('#hosts').open,
+      )
+    } catch (e) {
+      log({
+        errors,
+        diagnostic: await p
+          .evaluate(() => [
+            globalThis.location.hash,
+            globalThis.document.documentElement.dataset.ready,
+            globalThis.document.querySelector('#bootstrapStatus')?.textContent,
+            globalThis.document.querySelector('#bootstrapConsent')?.checked,
+          ])
+          .catch(() => []),
+      })
+      throw e
+    }
+  } else await reload(p, '#bootstrapApply')
   assert.equal(await p.evaluate(() => localStorage.getItem('openread.bootstrap')), null)
 }
 async function publish(p, file, buffer) {
@@ -243,11 +361,13 @@ function summary(items) {
     endP95: p95('endMs'),
     searchBytesP95: p95('searchBytes'),
     controlP95: p95('control'),
+    withinBudget: items.filter((r) => r.control <= 32768).length,
     windowControlP95: p95('windowControl'),
   }
 }
 try {
   browser = await launchChrome()
+  if (compact) for (let j = 0; j < 4; j++) racks.push(await rack(j))
   log({
     digest,
     legacy: mixed ? baseline : null,
@@ -266,6 +386,17 @@ try {
       )),
     )
     guard()
+  }
+  if (compact) {
+    const departed = members.slice(1, half)
+    assert.equal(new Set(departed.map((m) => new URL(m.p.url()).origin)).size, half - 1)
+    log({
+      readySessions: members.length,
+      topLevel: browser.contexts().length - racks.length,
+      embedded: departed.length,
+      groups: racks.length,
+      restrictedNavigation: true,
+    })
   }
   await join(members[0])
   await publish(members[0].p, name, payload)
@@ -291,7 +422,10 @@ try {
     udp: udp.bytes(),
   })
   relay.a.drop()
-  await Promise.all(members.slice(0, half).map((m) => m.p.context().close()))
+  const departing = compact
+    ? [members[0].p, ...racks.map((x) => x.page)]
+    : members.slice(0, half).map((m) => m.p)
+  await Promise.all(departing.map((p) => p.context().close()))
   assert.equal(browser.contexts().length, half)
   await checkOff(off)
   guard()
