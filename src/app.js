@@ -137,7 +137,7 @@ const renderCatalog = createCatalogView(library, {
   ask,
   onQuery(immediate, composing) {
     composingQuery = !!composing
-    searchNetwork(immediate)
+    searchNetwork(immediate ? 'submit' : 'input')
   },
 })
 // Retry only the selected file, even after the original source leaves.
@@ -280,24 +280,32 @@ function stopSearch() {
 $('searchMore').onclick = () => pendingSearch?.run(true)
 
 function searchPrivacy() {
-  show('searchPrivacy', relay !== null && navigator.onLine)
+  const hint = $('searchPrivacy')
+  const hidden = relay === null || !navigator.onLine
+  if (hint.hidden !== hidden) hint.hidden = hidden
+  const message = t(
+    'Hosts and peers may see searches of 3–192 characters.',
+    'Host và peer có thể thấy từ khóa dài 3–192 ký tự.',
+  )
+  if (hint.textContent !== message) hint.textContent = message
+}
+
+function showPausedSearch() {
   text(
-    'searchPrivacy',
-    t(
-      'Hosts and peers may see searches of 3–192 characters.',
-      'Host và peer có thể thấy từ khóa dài 3–192 ký tự.',
-    ),
+    'searchScope',
+    t('Search paused. Submit again to resume.', 'Đã tạm dừng. Nhấn Tìm để tiếp tục.'),
   )
 }
 
-function searchNetwork(immediate = false) {
+function searchNetwork(reason = 'source') {
+  searchPrivacy()
+  const immediate = reason === 'submit'
   const term = $('query').value.trim().toLowerCase()
   const normalized = isbn13(term) || term
   const length = Array.from(normalized).length
   const query = !composingQuery && length >= 3 && length <= 192 ? normalized : ''
-  searchPrivacy()
   if (pendingSearch?.query === query && !(immediate && pendingSearch.signal.aborted)) {
-    if (query) pendingSearch.refresh(immediate)
+    if (query) pendingSearch.refresh(reason)
     return
   }
   stopSearch()
@@ -328,8 +336,11 @@ function searchNetwork(immediate = false) {
           nativeHosts.hasMore(),
       )
     },
-    refresh(now) {
-      if (now || started) run(false)
+    updateScope,
+    refresh(trigger) {
+      // Flush a pending debounce on Enter. Only source updates need another pass after success.
+      if (trigger === 'source' && started) run(false)
+      if (trigger === 'submit' && !running && (!started || failed)) run(false)
     },
     cancel() {
       this.demand = ''
@@ -364,7 +375,7 @@ function searchNetwork(immediate = false) {
       rust.advance()
       extending = true
     }
-    text('searchScope', t('Searching connected sources…', 'Đang tìm trên các nguồn…'))
+    updateScope()
     do {
       changed = false
       const proceed = more || (extending && rust.needsPeers())
@@ -406,16 +417,22 @@ function searchNetwork(immediate = false) {
     $('searchMore').disabled = false
     updateNeeds()
     candidatesChanged()
+    updateScope()
+  }
+  function updateScope() {
+    if (signal.aborted) return
     text(
       'searchScope',
-      failed
-        ? t('Some sources did not respond.', 'Một số nguồn chưa trả lời.')
-        : limited
-          ? t(
-              'Some remote sources return only 50 matches. Local results include the full synced catalog.',
-              'Một số nguồn trả tối đa 50 kết quả. Tìm kiếm trên máy bao gồm toàn bộ danh mục đã đồng bộ.',
-            )
-          : '',
+      running
+        ? t('Searching connected sources…', 'Đang tìm trên các nguồn…')
+        : failed
+          ? t('Some sources did not respond.', 'Một số nguồn chưa trả lời.')
+          : limited
+            ? t(
+                'Some remote sources return only 50 matches. Local results include the full synced catalog.',
+                'Một số nguồn trả tối đa 50 kết quả. Tìm kiếm trên máy bao gồm toàn bộ danh mục đã đồng bộ.',
+              )
+            : '',
     )
   }
 }
@@ -847,10 +864,7 @@ $('saveHosts').onclick = async () => {
   hostList = nextHosts
   if ((findRtc && !$('findRtc').checked) || (rtc.volunteering && !$('volunteer').checked)) {
     stopSearch()
-    text(
-      'searchScope',
-      t('Search paused. Submit again to resume.', 'Đã tạm dừng. Nhấn Tìm để tiếp tục.'),
-    )
+    showPausedSearch()
   }
   findRtc = $('findRtc').checked
   nativeHosts.configure(findRtc && relay !== null)
@@ -922,7 +936,10 @@ $('file').accept = formats.map((ext) => '.' + ext.toLowerCase()).join(',')
 text('formats', formats.join(' · '))
 function refreshLanguage() {
   showHosts()
-  searchNetwork()
+  if ($('searchScope').textContent) {
+    if (!pendingSearch || pendingSearch.signal.aborted) showPausedSearch()
+    else pendingSearch.updateScope()
+  }
   for (const id of ['genre', 'bookGenre']) {
     for (const option of $(id).options)
       if (genreNames[option.value]) option.textContent = genreLabel(option.value)

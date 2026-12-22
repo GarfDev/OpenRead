@@ -1247,8 +1247,8 @@
     </p>
     <div class="tools"><button data-close>Close</button></div>
   </dialog>
-  <dialog id="hosts">
-    <h2>Book hosts</h2>
+  <dialog id="hosts" aria-labelledby="hostsTitle">
+    <h2 id="hostsTitle">Book hosts</h2>
     <p>Hosts can log your IP, searches and downloads. The site controls the app code.</p>
     <label for="hostAddresses">Up to 5 trusted HTTPS addresses, one per line</label>
     <textarea
@@ -1267,20 +1267,27 @@
     >
     <small>Peers can see your IP and find books you share through this tab.</small>
     <details id="indexSettings">
-      <summary>Search index · this tab</summary>
-      <small>Requires Help peers search. No file copies.</small>
+      <summary aria-describedby="indexHelp">Search index · this tab</summary>
+      <small id="indexHelp">Requires discovery and Help peers search. No file copies.</small>
       <label
-        ><input id="indexPublish" type="checkbox" autocomplete="off" /> Let peers cache my shared
-        listings</label
+        ><input
+          id="indexPublish"
+          aria-describedby="indexHelp indexNotice"
+          type="checkbox"
+          autocomplete="off"
+        />
+        Let peers cache my shared listings</label
       >
-      <small>On withdrawal, relays see a signed code. Listings expire in 60 seconds.</small>
-      <label
-        ><input id="indexCache" type="checkbox" autocomplete="off" /> Cache signed listings in
-        memory</label
+      <small id="indexNotice"
+        >On withdrawal, relays see a signed code. Listings expire in 60 seconds.</small
       >
       <label
-        ><input id="indexServe" type="checkbox" autocomplete="off" /> Answer searches from this
-        index</label
+        ><input id="indexCache" aria-describedby="indexHelp" type="checkbox" autocomplete="off" />
+        Cache signed listings in memory</label
+      >
+      <label
+        ><input id="indexServe" aria-describedby="indexHelp" type="checkbox" autocomplete="off" />
+        Answer searches from this index</label
       >
     </details>
     <ul id="hostList"></ul>

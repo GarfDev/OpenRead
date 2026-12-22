@@ -28,7 +28,11 @@ export function createCatalogView(
 ) {
   let expanded,
     filePage = 0
-  let typing
+  let typing, renderedQuery
+  function queryKey() {
+    const term = $('query').value.trim()
+    return isbn13(term) || term.toLowerCase()
+  }
   let sort = 'published'
   let direction = -1
   const pageSize = 100
@@ -50,7 +54,7 @@ export function createCatalogView(
     show('clearQuery', !!$('query').value)
     const { connected, activeId, disabled } = session()
     const filters = {
-      query: isbn13($('query').value.trim()) || $('query').value.trim().toLowerCase(),
+      query: queryKey(),
       format: $('type').value,
       view: $('status').value,
       genre: $('genre').value,
@@ -61,6 +65,7 @@ export function createCatalogView(
       direction,
       language: document.documentElement.lang,
     }
+    renderedQuery = filters.query
     const range = filters.release === 'range'
     show('range', range)
     show(
@@ -327,7 +332,8 @@ export function createCatalogView(
   $('search').onsubmit = (e) => {
     e.preventDefault()
     onQuery(true, false)
-    render()
+    clearTimeout(typing)
+    if (queryKey() !== renderedQuery) render()
     $('rows').querySelector('.title')?.focus()
   }
   $('query').onkeydown = (e) => {
@@ -339,8 +345,9 @@ export function createCatalogView(
     show('clearQuery', !!e.target.value)
     onQuery(false, e.isComposing)
     clearTimeout(typing)
-    if (e.isComposing) return
-    // Coalesce large catalog scans. Enter and clearing the input always render now.
+    // Some IMEs send both compositionend and input for the final value.
+    if (e.isComposing || queryKey() === renderedQuery) return
+    // Enter flushes a deferred scan. Source and filter changes still render directly.
     if (library.books.size > 500 && e.target.value) typing = setTimeout(render, 100)
     else render()
   }

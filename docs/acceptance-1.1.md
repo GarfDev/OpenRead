@@ -35,3 +35,17 @@ One candidate, one release. Compare against [1.0.1](https://github.com/GarfDev/O
 - [ ] Run clean checkout JS, Rust, browser and compatibility suites. Record independent security and QC decisions for the exact revision. Keep CommunityTURN, private evidence, credentials and labs out of the build.
 - [ ] Confirm the remote baseline, ancestry, identities, messages and release state. Verify CI by SHA, all four native archives, licenses, standalone and embedded HTML, checksums and rollback before publication.
 - [ ] Download and verify all six published assets and confirm Latest and the tag. No deployment or public peer test.
+
+## Local UI check and earlier measurements
+
+This work is on hold for release. All five acceptance decisions and the independent reviews of the integrated candidate remain open. The following checks cover the reader UI only.
+
+Run `node scripts/build.mjs` and `node tests/integration/catalog-offline.mjs` with local dependencies and Chrome installed. The test opens a local file offline. It covers the index help, keyboard focus, language switching, a repeated query, an updated catalog, a deferred scan and clearing the field. The exported HTML must match the standalone file.
+
+On the local changes over `d6ea883`, Chrome passed both languages and both themes at 320, 390, 768, 1024 and 1280 px. In one offline sequence (IME completion and input, two submits, equivalent case and spacing, language change, new term), catalog total updates fell from 6 to 3 and nonempty search status updates from 4 to 1. These are DOM counts. No network savings were measured.
+
+### Saved data from `6923c21`
+
+- The isolated Chrome 100 → 50 fixture used 51 individual contexts and 49 additional origins in four contexts. Among 46 reachable readers, all 46 verified the file. One isolated reader timed out. Search p95 from Enter to the enabled button was 1,328 ms for reachable readers and 1,329 ms including the timeout. Mixed 1.0.1 had 2/2 reachable successes and one timeout.
+- Reader control counts WebSocket bytes including upgrade plus metered UDP through verification or timeout, less the file once on success. All 46 exceeded 32 KiB. The p95 reader (91) used 40,971 B WebSocket and 160,331 B UDP, less 68,510 B of file data, for 132,792 B. Of that total, 27,618 B was non-file data measured at the data channel and 64,203 B was the UDP remainder. The remainder includes transport costs and measurement differences. It cannot be attributed to duplicate UI events. Mixed reader control p95 was 58,853 B.
+- A separate 100,000-ID simulation measured 1,862 ms cold search p95. Modeling the additional wait after a signed reply raised that to 2,288 ms, with 7 of 48 hits over two seconds. Both the cold path and reader budget remain open. No WAN or updated network measurements were made in the UI check.

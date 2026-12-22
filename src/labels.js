@@ -139,8 +139,8 @@ export const vietnamese = {
     'Tối đa 5 địa chỉ HTTPS tin cậy, mỗi dòng một địa chỉ',
   'Find public WebRTC hosts': 'Tìm host WebRTC công khai',
   'Search index · this tab': 'Chỉ mục tìm kiếm · tab này',
-  'Requires Help peers search. No file copies.':
-    'Cần bật Hỗ trợ peer tìm sách. Không sao chép tệp.',
+  'Requires discovery and Help peers search. No file copies.':
+    'Cần bật tìm peer và Hỗ trợ peer tìm sách. Không sao chép tệp.',
   'Let peers cache my shared listings': 'Cho peer lưu tạm thông tin sách tôi chia sẻ',
   'On withdrawal, relays see a signed code. Listings expire in 60 seconds.':
     'Khi thu hồi, relay thấy một mã có chữ ký. Thông tin hết hạn sau 60 giây.',
