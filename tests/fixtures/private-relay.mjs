@@ -55,7 +55,8 @@ export async function isolatedPage(browser, url, errors, turnUrl, options = {}) 
 }
 
 export async function privateRelay(allowCommunity = () => true) {
-  const relay = new WebSocketServer({ host: '127.0.0.1', port: 0 })
+  let online = true
+  const relay = new WebSocketServer({ host: '127.0.0.1', port: 0, verifyClient: () => online })
   await once(relay, 'listening')
   const url = 'ws://127.0.0.1:' + relay.address().port
   const browsers = []
@@ -98,6 +99,11 @@ export async function privateRelay(allowCommunity = () => true) {
     url,
     errors,
     introductions,
+    setOnline(value) {
+      online = value
+      if (!online) for (const socket of relay.clients) socket.terminate()
+      return { events: seen.size, sockets: relay.clients.size }
+    },
     async open(name, turnUrl) {
       const browser = await launchChrome()
       browsers.push(browser)
