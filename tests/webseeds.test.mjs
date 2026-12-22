@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { hostBatch, parseHosts, hostOrigin } from '../src/webseeds.js'
+import { hostBatch, parseHosts, hostOrigin } from '../apps/web/webseeds.js'
 test('only explicit, credential-free HTTPS origins and loopback HTTP are accepted', () => {
   for (const value of [
     'file:///etc/',

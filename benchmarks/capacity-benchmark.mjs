@@ -21,7 +21,7 @@ import { finalizeEvent, generateSecretKey, getPublicKey } from 'nostr-tools/pure
 import { v2 } from 'nostr-tools/nip44'
 
 // On stdin, Node resolves imports from the older checkout's flat source tree.
-const src = process.argv[1] === '-' ? '.' : '../src'
+const src = process.argv[1] === '-' ? '.' : '../apps/web'
 const { createDiscovery } = await import(`${src}/discovery.js`)
 const { rtcHosts } = await import(`${src}/rtc-hosts.js`)
 const { ROUTING_BYTES } = await import(`${src}/peer-index.js`)

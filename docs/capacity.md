@@ -25,7 +25,7 @@ A second query over open channels took 280 ms for 40 hosts and 540 ms for 80. Pa
 
 For catalog scaling run `node benchmarks/discovery-benchmark.mjs 1000000`. The 32 MiB automatic import budget stops the synthetic catalog at page 4,916. This exercises the search-only path. The budget is measured in serialized bytes. Decoded objects, browser rendering, connection state and temporary buffers use additional memory.
 
-Run `node benchmarks/search-benchmark.mjs` with Chrome for offline input-to-layout timings at 500, 10,000 and 100,000 synthetic books. It bundles the catalog and view in memory against `src/index.html`.
+Run `node benchmarks/search-benchmark.mjs` with Chrome for offline input-to-layout timings at 500, 10,000 and 100,000 synthetic books. It bundles the catalog and view in memory against `apps/web/index.html`.
 
 ### Comparing older layouts
 

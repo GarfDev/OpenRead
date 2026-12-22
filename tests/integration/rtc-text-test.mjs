@@ -123,7 +123,7 @@ try {
   await page.waitForSelector('html[data-ready=true]')
   assert.equal(await page.inputValue('#hostAddresses'), '')
   child = spawn(
-    process.env.OPENREAD_HOST || './host/target/debug/openread-host',
+    process.env.OPENREAD_HOST || './apps/host/target/debug/openread-host',
     ['--share', dir, '--listen', '127.0.0.1:0', '--p2p', '--relay', url],
     { stdio: ['ignore', 'ignore', 'inherit'] },
   )

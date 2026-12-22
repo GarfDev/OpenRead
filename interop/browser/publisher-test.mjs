@@ -13,7 +13,9 @@ import { chromium } from 'playwright-core'
 import { WebSocketServer } from 'ws'
 
 const html = resolve(process.argv[2] || 'OpenRead.html')
-const reader = resolve(process.argv[3] || 'interop/browser/reader.py')
+const reader = process.argv[3]
+  ? resolve(process.argv[3])
+  : resolve(import.meta.dirname, 'reader.py')
 const hash = (b) => createHash('sha256').update(b).digest('hex')
 const data = Buffer.alloc(524325, 'Synthetic garden.\n')
 const id = hash(data)

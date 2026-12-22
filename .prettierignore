@@ -4,6 +4,7 @@ package-lock.json
 LICENSE
 
 host/target
+apps/host/target
 release
 
-src/screen.generated.js
+apps/web/screen.generated.js

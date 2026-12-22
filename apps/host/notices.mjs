@@ -1,4 +1,4 @@
-// Run from host/ after a locked build. Collect licenses from
+// Run from apps/host/ after a locked build. Collect licenses from
 // the exact target's cached crates, without downloading unrelated packages.
 import { execFileSync } from 'node:child_process'
 import { readFileSync, readdirSync } from 'node:fs'

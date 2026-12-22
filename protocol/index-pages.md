@@ -16,7 +16,7 @@ These actions use the encrypted Trystero data channel. A serving peer sees the r
 
 The compact peer announcement advertises `indexPages: 1` and optional true flags `pageSource`, `pageCache` and `pageServe`. The origin uses its ephemeral `providerKey`. An attached origin must advertise that key, page publication and each requested digest. When the origin detaches, a permitted mirror may forward the original signed material until it expires.
 
-A source sorts up to 50 authorized summaries by digest and groups them into slots 0–9 with at most five rows each. Each row is `[summary, proof]`. The summary uses the output and field order of `summary()` in `src/swarm.js`. The proof is a signed positive 20747 event for that digest. The source signs a new generation when a slot changes. Generation numbers increase within the publishing session.
+A source sorts up to 50 authorized summaries by digest and groups them into slots 0–9 with at most five rows each. Each row is `[summary, proof]`. Use the [browser summary](browser-wire.md#values) in this field order for the hash input. Emit `name`, `id`, `size`, optional `title`, optional `edition`, then `genre` and `published` (empty strings when absent). Within edition, emit present fields in order `author`, `originalTitle`, `publisher`, `language`, `year`, `isbn`. The proof is a signed positive 20747 event for that digest. The source signs a new generation when a slot changes. Generation numbers increase within the publishing session.
 
 For a tuple X, H(X) is the lowercase NIP-01 event hash with 64 zeroes for pubkey, created_at 0, kind 20748, empty tags and content equal to JSON.stringify(X). Hashes commit to the exact JSON representation.
 

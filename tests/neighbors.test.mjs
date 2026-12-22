@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { neighborIds } from '../src/neighbors.js'
+import { neighborIds } from '../apps/web/neighbors.js'
 
 test('small communities keep direct links, including the last arrival', () => {
   assert.equal(neighborIds('a', ['a']).size, 0)

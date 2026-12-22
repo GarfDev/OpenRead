@@ -84,7 +84,7 @@ try {
   await page.goto('http://127.0.0.1/')
   console.log('Chrome', browser.version())
   host = spawn(
-    resolve(process.env.OPENREAD_HOST || 'host/target/debug/openread-host'),
+    resolve(process.env.OPENREAD_HOST || 'apps/host/target/debug/openread-host'),
     ['--share', dir, '--listen', '127.0.0.1:0', '--relay', url, '--p2p', '--scan-seconds', '2'],
     { stdio: ['ignore', 'ignore', 'inherit'] },
   )

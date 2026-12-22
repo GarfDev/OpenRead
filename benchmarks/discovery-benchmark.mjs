@@ -2,9 +2,9 @@
 // for n in 10000 100000 1000000; do node benchmarks/discovery-benchmark.mjs "$n"; done
 // One synthetic host. Includes page generation and rtcCatalog throttling, no network or DOM.
 import assert from 'node:assert/strict'
-import { Catalog } from '../src/catalog.js'
-import { rtcCatalog } from '../src/rtc-hosts.js'
-import { MAX_BOOKS } from '../src/swarm.js'
+import { Catalog } from '../apps/web/catalog.js'
+import { rtcCatalog } from '../apps/web/rtc-hosts.js'
+import { MAX_BOOKS } from '../apps/web/swarm.js'
 
 const count = Number(process.argv[2] ?? 10000)
 assert(Number.isSafeInteger(count) && count >= 1 && count <= 1000000)

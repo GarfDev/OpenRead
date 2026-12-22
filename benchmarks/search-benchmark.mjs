@@ -8,7 +8,7 @@ const {
 } = await build({
   stdin: {
     contents:
-      "import {Catalog} from './src/catalog.js';import {createCatalogView} from './src/catalog-view.js';window.makeCatalog=()=>new Catalog();window.view=createCatalogView;",
+      "import {Catalog} from './apps/web/catalog.js';import {createCatalogView} from './apps/web/catalog-view.js';window.makeCatalog=()=>new Catalog();window.view=createCatalogView;",
     resolveDir: process.cwd(),
   },
   write: false,
@@ -23,7 +23,7 @@ try {
   console.log('Chrome', browser.version(), 'local input to layout (ms)')
   for (const n of [500, 10000, 100000]) {
     const page = await browser.newPage({ offline: true, viewport: { width: 1280, height: 850 } })
-    await page.setContent(await readFile('src/index.html', 'utf8'))
+    await page.setContent(await readFile('apps/web/index.html', 'utf8'))
     await page.addScriptTag({ content: text })
     console.log(
       await page.evaluate(async (n) => {

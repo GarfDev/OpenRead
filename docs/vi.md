@@ -30,7 +30,7 @@ Rê chuột, nhấn Tab hoặc chạm vào trạng thái mạng để xem danh s
 
 ## Tìm sách và quyền riêng tư
 
-Khi chia sẻ, bạn có thể đặt **Tên sách** là **Vườn cây** cho tệp `scan_001.pdf`. Người khác thấy cả hai tên và tải về đúng tệp `scan_001.pdf`. [Host Rust](../host/README.md#book-titles) có thể đặt tên sách trong `openread.json`.
+Khi chia sẻ, bạn có thể đặt **Tên sách** là **Vườn cây** cho tệp `scan_001.pdf`. Người khác thấy cả hai tên và tải về đúng tệp `scan_001.pdf`. [Host Rust](../apps/host/README.md#book-titles) có thể đặt tên sách trong `openread.json`.
 
 Điền **Tác giả** để nhóm các tệp cùng tên sách. Với bản dịch, điền thêm tên gốc. Thông tin ấn bản sẽ được công khai. Bấm vào nhóm để so sánh ấn bản, tên tệp và mã SHA-256 trước khi tải. Các tên gần giống chỉ hiện dưới dạng gợi ý.
 
@@ -72,14 +72,14 @@ Hãy quét tệp trước khi mở. Mã SHA-256 khớp chỉ xác nhận bạn n
 
 ## Chạy host riêng
 
-[Bản Linux và macOS](https://github.com/GarfDev/OpenRead/releases/latest) có thể chia sẻ sách khi bạn đóng tab. [Đối chiếu mã băm với `SHA256SUMS` trước khi giải nén](../host/README.md#install). Các gói chưa có chữ ký số. Chạy hai lệnh sau trong thư mục vừa giải nén.
+[Bản Linux và macOS](https://github.com/GarfDev/OpenRead/releases/latest) có thể chia sẻ sách khi bạn đóng tab. [Đối chiếu mã băm với `SHA256SUMS` trước khi giải nén](../apps/host/README.md#install). Các gói chưa có chữ ký số. Chạy hai lệnh sau trong thư mục vừa giải nén.
 
 ```sh
 mkdir -p "$HOME/OpenRead-books"
 ./openread-host --share "$HOME/OpenRead-books"
 ```
 
-Chỉ đặt sách bạn có quyền phân phối vào thư mục này. Xem [danh mục trên máy](http://127.0.0.1:7331/). Mặc định, host quét thư mục mỗi 30 giây, không giới hạn số cuốn hay số nguồn được lập chỉ mục. Host tự tìm thư viện qua Nostr. Relay và các nguồn được kết nối có thể thấy IP của bạn. Chỉ khi đặt `--public-origin` thì host mới công bố địa chỉ. Dùng `--no-discovery` để tắt Nostr. Nếu cần một đường dẫn cố định, xem [cách cấu hình HTTPS](../host/README.md#share-over-the-internet).
+Chỉ đặt sách bạn có quyền phân phối vào thư mục này. Xem [danh mục trên máy](http://127.0.0.1:7331/). Mặc định, host quét thư mục mỗi 30 giây, không giới hạn số cuốn hay số nguồn được lập chỉ mục. Host tự tìm thư viện qua Nostr. Relay và các nguồn được kết nối có thể thấy IP của bạn. Chỉ khi đặt `--public-origin` thì host mới công bố địa chỉ. Dùng `--no-discovery` để tắt Nostr. Nếu cần một đường dẫn cố định, xem [cách cấu hình HTTPS](../apps/host/README.md#share-over-the-internet).
 
 ### Tự tìm host Rust
 
@@ -111,4 +111,4 @@ Từ v0.20, để đọc danh mục Rust từ tệp HTML hoặc từ trang khác
 - So sánh các ấn bản. **Tìm thêm** sẽ gửi từ khóa cho các nguồn khác. Nếu nguồn biến mất, hãy giữ truy vấn và chọn **Thử lại** khi có nguồn đúng tệp. Tải đang chạy có thể tiếp tục khi relay ngắt. Kết nối mới cần có nơi gặp nhau và nguồn giữ sách còn trực tuyến. NAT hoặc tường lửa vẫn có thể chặn kết nối.
 - **Quên relay và tắt tìm peer** dừng truyền tệp, tự tìm peer và tự kiểm tra danh mục web, kể cả sau khi tải lại. Tắt riêng tìm host Rust hoặc hỗ trợ tìm kiếm vẫn giữ kết nối cộng đồng. Khi dùng relay riêng, danh mục web cũng tạm dừng. Kiểm tra lại những tệp đã đồng ý chia sẻ vì chúng có thể được chia sẻ lại khi kết nối.
 
-Bản sao trong tab mất khi đóng trang. Host Rust chỉ giữ bản sao trên đĩa khi người quản trị [cấp quyền cho từng tệp](../host/README.md#durable-file-copies). Con số ba nguồn trực tuyến không chứng minh có ba bản sao bền trên ba máy độc lập.
+Bản sao trong tab mất khi đóng trang. Host Rust chỉ giữ bản sao trên đĩa khi người quản trị [cấp quyền cho từng tệp](../apps/host/README.md#durable-file-copies). Con số ba nguồn trực tuyến không chứng minh có ba bản sao bền trên ba máy độc lập.

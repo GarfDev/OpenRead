@@ -8,8 +8,8 @@ import { delimiter, dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
 
 function compile(binary) {
-  const host = join(import.meta.dirname, '../../host')
-  const tools = join(host, 'target/toolchain')
+  const host = join(import.meta.dirname, '../../apps/host')
+  const tools = join(import.meta.dirname, '../../host/target/toolchain')
   const env = { ...process.env }
   if (!env.CARGO_HOME && existsSync(join(tools, 'cargo/bin/cargo'))) {
     env.CARGO_HOME = join(tools, 'cargo')

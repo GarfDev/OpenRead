@@ -4,32 +4,32 @@ Describe the problem, tests, limitations and any storage or wire changes in your
 
 ## Code boundaries
 
-- Keep catalog queries and seed permissions in [catalog.js](src/catalog.js). A view can show a disabled button, but the upload path must check permission again after an asynchronous read.
+- Keep catalog queries and seed permissions in [catalog.js](apps/web/catalog.js). A view can show a disabled button, but the upload path must check permission again after an asynchronous read.
 - Give each transport a `request(id, index, signal)` method that resolves to bytes. Keep socket events, URLs and deadlines inside the adapter. Exercise reconnects with [a fake room](tests/peer-network.test.mjs) before using the isolated browser fixtures.
 - Route incoming and restored bytes through `acceptPiece()`. Only call `addVerified()` after the complete file passes screening. A matching hash alone cannot establish that a document is safe.
 - Return typed failures from the transfer engine. Translate them at the UI boundary. Avoid branching on error text or rendering raw peer errors.
-- Keep searches bounded in [discovery.js](src/discovery.js). Respect the saved volunteer setting at request time and restrict each introduction to the selected digest. Never forward a peer query to a configured HTTP host.
+- Keep searches bounded in [discovery.js](apps/web/discovery.js). Respect the saved volunteer setting at request time and restrict each introduction to the selected digest. Never forward a peer query to a configured HTTP host.
 - In Rust, build the next catalog before taking the write lock. Release read locks before file I/O. Keep CLI parsing testable without a listening socket.
 
 ## Local verification
 
 Run commands from the repository root with Node.js 24. Install with `npm ci --ignore-scripts`. Run `npm run check` for formatting, lint, offline unit tests and the browser build. Use `npm audit --omit=dev --audit-level=high` in an environment with registry access. Format only the files you touched.
 
-Edit [the template](src/index.html) and [browser modules](src/), then run `npm run build` and open [OpenRead.html](OpenRead.html). Follow the [scanner rebuild steps](README.md#shared-rust-scanner) for Rust screening changes. The UI suite reads the existing HTML. Keep [unit tests](tests/), [integration scripts](tests/integration/) and [fixtures](tests/fixtures/) separate. Run Chrome tests with desktop Chrome installed.
+Edit [the template](apps/web/index.html) and [browser modules](apps/web/), then run `npm run build` and open [OpenRead.html](OpenRead.html). Follow the [scanner rebuild steps](README.md#shared-rust-scanner) for Rust screening changes. The UI suite reads the existing HTML. Keep [unit tests](tests/), [integration scripts](tests/integration/) and [fixtures](tests/fixtures/) separate. Run Chrome tests with desktop Chrome installed.
 
-| Command                                                                                                 | What it checks                                                                                                                                                      |
-| ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm run test:ui`                                                                                       | Chrome at 320 px, clean library, filters and sorting, keyboard, edition comparison, retry, withdrawal, exports and 14 formats                                       |
-| `npm run test:host`                                                                                     | Local Rust peers, six catalogs, title 2,051, withdrawal, paged hints and Chrome failover. Set `OPENREAD_API_ONLY=1` to skip Chrome.                                 |
-| `npm run test:large`                                                                                    | Chrome downloads a 250 MiB fixture from 1,001 books across 21 pages with a 64-descriptor limit. Requires Rust and a Unix shell. Add `OPENREAD_WEBKIT=1` for WebKit. |
-| `node benchmarks/search-benchmark.mjs`                                                                  | Chrome input-to-layout latency with synthetic catalogs                                                                                                              |
-| `cargo test --release --locked --manifest-path host/Cargo.toml million_titles -- --ignored --nocapture` | SQLite index build and search time for one million synthetic titles                                                                                                 |
-| `npm run test:repair`                                                                                   | Browser replica recovery, quota, withdrawal, durable host restart and approved fallback                                                                             |
-| `npm run test:text`                                                                                     | Chrome and a Rust host negotiate text search over a private WebRTC connection                                                                                       |
-| `node benchmarks/text-benchmark.mjs 100000`                                                             | Simulate one reader's two-hop search with a roster of 100,000 IDs                                                                                                   |
-| `node tests/integration/discovery-test.mjs`                                                             | Two-hop search with isolated signaling, direct transfer and opt-out                                                                                                 |
-| `npm run test:rotation`                                                                                 | A late Rust source through relay presence and peer exchange                                                                                                         |
-| `npm run test:turn`                                                                                     | Optional private TURN with Chrome and a loopback relay. Requires the locked Rust dependencies in the local Cargo cache.                                             |
+| Command                                                                                                      | What it checks                                                                                                                                                      |
+| ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run test:ui`                                                                                            | Chrome at 320 px, clean library, filters and sorting, keyboard, edition comparison, retry, withdrawal, exports and 14 formats                                       |
+| `npm run test:host`                                                                                          | Local Rust peers, six catalogs, title 2,051, withdrawal, paged hints and Chrome failover. Set `OPENREAD_API_ONLY=1` to skip Chrome.                                 |
+| `npm run test:large`                                                                                         | Chrome downloads a 250 MiB fixture from 1,001 books across 21 pages with a 64-descriptor limit. Requires Rust and a Unix shell. Add `OPENREAD_WEBKIT=1` for WebKit. |
+| `node benchmarks/search-benchmark.mjs`                                                                       | Chrome input-to-layout latency with synthetic catalogs                                                                                                              |
+| `cargo test --release --locked --manifest-path apps/host/Cargo.toml million_titles -- --ignored --nocapture` | SQLite index build and search time for one million synthetic titles                                                                                                 |
+| `npm run test:repair`                                                                                        | Browser replica recovery, quota, withdrawal, durable host restart and approved fallback                                                                             |
+| `npm run test:text`                                                                                          | Chrome and a Rust host negotiate text search over a private WebRTC connection                                                                                       |
+| `node benchmarks/text-benchmark.mjs 100000`                                                                  | Simulate one reader's two-hop search with a roster of 100,000 IDs                                                                                                   |
+| `node tests/integration/discovery-test.mjs`                                                                  | Two-hop search with isolated signaling, direct transfer and opt-out                                                                                                 |
+| `npm run test:rotation`                                                                                      | A late Rust source through relay presence and peer exchange                                                                                                         |
+| `npm run test:turn`                                                                                          | Optional private TURN with Chrome and a loopback relay. Requires the locked Rust dependencies in the local Cargo cache.                                             |
 
 ## Browser network tests on one machine
 
@@ -65,7 +65,7 @@ On Linux, `sha256sum "$file"` also works in place of `shasum -a 256 "$file"`.
 
 ## Release review
 
-Use one immutable revision for the standalone HTML and all four [native packages](.github/workflows/host.yml). After `npm run check`, `git diff --exit-code -- OpenRead.html` checks the tracked bundle. On each native runner, build with the [host instructions](host/README.md#build-from-source) and generate notices with `(cd host && node notices.mjs)` using that build's dependencies. Verify the extracted executable, notices and service templates on the matching platform.
+Use one immutable revision for the standalone HTML and all four [native packages](.github/workflows/host.yml). After `npm run check`, `git diff --exit-code -- OpenRead.html` checks the tracked bundle. On each native runner, build with the [host instructions](apps/host/README.md#build-from-source) and generate notices with `(cd apps/host && node notices.mjs)` using that build's dependencies. Verify the extracted executable, notices and service templates on the matching platform.
 
 The release owner collects only the five reviewed files in a clean staging directory. Run these commands there and compare the resulting digests with the independent review before distribution. Keep source archives, caches and local settings out of the packages.
 
@@ -80,3 +80,17 @@ shasum -a 256 OpenRead.html openread-host-linux-arm64.tar.gz openread-host-linux
 - Preserve explicit opt-in and withdrawal for all sharing paths.
 - Avoid adding trackers, secrets, remote scripts or runtime dependencies without a documented need.
 - Confirm keyboard and narrow-screen behavior. Include license notices in redistributable builds.
+
+## Export a component
+
+Run **one** command at the repository root. Each archive uses a single committed revision and includes the license. Keep the paths inside the archive so conformance tests can read the canonical examples under `protocol/vectors/`.
+
+```sh
+git archive --format=zip -o openread-protocol.zip HEAD LICENSE protocol
+git archive --format=zip -o openread-sdk-js.zip HEAD LICENSE protocol packages/sdk-js
+git archive --format=zip -o openread-browser-reader.zip HEAD LICENSE protocol interop/browser
+```
+
+The [specifications](protocol/README.md) need no build. The [SDK](packages/sdk-js/README.md) and [independent reader](interop/browser/README.md) have separate npm locks. Run their offline checks from an extracted copy. The SDK's optional host example needs a test binary and its loopback adapter. The browser demonstration takes the standalone publisher HTML as a separate argument. Keep integration tests in a loopback-only environment.
+
+Use `npm run test:browser-wire` for offline browser vectors and `npm test` for application and native SDK tests in the full checkout. Keep the root npm dependencies compatible with the isolated locks. Cargo writes to `apps/host/target/`. Existing `host/target/` trees remain ignored and may contain registered worktrees. Leave them in place.

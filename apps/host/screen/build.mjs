@@ -12,6 +12,7 @@ execFileSync(
     stdio: 'inherit',
     env: {
       ...process.env,
+      // Keep the original virtual paths in the reproducible scanner.
       CARGO_ENCODED_RUSTFLAGS: [
         `--remap-path-prefix=${process.cwd()}=/host`,
         // Match the published scanner even when Cargo's cache lives outside the checkout.
@@ -25,6 +26,6 @@ const licenses = execFileSync(process.execPath, ['notices.mjs', '--screen'], { e
 if (!licenses.includes('rawzip ') || !licenses.includes('miniz_oxide '))
   throw Error('Missing licenses')
 writeFileSync(
-  '../src/screen.generated.js',
+  '../web/screen.generated.js',
   `/*!\n${licenses.replaceAll('*/', '* /')}*/\nexport default '${wasm.toString('base64')}'\n`,
 )

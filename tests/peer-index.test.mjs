@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { assignments, buildIndex, findNearby, covers, validMask } from '../src/peer-index.js'
-import { hostHints } from '../src/webseeds.js'
+import { assignments, buildIndex, findNearby, covers, validMask } from '../apps/web/peer-index.js'
+import { hostHints } from '../apps/web/webseeds.js'
 
 const book = { name: 'Chiếc Lá 🍂.pdf', title: 'The Orchard', size: 200, id: 'a'.repeat(64) }
 const candidates = ['p', 'q', 'r', 's', 't']
@@ -71,7 +71,7 @@ test('fallback only searches current volunteer summaries, excluding the requeste
 })
 
 test('only negotiated sparse masks accept ordered nonzero counters and never truncate dense data', async () => {
-  const { packMask, unpackMask } = await import('../src/peer-index.js')
+  const { packMask, unpackMask } = await import('../apps/web/peer-index.js')
   const a = new Uint8Array(1024)
   assert.equal(packMask(a).length, 1)
   a[0] = 1

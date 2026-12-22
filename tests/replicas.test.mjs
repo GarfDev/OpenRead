@@ -1,9 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { setImmediate } from 'node:timers/promises'
-import { Catalog } from '../src/catalog.js'
-import { createReplicas } from '../src/replicas.js'
-import { bookMeta, CHUNK, MAX_BOOKS, summary } from '../src/swarm.js'
+import { Catalog } from '../apps/web/catalog.js'
+import { createReplicas } from '../apps/web/replicas.js'
+import { bookMeta, CHUNK, MAX_BOOKS, summary } from '../apps/web/swarm.js'
 
 const bytes = new TextEncoder().encode('a'.repeat(CHUNK + 7))
 const book = await bookMeta(new File([bytes], 'orchard.txt'))

@@ -4,8 +4,8 @@
 // coalesced offers and no retries. A wave counts new pairs, not live ICE work.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { idleTargets, neighborIds } from '../src/neighbors.js'
-import { ROUTING_BYTES } from '../src/peer-index.js'
+import { idleTargets, neighborIds } from '../apps/web/neighbors.js'
+import { ROUTING_BYTES } from '../apps/web/peer-index.js'
 
 const n = Number(process.argv[2] ?? 80)
 assert(Number.isSafeInteger(n) && n >= 6)

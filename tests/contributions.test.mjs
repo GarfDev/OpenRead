@@ -1,8 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { setImmediate } from 'node:timers/promises'
-import { authorizeUpload, readContribution, saveContribution } from '../src/contributions.js'
-import { CHUNK } from '../src/swarm.js'
+import { authorizeUpload, readContribution, saveContribution } from '../apps/web/contributions.js'
+import { CHUNK } from '../apps/web/swarm.js'
 
 const MiB = 1024 * 1024
 const limits = { enabled: true, space: MiB, rate: CHUNK, daily: MiB }
@@ -102,7 +102,7 @@ test('only integer byte sizes and settings within inclusive bounds', async (t) =
 
 test('two tabs contend for the last byte, restart and changes retain reservations', async (t) => {
   setup(t)
-  const other = await import('../src/contributions.js?other')
+  const other = await import('../apps/web/contributions.js?other')
   await saveContribution(limits)
   for (const n of [CHUNK, CHUNK, CHUNK, CHUNK - 1]) {
     await authorizeUpload(n)
@@ -111,7 +111,7 @@ test('two tabs contend for the last byte, restart and changes retain reservation
   const results = await Promise.allSettled([authorizeUpload(1), other.authorizeUpload(1)])
   assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1)
   await assert.rejects(authorizeUpload(1), /Daily/)
-  const restart = await import('../src/contributions.js?restart')
+  const restart = await import('../apps/web/contributions.js?restart')
   assert.equal((await restart.readContribution()).bytes, MiB)
   await saveContribution({ ...limits, daily: 2 * MiB })
   await authorizeUpload(1)
@@ -151,7 +151,7 @@ test('one chunk burst, Save refills at previous rate', async (t) => {
 
 test('a waiting upload rechecks the daily quota lowered in another tab', async (t) => {
   setup(t)
-  const other = await import('../src/contributions.js?other')
+  const other = await import('../apps/web/contributions.js?other')
   await saveContribution({ ...limits, daily: 2 * MiB })
   for (let i = 0; i < 4; i++) {
     t.mock.timers.tick(1000)
@@ -260,7 +260,7 @@ test('a concurrent reservation changes usage but leaves an open settings form va
 
 test('withdrawal during pacing cancels all unpaid pieces before the next debit', async (t) => {
   const state = setup(t)
-  const { uploadReader } = await import('../src/upload.js')
+  const { uploadReader } = await import('../apps/web/upload.js')
   const book = { id: 'a'.repeat(64), parts: ['part'], size: CHUNK }
   let ready = true
   const read = uploadReader(

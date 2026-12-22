@@ -23,4 +23,4 @@ The [MIT license](LICENSE) covers OpenRead and its documentation. It grants no r
 
 OpenRead is provided **as is**, without warranty. To the extent permitted by applicable law, the authors and copyright holders disclaim liability for claims or losses arising from use of the software, including user actions, third-party content, data loss and security incidents. Nothing here excludes rights or obligations that applicable law does not allow parties to exclude.
 
-Read the [security and privacy notes](https://github.com/GarfDev/OpenRead/blob/master/SECURITY.md) and [host operator guide](https://github.com/GarfDev/OpenRead/blob/master/host/README.md) before sharing files.
+Read the [security and privacy notes](https://github.com/GarfDev/OpenRead/blob/master/SECURITY.md) and [host operator guide](https://github.com/GarfDev/OpenRead/blob/master/apps/host/README.md) before sharing files.

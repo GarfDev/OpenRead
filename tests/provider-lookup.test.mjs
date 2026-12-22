@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { setImmediate } from 'node:timers/promises'
-import { closestProviders, lookupProviders } from '../src/provider-lookup.js'
+import { closestProviders, lookupProviders } from '../apps/web/provider-lookup.js'
 
 const hex = (n) => n.toString(16).padStart(64, '0')
 const contact = (n) => ({ peerId: String(n).padStart(20, 'A'), key: hex(n) })

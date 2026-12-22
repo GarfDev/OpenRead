@@ -14,7 +14,7 @@ const bytes = Buffer.from('Synthetic capacity test.\n'.repeat(15000))
 const id = createHash('sha256').update(bytes).digest('hex')
 await runRtcTest(async ({ page, start, readers, presence, root }) => {
   const { outputFiles } = await build({
-    entryPoints: ['src/rtc-hosts.js'],
+    entryPoints: ['apps/web/rtc-hosts.js'],
     globalName: 'openread',
     bundle: true,
     write: false,

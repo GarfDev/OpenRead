@@ -10,4 +10,9 @@ SHA256SUMS
 dark.png
 
 /host/target/
+/apps/host/target/
 /release/
+
+/openread-protocol.zip
+/openread-sdk-js.zip
+/openread-browser-reader.zip

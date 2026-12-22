@@ -3,9 +3,9 @@ import { test } from 'node:test'
 import { createHash } from 'node:crypto'
 import { finalizeEvent, generateSecretKey, getPublicKey } from 'nostr-tools/pure'
 import { v2 } from 'nostr-tools/nip44'
-import { connect, createReader, openAnswer, readSignal, topic } from '../sdk/index.js'
-import { parseManifest } from '../sdk/reader.js'
-import vectors from '../sdk/vectors.json' with { type: 'json' }
+import { connect, createReader, openAnswer, readSignal, topic } from './index.js'
+import { parseManifest } from './reader.js'
+import vectors from '../../protocol/vectors/host.json' with { type: 'json' }
 
 const { summary, parts } = vectors
 const digest = (b) => createHash('sha256').update(b).digest('hex')

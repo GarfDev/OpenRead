@@ -1,9 +1,9 @@
-import { createListingStops } from '../src/listing-stops.js'
+import { createListingStops } from '../apps/web/listing-stops.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createIndexPages } from '../src/index-pages.js'
-import { createProviders } from '../src/providers.js'
-import { createProviderSigner, readProvider } from '../src/provider-records.js'
+import { createIndexPages } from '../apps/web/index-pages.js'
+import { createProviders } from '../apps/web/providers.js'
+import { createProviderSigner, readProvider } from '../apps/web/provider-records.js'
 
 const digest = 'a'.repeat(64)
 const self = 'A'.repeat(20)

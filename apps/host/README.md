@@ -153,7 +153,7 @@ Set request limits for your bandwidth and check the public catalog. Share the HT
 
 ## Run in the background
 
-Install the binary in `/usr/local/bin` and adjust the absolute paths in the service files. Use `service/` in an extracted package or `host/service/` from the repository root. Both templates keep discovery on by default. Add `--no-discovery` to the host arguments to opt out. Stop any foreground instance using the same port.
+Install the binary in `/usr/local/bin` and adjust the absolute paths in the service files. Use `service/` in an extracted package or `apps/host/service/` from the repository root. Both templates keep discovery on by default. Add `--no-discovery` to the host arguments to opt out. Stop any foreground instance using the same port.
 
 ### Linux
 
@@ -182,12 +182,12 @@ To stop it, run `launchctl bootout "gui/$(id -u)/org.openread.host"`.
 From a checkout of the matching tag, install stable Rust and run the following commands at the repository root. The checked-in `OpenRead.html` is embedded at compile time. For browser edits, run `npm ci --ignore-scripts` with Node 24 and then `npm run build` before compiling Rust. For scanner changes, run `npm run build:screen` with the wasm32-unknown-unknown target installed before the browser build. Use the default Cargo target directory for these commands.
 
 ```sh
-cargo test --workspace --locked --manifest-path host/Cargo.toml
-cargo build --release --locked --manifest-path host/Cargo.toml
-./host/target/release/openread-host --help
+cargo test --workspace --locked --manifest-path apps/host/Cargo.toml
+cargo build --release --locked --manifest-path apps/host/Cargo.toml
+./apps/host/target/release/openread-host --help
 ```
 
-For packaging, run `mkdir package` at the repository root and run `(cd host && node notices.mjs) > package/THIRD-PARTY.txt` with Node 24 on the build platform. Use `host/README.md` as the package README. See `.github/workflows/host.yml` in the source tree for the archive layout.
+For packaging, run `mkdir package` at the repository root and run `(cd apps/host && node notices.mjs) > package/THIRD-PARTY.txt` with Node 24 on the build platform. Use `apps/host/README.md` as the package README. See `.github/workflows/host.yml` in the source tree for the archive layout.
 
 ## Search under resource pressure
 

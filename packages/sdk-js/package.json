@@ -1,0 +1,16 @@
+{
+  "name": "openread-sdk-js",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "exports": "./index.js",
+  "scripts": {
+    "test": "node --test conformance.test.mjs"
+  },
+  "dependencies": {
+    "nostr-tools": "2.26.1"
+  },
+  "devDependencies": {
+    "ws": "8.23.3"
+  }
+}

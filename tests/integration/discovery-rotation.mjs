@@ -129,7 +129,7 @@ export async function runRtcTest(test) {
     await mkdir(dir, { recursive: true })
     await writeFile(join(dir, index === 5 ? name : 'miss-' + index + '.txt'), data)
     const child = spawn(
-      process.env.OPENREAD_HOST || './host/target/debug/openread-host',
+      process.env.OPENREAD_HOST || './apps/host/target/debug/openread-host',
       ['--share', dir, '--listen', '127.0.0.1:0', '--p2p', '--relay', url + '/' + index],
       { stdio: 'ignore' },
     )

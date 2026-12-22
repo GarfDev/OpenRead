@@ -51,7 +51,7 @@ Opening a data channel is insufficient. Even with no persisted user identity, **
 3. I sends `{"__trystero_id":3,"ps":"…","us":"…"}` with its two signatures on the same transcript. Rsp verifies both. Failures must close the session. Never skip a step on a timeout.
 4. Each party sends inline `@_hsready` with empty **text** after its local checks pass. A JSON rejection containing `ok:false` means failure. Begin application traffic only after local success and the remote ready message. Never accept a replacement identity on the same channel.
 
-See [byte vectors](../interop/browser/vectors.json). They use synthetic values. For a bulk test send the offer, expect its accept, append the indicated repeated byte to each header up to the next offset or total, and verify the reassembled digest.
+See [byte vectors](vectors/browser.json). They use synthetic values. For a bulk test send the offer, expect its accept, append the indicated repeated byte to each header up to the next offset or total, and verify the reassembled digest.
 
 ### Reproducing the fixtures
 

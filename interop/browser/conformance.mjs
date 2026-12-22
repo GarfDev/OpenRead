@@ -5,7 +5,9 @@ import { createPublicKey, verify } from 'node:crypto'
 import { verifyEvent } from 'nostr-tools/pure'
 import { topic, roomKey, derive, unpack } from './transport.mjs'
 
-const v = JSON.parse(await readFile(new URL('vectors.json', import.meta.url)))
+const v = JSON.parse(
+  await readFile(new URL('../../protocol/vectors/browser.json', import.meta.url)),
+)
 const { one, two, three, initiator, responder, transcript } = v.handshake
 test('room, inbox and ephemeral NIP-01 challenge at the fixture clock', () => {
   assert.deepEqual(topic(), v.root)

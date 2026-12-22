@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { classification, byDate, inCategory, validDate } from '../src/library.js'
-import { bookMeta, readCatalog } from '../src/swarm.js'
+import { classification, byDate, inCategory, validDate } from '../apps/web/library.js'
+import { bookMeta, readCatalog } from '../apps/web/swarm.js'
 
 test('date sorting keeps unknown dates last and both bounds are inclusive', () => {
   const books = [{}, { published: '2024-02-29', genre: 'Thơ' }, { published: '2021-01-01' }]

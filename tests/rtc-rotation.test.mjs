@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { setImmediate } from 'node:timers/promises'
 import { finalizeEvent, generateSecretKey } from 'nostr-tools/pure'
 import { v2 } from 'nostr-tools/nip44'
-import { rtcHosts } from '../src/rtc-hosts.js'
+import { rtcHosts } from '../apps/web/rtc-hosts.js'
 
 const topic = 'openread-rtc-v1'
 const sdp = 'm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n'

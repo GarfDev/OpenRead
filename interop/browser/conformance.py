@@ -6,7 +6,8 @@ import unittest
 from pathlib import Path
 from reader import Frames, frame, manifest, summary, fold
 
-V = json.loads(Path(__file__).with_name('vectors.json').read_text(encoding='utf8'))
+FIXTURE = Path(__file__).resolve().parents[2] / 'protocol' / 'vectors' / 'browser.json'
+V = json.loads(FIXTURE.read_text(encoding='utf8'))
 
 
 class Conformance(unittest.TestCase):

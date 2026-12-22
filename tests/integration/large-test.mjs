@@ -9,12 +9,12 @@ import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { once } from 'node:events'
 import { chromium, webkit } from 'playwright-core'
-import { MAX_FILE_BYTES, CHUNK } from '../../src/swarm.js'
+import { MAX_FILE_BYTES, CHUNK } from '../../apps/web/swarm.js'
 
 const dir = await mkdtemp(join(tmpdir(), 'openread-large-'))
 const filename = 'Synthetic scan.pdf'
 const path = join(dir, filename)
-const binary = process.env.OPENREAD_HOST || './host/target/release/openread-host'
+const binary = process.env.OPENREAD_HOST || './apps/host/target/release/openread-host'
 let child
 async function digest(path) {
   const hash = createHash('sha256')

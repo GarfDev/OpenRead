@@ -130,13 +130,13 @@ async function sameQuery(page) {
 // Count actual catalog scans in the view without exposing test hooks in the app.
 async function catalog() {
   const page = await offlinePage(1280, 800)
-  await page.goto(new URL('../../src/index.html', import.meta.url).href)
+  await page.goto(new URL('../../apps/web/index.html', import.meta.url).href)
   const { outputFiles } = await build({
     stdin: {
       resolveDir: process.cwd(),
       contents: `
-    import {Catalog} from './src/catalog.js'
-    import {createCatalogView} from './src/catalog-view.js'
+    import {Catalog} from './apps/web/catalog.js'
+    import {createCatalogView} from './apps/web/catalog-view.js'
     const library=new Catalog()
     const add=(n,name)=>{
       const id=n.toString(16).padStart(64,'0')

@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { foldSearch, matchesBook, searchTerms } from '../src/library.js'
-import { Catalog } from '../src/catalog.js'
+import { foldSearch, matchesBook, searchTerms } from '../apps/web/library.js'
+import { Catalog } from '../apps/web/catalog.js'
 
 const book = {
   id: '0'.repeat(64),
@@ -45,8 +45,8 @@ test('Vietnamese queries match across public fields and preserve display strings
   assert(!matchesBook({ ...book, title: 'f'.repeat(64) }, 'f'.repeat(64)))
 })
 
-import { assignments, fullMask, hash } from '../src/peer-index.js'
-import { buildTextIndex, chooseTerm, textScore, textSlot } from '../src/text-index.js'
+import { assignments, fullMask, hash } from '../apps/web/peer-index.js'
+import { buildTextIndex, chooseTerm, textScore, textSlot } from '../apps/web/text-index.js'
 
 test('hot postings spread across shards with two replicas, then repair after a departure', () => {
   const books = Array.from({ length: 50 }, (_, i) => ({

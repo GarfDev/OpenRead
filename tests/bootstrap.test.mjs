@@ -1,8 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { bootstrapRelay, relayEndpoint, roomConfig, saveRelay } from '../src/bootstrap.js'
-import { rtcHosts } from '../src/rtc-hosts.js'
-import { createPeerNetwork } from '../src/peer-network.js'
+import { bootstrapRelay, relayEndpoint, roomConfig, saveRelay } from '../apps/web/bootstrap.js'
+import { rtcHosts } from '../apps/web/rtc-hosts.js'
+import { createPeerNetwork } from '../apps/web/peer-network.js'
 
 const value = 'wss://relay.example.org/nostr'
 const key = 'openread.bootstrap'

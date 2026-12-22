@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { readSummaries, resolveManifest, sameContent, providers } from '../src/swarm.js'
-import { Catalog } from '../src/catalog.js'
+import { readSummaries, resolveManifest, sameContent, providers } from '../apps/web/swarm.js'
+import { Catalog } from '../apps/web/catalog.js'
 const id = 'a'.repeat(64)
 const summary = { name: 'Test.pdf', size: 42, id }
 const full = { ...summary, parts: ['b'.repeat(64)] }
@@ -66,7 +66,7 @@ test('title is bounded metadata and never replaces the pinned filename', async (
 })
 
 test('host probes stop at a hit, resume after loss and cover late hosts without repeating misses', async () => {
-  const { hostSearch } = await import('../src/host-search.js')
+  const { hostSearch } = await import('../apps/web/host-search.js')
   const peers = new Map()
   const add = (n) =>
     peers.set(n, { rtcHost: String(n), search: () => {}, revision: 'a', books: new Map() })
@@ -105,8 +105,8 @@ test('host probes stop at a hit, resume after loss and cover late hosts without 
 })
 
 test('a corrupt advertised source cannot suppress digest recovery from a late search-only host', async () => {
-  const { hostSearch } = await import('../src/host-search.js')
-  const { bookMeta, makeTransfer, receive } = await import('../src/swarm.js')
+  const { hostSearch } = await import('../apps/web/host-search.js')
+  const { bookMeta, makeTransfer, receive } = await import('../apps/web/swarm.js')
   const book = await bookMeta(new File(['good'], 'late.txt'))
   const job = makeTransfer(book, false)
   const peers = new Map([
@@ -150,7 +150,7 @@ test('a corrupt advertised source cannot suppress digest recovery from a late se
 })
 
 test('RTC summaries prioritize a late match, then fall back through legacy and negative hosts', async () => {
-  const { hostSearch, routingBits } = await import('../src/host-search.js')
+  const { hostSearch, routingBits } = await import('../apps/web/host-search.js')
   const mask = new Uint8Array(1024)
   for (const bit of routingBits('test.pdf')) mask[bit >>> 3] |= 1 << (bit & 7)
   const peers = new Map()
@@ -181,7 +181,7 @@ test('RTC summaries prioritize a late match, then fall back through legacy and n
 })
 
 test('changing a positive revision cannot starve a waiting legacy source', async () => {
-  const { hostSearch } = await import('../src/host-search.js')
+  const { hostSearch } = await import('../apps/web/host-search.js')
   const peers = new Map([
     [
       'A',
@@ -211,7 +211,7 @@ test('changing a positive revision cannot starve a waiting legacy source', async
 })
 
 test('Search more keeps earlier editions, drains unasked hosts by wave and respects abort', async () => {
-  const { hostSearch } = await import('../src/host-search.js')
+  const { hostSearch } = await import('../apps/web/host-search.js')
   const peers = new Map()
   const add = (n) =>
     peers.set(n, {
@@ -259,7 +259,7 @@ test('Search more keeps earlier editions, drains unasked hosts by wave and respe
 })
 
 test('Search more skips departed and synced hosts and discards late hits from a previous revision', async () => {
-  const { hostSearch } = await import('../src/host-search.js')
+  const { hostSearch } = await import('../apps/web/host-search.js')
   const peers = new Map()
   for (let i = 0; i < 9; i++)
     peers.set(i, { rtcHost: String(i), books: new Map(), revision: 'a', search() {} })
@@ -288,7 +288,7 @@ test('Search more skips departed and synced hosts and discards late hits from a 
 })
 
 test('dial demand follows live hits, explicit continuation, source loss and cancellation', async () => {
-  const { hostSearch } = await import('../src/host-search.js')
+  const { hostSearch } = await import('../apps/web/host-search.js')
   const controller = new AbortController()
   const peers = new Map()
   const pass = hostSearch(peers, 'test', controller.signal, assert.fail)
@@ -310,7 +310,7 @@ test('dial demand follows live hits, explicit continuation, source loss and canc
 })
 
 test('a digest in a filename cannot stop dialing for the missing file', async () => {
-  const { hostSearch } = await import('../src/host-search.js')
+  const { hostSearch } = await import('../apps/web/host-search.js')
   const peers = new Map([['peer:A', { books: new Map([['other', { name: id }]]) }]])
   const pass = hostSearch(peers, id, new AbortController().signal, assert.fail)
   assert.equal(pass.needsPeers(), true)
@@ -319,7 +319,7 @@ test('a digest in a filename cannot stop dialing for the missing file', async ()
 })
 
 test('an extra edition via the same introduction source satisfies explicit continuation', async () => {
-  const { hostSearch } = await import('../src/host-search.js')
+  const { hostSearch } = await import('../apps/web/host-search.js')
   const peers = new Map([['discovery', source()]])
   const pass = hostSearch(peers, 'test', new AbortController().signal, assert.fail)
   pass.advance()
@@ -330,7 +330,7 @@ test('an extra edition via the same introduction source satisfies explicit conti
 })
 
 test('a second matching ID on an existing direct peer stops expansion, repeated catalogs do not', async () => {
-  const { hostSearch } = await import('../src/host-search.js')
+  const { hostSearch } = await import('../apps/web/host-search.js')
   const peers = new Map([['peer:A', source()]])
   const pass = hostSearch(peers, 'test', new AbortController().signal, assert.fail)
   pass.advance()

@@ -57,7 +57,7 @@ relay.on('connection', (ws) => {
 })
 async function launch(...flags) {
   child = spawn(
-    process.env.OPENREAD_HOST || './host/target/debug/openread-host',
+    process.env.OPENREAD_HOST || './apps/host/target/debug/openread-host',
     ['--share', dir, '--listen', '127.0.0.1:0', '--scan-seconds', '2', ...flags],
     { stdio: ['ignore', 'pipe', 'inherit'] },
   )

@@ -1,14 +1,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createPeerNetwork } from '../src/peer-network.js'
-import { Catalog } from '../src/catalog.js'
+import { createPeerNetwork } from '../apps/web/peer-network.js'
+import { Catalog } from '../apps/web/catalog.js'
 import {
   bookMeta,
   makeTransfer,
   receive,
   MAX_CATALOG_BYTES,
   REQUEST_TIMEOUT_MS,
-} from '../src/swarm.js'
+} from '../apps/web/swarm.js'
 
 const file = new File(['OpenRead test'], 'Test.txt')
 const book = await bookMeta(file)

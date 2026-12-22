@@ -1,13 +1,13 @@
 import { build } from 'esbuild'
 import { readFile, writeFile } from 'node:fs/promises'
 const bundle = await build({
-  entryPoints: ['src/app.js'],
+  entryPoints: ['apps/web/app.js'],
   bundle: true,
   write: false,
   minify: true,
   legalComments: 'inline',
 })
-const html = await readFile('src/index.html', 'utf8')
+const html = await readFile('apps/web/index.html', 'utf8')
 const packages = [
   'trystero',
   '@trystero-p2p/core',

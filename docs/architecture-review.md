@@ -45,17 +45,17 @@ The changes were integrated in sequence on the 0.21 baseline. Each step kept its
 
 ## 0.23.0 · Directory identity and compact routing
 
-Commit `379a52b` pinned reads to the original share directory and added a compact marker for completely saturated routing summaries. The [host](../host/src/library.rs) checks directory identity and rejects changed files. After replacing a share, operators must review it and restart the host. A stale listing can survive until the next scan.
+Commit `379a52b` pinned reads to the original share directory and added a compact marker for completely saturated routing summaries. The [host](../apps/host/src/library.rs) checks directory identity and rejects changed files. After replacing a share, operators must review it and restart the host. A stale listing can survive until the next scan.
 
 Compact routing requires support at both ends. The [80-host simulation](capacity.md#saturated-routing-in-023) reduced routing traffic from 89,360 to 7,600 bytes. Saturation still requires searching every eligible host on a miss. Preserve fallback for older clients, stale revisions and missing hints.
 
 ## 0.23.1 · Full ICE readers
 
-The 0.23.1 change on master (`4db3b08`) fixed [data channel setup](../host/src/rtc.rs) for a reader whose first channel uses SCTP stream ID 1. The host still accepts one application channel with the existing label. Run `cargo test --locked --manifest-path host/Cargo.toml full_ice_reader_can_open_the_first_data_channel` to check both endpoints on loopback. Opening a channel alone cannot establish that search, transfer and recovery work across versions.
+The 0.23.1 change on master (`4db3b08`) fixed [data channel setup](../apps/host/src/rtc.rs) for a reader whose first channel uses SCTP stream ID 1. The host still accepts one application channel with the existing label. Run `cargo test --locked --manifest-path apps/host/Cargo.toml full_ice_reader_can_open_the_first_data_channel` to check both endpoints on loopback. Opening a channel alone cannot establish that search, transfer and recovery work across versions.
 
 ## 0.23.2 · Source layout
 
-The [browser build](../README.md#build-from-source) reads the template and modules from `src/`. The standalone file stays at the repository root. Verify that regenerating the scanner and rebuilding the browser preserve the checked-in files, then check that each host embeds the same HTML. Run the integration tests from the repository root.
+The [browser build](../README.md#build-from-source) reads the template and modules from `apps/web/`. The standalone file stays at the repository root. Verify that regenerating the scanner and rebuilding the browser preserve the checked-in files, then check that each host embeds the same HTML. Run the integration tests from the repository root.
 
 [Release 0.23.2](https://github.com/GarfDev/OpenRead/releases/tag/v0.23.2) moved 51 files and reduced the tracked root files from 64 to 14. Independent review matched all six downloaded assets to the staged checksums and found the same standalone HTML inside each native binary. Linux ARM64 and emulated x86-64 passed both full ICE and ICE Lite with synthetic files. The Chrome recovery test used macOS ARM64 and loopback. These checks establish a baseline for the next changes.
 

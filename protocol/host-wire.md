@@ -12,7 +12,7 @@ A reader can discover a Rust host, search it and retrieve one verified file with
 | `textSearch: 1`, `routing: 1`, `routingCompact: 1` | Separate encrypted answer capabilities. Require the exact numeric value. |
 | `catalog: true`, `presence: true`                  | Separate boolean capabilities.                                           |
 
-The [browser peer protocol](../PROTOCOL.md) uses different framing. Browser listing proofs, stop notices, index pages, HTTP endpoints and Trystero actions do not belong on this channel. A host may be discovered without having the requested file. A valid key proves who signed an event during that session. It says nothing about copyright, safety, reachability or independence.
+The [browser peer protocol](browser-wire.md) uses different framing. Browser listing proofs, stop notices, index pages, HTTP endpoints and Trystero actions do not belong on this channel. A host may be discovered without having the requested file. A valid key proves who signed an event during that session. It says nothing about copyright, safety, reachability or independence.
 
 The Rust operator must explicitly enable `--p2p` to serve RTC. Ordinary host discovery alone does not publish the directory. A loopback HTTP listener does not restrict an enabled RTC share to local users. Use only authorized data. Opening a connection can expose addresses to relays, ICE services and peers. The host sees whole queries, digests and piece numbers. Do not send them to the signaling relay, log SDP or save ephemeral keys. Never derive a new endpoint or ICE configuration from a hint.
 
@@ -81,7 +81,7 @@ Each response occupies one or more **binary messages**, each 5 through 16,384 by
 
 A continuation must advance the response. Rust emits a single empty flag-2 frame on failure. Discard the entire response on error. This can mean busy, absent, withdrawn, invalid or temporarily unavailable. A valid empty search is a successful JSON `[]`. Reject wrong sequences, bad flags, truncated headers, oversized frames and reassembly overflow. Decode UTF-8 strictly **after** joining fragments. Only a successful final frame completes a value.
 
-For sequence 5, `00000005006162` then `000000050163` yields bytes `61 62 63`. For sequence 1, `0000000102` is unavailable. See [portable vectors](../sdk/vectors.json) for a request transcript and negative cases.
+For sequence 5, `00000005006162` then `000000050163` yields bytes `61 62 63`. For sequence 1, `0000000102` is unavailable. See [portable vectors](vectors/host.json) for a request transcript and negative cases.
 
 | Operation  | Additional fields                                   | Success payload and maximum reassembly                         |
 | ---------- | --------------------------------------------------- | -------------------------------------------------------------- |
@@ -132,8 +132,6 @@ Treat names and metadata as untrusted text. Never use them as paths, HTML, URLs 
 3. Fetch each piece by index. Check length `min(262144, size - index * 262144)` and its SHA-256 before retaining it. Check SHA-256 over the complete byte stream in index order against the pinned ID. Reject any mismatch. Apply a separate content and safety policy before use. Integrity does not make a file safe.
 4. A changed ping revision invalidates the old snapshot. Refetch by digest to confirm availability. The native host does not send a stop notification. Rescans can lag removal. A piece read can fail before the next catalog update. Treat a failed request as unavailable for this attempt, never as proof of global deletion. Remove stale source claims after confirmation or disconnect. Retry only verified matching data from a fresh manifest on another approved channel. Bytes already received cannot be recalled. Downloading gives no permission to seed or replicate.
 
-## Try a reader
+## Conformance examples
 
-The [JavaScript SDK](../sdk/README.md) implements discovery, negotiation, ping, both search modes and verified download. It has no product imports. It deliberately skips catalog synchronization, routing and presence sampling. A second implementation can consume the [JSON vectors](../sdk/vectors.json) without JavaScript. Feed the five requests in order, using a valid revision, a search result, an empty result, the summary extended with `parts`, then the two binary piece frames decoded from hex. Test each invalid first frame on a fresh sequence 1. Apply each invalid manifest override separately to the valid manifest.
-
-Run `node --test tests/sdk.test.mjs` for offline conformance. The [isolated example](../sdk/example.mjs) exercises a real Rust host and tests withdrawal on the same channel. It requires a loopback-only process sandbox. For an independent check, run `node tests/integration/independent.mjs` in that sandbox with `OPENREAD_HOST` set to the absolute executable path. Its [discovery client](../tests/integration/independent.mjs) and [RTC reader](../tests/fixtures/independent-rtc.mjs) use neither the product modules nor the SDK. They search and fetch a synthetic book, verify its digest and check withdrawal while a second file stays available.
+Use the [JSON vectors](vectors/host.json) with any language. Feed the five requests in order, using a valid revision, a search result, an empty result, the summary extended with `parts`, then the two binary piece frames decoded from hex. Test each invalid first frame on a fresh sequence 1. Apply each invalid manifest override separately to the valid manifest.

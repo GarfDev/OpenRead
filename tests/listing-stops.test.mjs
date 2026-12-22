@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { finalizeEvent, generateSecretKey, verifyEvent } from 'nostr-tools/pure'
-import { createProviderSigner, readProvider } from '../src/provider-records.js'
-import { createListingStops } from '../src/listing-stops.js'
+import { createProviderSigner, readProvider } from '../apps/web/provider-records.js'
+import { createListingStops } from '../apps/web/listing-stops.js'
 
 const peer = 'A'.repeat(20)
 const digest = '7'.repeat(64)

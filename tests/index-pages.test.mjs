@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { createIndexPages } from '../src/index-pages.js'
-import { createProviderSigner, readProvider } from '../src/provider-records.js'
-import { createListingStops } from '../src/listing-stops.js'
+import { createIndexPages } from '../apps/web/index-pages.js'
+import { createProviderSigner, readProvider } from '../apps/web/provider-records.js'
+import { createListingStops } from '../apps/web/listing-stops.js'
 import { verifyEvent } from 'nostr-tools/pure'
 
 const digest = (n) => n.toString(16).padStart(64, '0')

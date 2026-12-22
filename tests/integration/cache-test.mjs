@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { setTimeout as sleep } from 'node:timers/promises'
 
-const binary = process.env.OPENREAD_HOST || './host/target/debug/openread-host'
+const binary = process.env.OPENREAD_HOST || './apps/host/target/debug/openread-host'
 const sha = (data) => createHash('sha256').update(data).digest('hex')
 const root = await mkdtemp(join(tmpdir(), 'openread-cache-'))
 const source = join(root, 'source')

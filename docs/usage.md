@@ -24,7 +24,7 @@ Hover over the network status, focus it with Tab or tap it to see relay connecti
 
 ## Search and privacy
 
-Set **Book title** when sharing a file. A book titled **The Orchard** can download as `scan_001.pdf`. Both names are public. [Rust hosts](../host/README.md#book-titles) can set titles in `openread.json`.
+Set **Book title** when sharing a file. A book titled **The Orchard** can download as `scan_001.pdf`. Both names are public. [Rust hosts](../apps/host/README.md#book-titles) can set titles in `openread.json`.
 
 Add **Author** to group files under a title. For a translation, enter the original title too. Edition details are public. Expand a grouped title to compare editions, filenames and file hashes before downloading. Similar titles are suggestions only.
 
@@ -68,14 +68,14 @@ Scan downloads before opening them. A matching SHA-256 confirms the bytes match 
 
 ## Keep books available with OpenRead Host
 
-The optional [Linux and macOS host](https://github.com/GarfDev/OpenRead/releases/latest) serves files after you close the tab. [Verify and extract the archive](../host/README.md#install), then run the commands below from the extracted directory. Releases are unsigned.
+The optional [Linux and macOS host](https://github.com/GarfDev/OpenRead/releases/latest) serves files after you close the tab. [Verify and extract the archive](../apps/host/README.md#install), then run the commands below from the extracted directory. Releases are unsigned.
 
 ```sh
 mkdir -p "$HOME/OpenRead-books"
 ./openread-host --share "$HOME/OpenRead-books"
 ```
 
-Put only books you may redistribute in that folder. Open [the local catalog](http://127.0.0.1:7331/). The host scans every 30 seconds by default and has no fixed book count limit. It discovers and indexes public catalogs by default. Relays and those hosts see your IP. Only `--public-origin` advertises your address. Use `--no-discovery` to disable Nostr. For a fixed URL, see [HTTPS setup](../host/README.md#share-over-the-internet).
+Put only books you may redistribute in that folder. Open [the local catalog](http://127.0.0.1:7331/). The host scans every 30 seconds by default and has no fixed book count limit. It discovers and indexes public catalogs by default. Relays and those hosts see your IP. Only `--public-origin` advertises your address. Use `--no-discovery` to disable Nostr. For a fixed URL, see [HTTPS setup](../apps/host/README.md#share-over-the-internet).
 
 ### Find a Rust host automatically
 

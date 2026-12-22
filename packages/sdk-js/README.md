@@ -1,13 +1,24 @@
 # Native RTC reader
 
-For browser builds, bundle [index.js](index.js) and [reader.js](reader.js) with `nostr-tools` 2.26.1. The reader uses the platform's WebSocket, WebRTC and Web Crypto implementations. No registry publication or OpenRead UI is required. See the [wire specification](../docs/wire.md).
+For browser builds, bundle [index.js](index.js) and [reader.js](reader.js) with `nostr-tools` 2.26.1. The reader uses the platform's WebSocket, WebRTC and Web Crypto implementations. No registry publication or OpenRead UI is required. See the [wire specification](../../protocol/host-wire.md).
+
+## Standalone checkout
+
+The [native protocol](../../protocol/host-wire.md) and [shared vectors](../../protocol/vectors/host.json) ship alongside this package in the SDK export. From the export root, use Node 24 and a populated cache.
+
+```sh
+npm ci --prefix packages/sdk-js --ignore-scripts --offline --no-audit --no-fund
+npm test --prefix packages/sdk-js
+```
+
+The library itself requires only `nostr-tools`. The example uses `ws` as a development dependency. The SDK and offline checks need neither the web application nor a Rust checkout.
 
 ## Browser use
 
 Supply an explicitly approved relay and a previously selected file identity. The application owns consent, content policy, rendering and storage.
 
 ```js
-import { connect } from './sdk/index.js'
+import { connect } from './packages/sdk-js/index.js'
 
 async function read(relay, query, selected, signal) {
   const host = await connect({ relay, signal })
@@ -35,14 +46,16 @@ async function read(relay, query, selected, signal) {
 Use Node 24, the installed repository dependencies, stable Rust with edition 2024 and a populated locked Cargo cache. Run from the repository root. The first command is offline. The second builds the Rust host and [test-only WebRTC adapter](loopback.rs) using the same locked third-party crates. The adapter exchanges SDP and data channel messages with Node over private pipes. It has no catalog or OpenRead request implementation. The example supplies it through `connect`'s optional `createPeer` factory.
 
 ```sh
-node --test tests/sdk.test.mjs
-node sdk/build-loopback.mjs
+node --test packages/sdk-js/conformance.test.mjs
+node packages/sdk-js/build-loopback.mjs
 ```
 
 Run the example **only in an environment that blocks all non-loopback traffic**. The host enables RTC for a disposable synthetic share. Even with a loopback HTTP listener, native ICE can bind a wildcard UDP socket. On macOS, supply a trusted loopback-only sandbox profile in `LOOPBACK_PROFILE`. If isolation is unavailable, stop after the offline checks.
 
 ```sh
-sandbox-exec -f "${LOOPBACK_PROFILE:?loopback-only profile required}" node sdk/example.mjs
+sandbox-exec -f "${LOOPBACK_PROFILE:?loopback-only profile required}" node packages/sdk-js/example.mjs
 ```
 
-The default host is `host/target/debug/openread-host`. Set `OPENREAD_HOST` to its absolute path when using another target directory. The adapter must be beside it. The relay is temporary and bound to 127.0.0.1. No external relay, ICE server, website or preloaded catalog is used. Expect signed kinds 20744–20746, a folded Vietnamese search, a legacy match, a miss and a 570,000-byte transfer over three pieces. The SHA-256 must equal `2f293e45ff1e45cb7510b81b21c731aa5c3cf2263a30c8898cf3d7712e7ff203`. The example removes the fixture file and requires a changed revision, empty digest search and rejection of both the manifest and an earlier pinned piece.
+With a detached SDK, supply the absolute path of a separate test host manifest as the first argument to `node packages/sdk-js/build-loopback.mjs`. This builds the host and its test adapter together. Set `OPENREAD_HOST` to the absolute path of the resulting openread-host before running the sandboxed example. Alternatively, supply a previously built pair without a host checkout.
+
+The default host is `apps/host/target/debug/openread-host`. Set `OPENREAD_HOST` to its absolute path when using another target directory. The adapter must be beside it. The relay is temporary and bound to 127.0.0.1. No external relay, ICE server, website or preloaded catalog is used. Expect signed kinds 20744–20746, a folded Vietnamese search, a legacy match, a miss and a 570,000-byte transfer over three pieces. The SHA-256 must equal `2f293e45ff1e45cb7510b81b21c731aa5c3cf2263a30c8898cf3d7712e7ff203`. The example removes the fixture file and requires a changed revision, empty digest search and rejection of both the manifest and an earlier pinned piece.

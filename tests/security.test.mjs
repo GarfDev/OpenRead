@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { screen, BlockedFile } from '../src/screen.js'
+import { screen, BlockedFile } from '../apps/web/screen.js'
 import {
   bookMeta,
   formats,
@@ -10,7 +10,7 @@ import {
   readCatalog,
   receive,
   acceptPiece,
-} from '../src/swarm.js'
+} from '../apps/web/swarm.js'
 import { epub, fixture, zip } from './fixtures/files.mjs'
 
 test('every advertised format passes its own basic structure checks', async () => {

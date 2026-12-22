@@ -1,8 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Catalog } from '../src/catalog.js'
-import { bookMeta, CHUNK } from '../src/swarm.js'
-import { uploadReader } from '../src/upload.js'
+import { Catalog } from '../apps/web/catalog.js'
+import { bookMeta, CHUNK } from '../apps/web/swarm.js'
+import { uploadReader } from '../apps/web/upload.js'
 
 const file = new File(['a'.repeat(CHUNK + 3)], 'example.txt')
 const book = await bookMeta(file)

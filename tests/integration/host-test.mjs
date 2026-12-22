@@ -9,7 +9,7 @@ import { createInterface } from 'node:readline'
 import { once } from 'node:events'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { chromium } from 'playwright-core'
-import { readCatalog, CHUNK } from '../../src/swarm.js'
+import { readCatalog, CHUNK } from '../../apps/web/swarm.js'
 const temp = await mkdtemp(join(tmpdir(), 'openread-web-seed-'))
 const children = []
 const filename = 'Phiên bản thử.md'
@@ -20,7 +20,7 @@ const bytes = Buffer.from(
 )
 const id = createHash('sha256').update(bytes).digest('hex')
 const row = 'tr[data-id="' + id + '"]'
-const binary = process.env.OPENREAD_HOST || './host/target/debug/openread-host'
+const binary = process.env.OPENREAD_HOST || './apps/host/target/debug/openread-host'
 const html = await readFile('OpenRead.html', 'utf8')
 let browser
 async function host(dir = temp, ...args) {

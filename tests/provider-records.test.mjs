@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { finalizeEvent, generateSecretKey, verifyEvent } from 'nostr-tools/pure'
-import { createProviderSigner, readProvider } from '../src/provider-records.js'
+import { createProviderSigner, readProvider } from '../apps/web/provider-records.js'
 
 const peerId = 'Abc12345678901234567'
 const digest = 'a'.repeat(64)

@@ -8,7 +8,7 @@ const artifacts = execFileSync(
     '--locked',
     '--offline',
     '--manifest-path',
-    process.argv[2] || 'host/Cargo.toml',
+    process.argv[2] || 'apps/host/Cargo.toml',
     '--message-format=json',
   ],
   { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 },

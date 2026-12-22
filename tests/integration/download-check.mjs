@@ -2,7 +2,7 @@ import { fixture } from '../fixtures/files.mjs'
 import { chromium } from 'playwright-core'
 import { readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
-import { formats } from '../../src/swarm.js'
+import { formats } from '../../apps/web/swarm.js'
 const browser = await chromium.launch({ channel: 'chrome' })
 try {
   const p = await browser.newPage({ viewport: { width: 390, height: 844 }, colorScheme: 'dark' })

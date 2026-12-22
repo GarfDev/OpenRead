@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { relayWindow, relayBudget } from '../src/relay-rotation.js'
+import { relayWindow, relayBudget } from '../apps/web/relay-rotation.js'
 
 test('adjacent UTC slots intersect across wrap, demand never escapes the approved list', () => {
   for (const count of [1, 2, 3, 5, 30]) {

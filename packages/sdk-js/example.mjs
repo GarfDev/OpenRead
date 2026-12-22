@@ -1,4 +1,4 @@
-// Run inside loopback isolation. See docs/wire.md. No production reader imports.
+// Run inside loopback isolation. See protocol/host-wire.md. No production reader imports.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -19,7 +19,7 @@ const dir = await mkdtemp(join(tmpdir(), 'openread-sdk-'))
 const relay = new WebSocketServer({ host: '127.0.0.1', port: 0, maxPayload: 32768 })
 const seen = new Set()
 const kinds = new Set()
-const hostPath = process.env.OPENREAD_HOST || './host/target/debug/openread-host'
+const hostPath = process.env.OPENREAD_HOST || './apps/host/target/debug/openread-host'
 let adapter, host, reader
 try {
   await once(relay, 'listening')

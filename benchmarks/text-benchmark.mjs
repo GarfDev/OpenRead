@@ -4,19 +4,25 @@
 // Real indexes and discovery endpoints, synthetic transport, no external I/O.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { createDiscovery } from '../src/discovery.js'
-import { isbn13 } from '../src/editions.js'
-import { assignments, buildIndex, findNearby, fullMask, ROUTING_BYTES } from '../src/peer-index.js'
-import { neighborIds } from '../src/neighbors.js'
+import { createDiscovery } from '../apps/web/discovery.js'
+import { isbn13 } from '../apps/web/editions.js'
+import {
+  assignments,
+  buildIndex,
+  findNearby,
+  fullMask,
+  ROUTING_BYTES,
+} from '../apps/web/peer-index.js'
+import { neighborIds } from '../apps/web/neighbors.js'
 
 const n = Number(process.argv[2] ?? 1000)
 assert(Number.isSafeInteger(n) && n >= 100)
 const legacy = process.argv.includes('--legacy')
-const pacing = await import('../src/neighbors.js')
+const pacing = await import('../apps/web/neighbors.js')
 const adaptive = !legacy && !!pacing.demandGap
 const firstCatalogWaitMs =
   adaptive && !process.argv.includes('--plain-schedule') ? (pacing.firstCatalogWait ?? 0) : 0
-const text = legacy ? null : await import('../src/text-index.js')
+const text = legacy ? null : await import('../apps/web/text-index.js')
 const cpu = process.cpuUsage()
 const wall = () => Number(process.hrtime.bigint()) / 1e6
 const started = wall()

@@ -17,7 +17,7 @@ use tokio::{
 };
 
 const MAX_PIECE_READS: usize = 32;
-const HTML: &str = include_str!("../../OpenRead.html");
+const HTML: &str = include_str!("../../../OpenRead.html");
 const PAGE_SIZE: usize = 50;
 
 // Older replicas verify only IDs and filenames. Keep that digest on the wire.
