@@ -1,10 +1,16 @@
 # OpenRead · 45 mục nghiệm thu
 
-[Phạm vi và cách tái hiện](unified-peer.md) · [Bộ thử và điều kiện thực địa](peer-trials.md) · [Đặc tả](../protocol/README.md)
+[Phạm vi và cách tái hiện](unified-peer.md) · [Bộ thử và điều kiện thực địa](peer-trials.md) · [Giới hạn và kết nối lại](peer-islands.md) · [Đặc tả](../protocol/README.md)
 
-**32 đạt trong phạm vi ghi rõ, 7 một phần, 1 đang đo, 5 chờ điều kiện.** Đây là kết quả cục bộ của nhánh `work/unified-peer`. Chưa phê duyệt phát hành. Mỗi mục có căn cứ và bước tiếp theo. Mục đã đánh dấu không đại diện cho kiểm định an toàn hay kết quả WAN.
+**34 đạt trong phạm vi ghi rõ, 5 một phần, 1 đang đo, 5 chờ điều kiện.** Đây là kết quả cục bộ của nhánh `work/unified-peer`. Chưa phê duyệt phát hành. Mỗi mục có căn cứ và bước tiếp theo. Mục đã đánh dấu không đại diện cho kiểm định an toàn hay kết quả WAN.
 
 Mười mục cũ đã đánh dấu được đối chiếu lại gồm 5, 6, 10, 11, 16, 17, 18, 33, 34, 35. Mốc trước là `04377f0`. Các mã ngắn chỉ lần thêm thay đổi hoặc mốc đo. Bản trước `b631c6f` bổ sung chào lại khi phân vùng sau các lượt `cd736bc`, `528cab2` và `9e1121c`. Đợt tiếp theo đo trên mã sản phẩm `ef3c154` và bộ thử `749ce17`. Xem [đợt chuyển giao mới nhất](peer-handoff.md) và [mốc đối chiếu](peer-parity.md), gồm cả lượt chuẩn bị trượt. Mục không có mã là điều kiện ngoài dự án. Đối chiếu phép đo Chrome theo bảng trong [kết quả](unified-peer.md#measurements), tách lượt không có đường. Giữ đóng các cổng rà soát đang dừng.
+
+## Điều kiện còn thiếu
+
+- Chỉ còn thiếu thiết bị, mạng hoặc bên tham gia bên ngoài cho 09, 15, 21, 32, 39, 40. Xác nhận thực địa cho 43 và 44 cũng cần các điều kiện đó. [Bảng đối chiếu ngoại tuyến](peer-trials.md#offline-worksheet) ghi cả lượt trượt và bằng chứng thiếu. Chưa mở thử nghiệm bên ngoài.
+- Mục 41 cần thời gian thực và nhật ký liên tục. Không thay đổi, đọc bổ sung hay khởi chạy lại phép đo theo giờ trong đợt này. Một máy không chứng minh vận hành phân tán độc lập.
+- Mục 23 và 27 vẫn dừng. Mục 25 còn giới hạn về độ tin cậy của mô tả. Chữ ký và SHA không xác minh nội dung mô tả. Mục 30 đã kiểm hạn mức ứng dụng. Các giới hạn toàn máy phụ thuộc hệ điều hành và trình duyệt. Chưa đủ căn cứ phát hành.
 
 ## Giao thức chung
 
@@ -19,7 +25,7 @@ Mười mục cũ đã đánh dấu được đối chiếu lại gồm 5, 6, 10
 - [x] **06 · Tự chuyển relay khi gặp sự cố** — Đạt cục bộ. `cd736bc` · `leaderless-test --approved` tải 736.000 B qua R2, `community.test` kiểm xoay vòng. Đo thêm trên relay được cho phép ngoài phòng lab.
 - [x] **07 · Tự học và cập nhật danh sách điểm hẹn đáng tin cậy** — Đạt trong tập đã duyệt. `ef3c154` · sau đáp ký và kết nối thành công, ưu tiên đường đó cho một lần thử lại trong 90 giây. Qua R2 đã duyệt nhận 736.000 B khi mất R1. Không nhận URL ngoài danh sách hay vượt Off.
 - [x] **08 · Phục hồi khi toàn bộ relay mặc định biến mất nhưng vẫn còn điểm hẹn khác có thể tiếp cận** — Đạt cục bộ. `cd736bc` · hai đầu không dùng mặc định, đường A mất, người mới gặp nguồn qua B đã duyệt. Không có điểm hẹn chung thì giữ trạng thái mất kết nối.
-- [ ] **09 · Tự kết nối lại sau khi thiết bị ngủ hoặc đổi mạng** — Một phần. `aab96ae` · `peer-network.test` gộp sự kiện thức, tránh thay kênh khỏe và không mở khi Off. Cần suspend và đổi mạng vật lý.
+- [ ] **09 · Tự kết nối lại sau khi thiết bị ngủ hoặc đổi mạng** — Một phần. `4b98e6b` · Chrome chuyển từ B sang C đã duyệt. Gửi sự kiện freeze, resume và change mô phỏng. Trình duyệt thực sự mất kết nối 66.002 ms. Cần kiểm ngủ và chuyển mạng trên thiết bị vật lý.
 
 ## Chỉ mục và tìm kiếm
 
@@ -52,7 +58,7 @@ Mười mục cũ đã đánh dấu được đối chiếu lại gồm 5, 6, 10
 
 - [x] **28 · Giảm lưu lượng điều khiển từ 92 KiB xuống dưới 32 KiB ở p95** — Đạt theo p95 cùng bản. `92a856b` · 100→50 giảm từ 94.271 B ban đầu qua 31.896 B xuống 31.756 B, 45/46 trong mức. Chi phí cả nhóm p95 khi có đường 325.796 B. Hỗn hợp 1.0.1 vẫn vượt ở 2/2, p95 57.440 B. Theo dõi thêm chi phí thiết lập kênh và định tuyến cũ.
 - [x] **29 · Tối ưu tìm kiếm không có kết quả xuống dưới 2 giây** — Đạt cục bộ. `cd736bc` · mô hình 100.000 ID, 20/20 miss đúng, p95 2.470→1.910 ms. Không áp kết quả này cho máy cô lập hoặc WAN.
-- [ ] **30 · Giới hạn RAM, CPU, dung lượng và băng thông theo thiết bị** — Một phần. `92a856b` · khi tiết kiệm, tối đa 16 trang, 224 KiB sau tuần tự hóa, một lượt đồng bộ, 24 khung yêu cầu và 32 đơn vị xác minh mỗi giây cho cả phòng. Mô phỏng 32 thành viên giảm từ 560 xuống 228 thông báo danh mục. Chưa có trần cứng cho tổng CPU, RSS hay băng thông của trình duyệt.
+- [ ] **30 · Giới hạn RAM, CPU, dung lượng và băng thông theo thiết bị** — Một phần. `5595a3f` · [giới hạn theo ứng dụng](peer-islands.md#application-bounds). Web giữ tối đa 8 lượt đọc và 4 lượt nhận kể cả ghi tạm, giảm còn 2 và 2 khi tiết kiệm. Rust giữ tối đa 32 mảnh, 4 luồng danh mục, nhường sau 50 mục. Đã kiểm lúc đầy và phục hồi. Chưa có trần tổng CPU, RSS, đĩa hoặc lưu lượng toàn thiết bị.
 - [x] **31 · Tự giảm hoạt động khi thiết bị yếu, pin thấp hoặc mạng chậm** — Đạt cục bộ. `e0bd02c` · `resources.test`, `swarm.test` và `replicas.test` giảm lượt đồng thời, chỉ mục và mục tiêu. Tín hiệu thiết bị mô phỏng. Cần đo pin vật lý.
 - [ ] **32 · Kiểm chứng hoạt động qua NAT, CGNAT và mạng di động** — Chờ. `cd736bc` · chỉ có loopback. Cần cấp phép thiết bị và các mạng NAT, CGNAT, cellular.
 
@@ -71,6 +77,6 @@ Mười mục cũ đã đánh dấu được đối chiếu lại gồm 5, 6, 10
 - [ ] **40 · Chạy thử trên thiết bị vật lý thuộc nhiều mạng khác nhau** — Chờ. `528cab2` · kit cục bộ, chưa có máy được phép ở mạng khác. Chỉ làm theo kế hoạch sau phê duyệt riêng.
 - [ ] **41 · Chạy liên tục 30 ngày không cần quản trị mạng tập trung** — Đang đo. `749ce17` · mô hình một giờ hoàn tất 31 mẫu. Một lượt RTC thật qua loopback bắt đầu 22/12/2026 22:57 UTC, khi lập biên bản đạt 1/721 mẫu. Đọc [nhật ký](peer-parity.md#endurance-checkpoint) để kiểm tra trạng thái. Không chứng minh hoạt động liên tục giữa hai mẫu hay vận hành độc lập.
 - [x] **42 · Kiểm chứng khi 50–90% peer rời mạng** — Đạt cục bộ. `92a856b` · Chrome cùng máy, khi mất 50/70/90% đạt 46/46, 26/26, 6/6 có đường và 46/47, 26/27, 6/7 tính cả máy cô lập. Mốc 90% đã hiện sách thụ động cả khi vào dồn và vào lệch giờ. Một lượt mỗi cấu hình, chưa suy ra bảo đảm trên mạng thật.
-- [ ] **43 · Kiểm chứng khi nhà sáng lập ngừng toàn bộ hạ tầng của mình** — Một phần. `cd736bc` · Chrome mất nguồn ban đầu và A, không có dịch vụ nhà sáng lập, còn B. Hai cửa vào chung bus thử. Cần vận hành độc lập trên nhiều mạng.
-- [ ] **44 · Đo khả năng phục hồi sau khi mạng bị chia cắt** — Một phần. `92a856b` · sau khi nối lại, Chrome xác minh SHA trong 1.087/4.398/4.428 ms ở 50/70/90%, 4.443 ms khi vào lệch ở 90%. Mô phỏng hai bộ đệm hội tụ sau rút, hết hạn và tạo phiên mới. Cần đo phân vùng dài giữa những mạng thực sự độc lập.
+- [x] **43 · Kiểm chứng khi nhà sáng lập ngừng toàn bộ hạ tầng của mình** — Đạt cục bộ. `4b98e6b` · [bốn tiến trình riêng](peer-islands.md#independent-process-trial). Nguồn đầu và A thoát trước khi mở hồ sơ mới. Qua B, tìm 791 ms, từ mở hồ sơ đến SHA 1.636 ms. D cô lập không có nguồn trong 10.019 ms. Cần người vận hành độc lập cho kết luận thực địa.
+- [x] **44 · Đo khả năng phục hồi sau khi mạng bị chia cắt** — Đạt cục bộ. `4b98e6b` · ngắt 66.002 ms qua hạn 60 giây. Bên còn kết nối thấy rút sau 175 ms. Qua C, máy đọc chỉ thấy 1 nguồn sau 397 ms, tải lại đủ 660.000 B đúng SHA sau 1.022 ms. Không suy ra TTL là nguyên nhân duy nhất. Cần đo lại trên WAN.
 - [x] **45 · Xây dựng quy trình đề xuất và phát triển tiêu chuẩn mở** — Đạt cục bộ. `3e2434c` · `protocol/process.md` mở đề xuất, bằng chứng, phản hồi, quyết định và ngừng hỗ trợ. Chưa có tổ chức tiêu chuẩn bên ngoài phê duyệt.

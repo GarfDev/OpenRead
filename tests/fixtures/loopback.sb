@@ -1,0 +1,8 @@
+(version 1)
+(allow default)
+(deny network-bind network-inbound network-outbound)
+(allow network-bind (local udp4 "localhost:*") (local tcp4 "localhost:*"))
+(allow network-outbound (remote udp4 "localhost:*") (remote tcp4 "localhost:*"))
+(allow network-inbound (local udp4 "localhost:*") (local tcp4 "localhost:*"))
+(allow network-bind network-inbound network-outbound (local unix-socket))
+(allow network-outbound (remote unix-socket))
