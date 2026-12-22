@@ -5,11 +5,11 @@ export const vietnamese = {
   'Use a dedicated relay with no login or secret URL. It sees your IP and page origin.':
     'Dùng relay riêng, không đăng nhập hay dùng URL bí mật. Relay thấy IP và nguồn trang.',
   'Community relay': 'Relay cộng đồng',
-  'One WSS relay replaces the defaults and pauses web catalogs. Reload restores defaults unless remembered.':
-    'Relay WSS thay các relay mặc định và tạm dừng danh mục web. Nếu không ghi nhớ, lần tải lại sau sẽ về mặc định.',
+  'Enter up to three WSS addresses, separated by commas. Only these relays will be used. Web catalogs pause. Reload restores defaults unless remembered.':
+    'Nhập tối đa ba địa chỉ WSS, cách nhau bằng dấu phẩy. Chỉ dùng các relay này và tạm dừng danh mục web. Nếu không ghi nhớ, tải lại sẽ về mặc định.',
   'Relay address': 'Địa chỉ relay',
-  'I trust this relay.': 'Tôi tin cậy relay này.',
-  'Remember this relay': 'Ghi nhớ relay này',
+  'I trust each listed relay.': 'Tôi tin cậy từng relay trong danh sách.',
+  'Remember these addresses': 'Ghi nhớ các địa chỉ này',
   'Reload clears unsaved files, searches, tab replicas and TURN. Saved seeds may restart.':
     'Tải lại sẽ xóa tệp chưa lưu, từ khóa, bản sao trong tab và TURN. Sách đã lưu để chia sẻ có thể phát lại.',
   'Use relay': 'Dùng relay',

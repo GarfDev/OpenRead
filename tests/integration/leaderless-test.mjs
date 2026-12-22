@@ -180,7 +180,7 @@ async function approve(client, r, remember = false) {
   assert.equal(await p.evaluate((k) => sessionStorage.getItem(k), key), null)
   await sleep(800)
   const attempts = counts.ws.slice(start)
-  assert(attempts.includes(r.url))
+  for (const endpoint of r.url.split(',')) assert(attempts.includes(endpoint))
   assert.deepEqual(counts.http, [])
 }
 async function off({ p, counts }) {
@@ -252,6 +252,10 @@ async function selected(p) {
           return {
             local: stats.get(pair.localCandidateId).candidateType,
             remote: stats.get(pair.remoteCandidateId).candidateType,
+            pairId: pair.id,
+            pc: globalThis.pcs.indexOf(pc),
+            transport: t.id,
+            total: t.bytesReceived,
             received: pair.bytesReceived,
           }
         }
@@ -280,16 +284,17 @@ try {
     assert.match(await p.textContent('#bootstrapStatus'), /Check the WSS/)
   }
   assert.deepEqual(counts.ws, [])
-  await approve(reader, first, true)
+  const automatic = process.argv.includes('--approved')
+  await approve(reader, automatic ? { url: first.url + ',' + second.url } : first, true)
   await p.fill('#query', title)
   await sleep(1500)
   assert.equal(await selected(p), undefined)
   assert.equal(await p.locator(row).count(), 0)
-  assert(counts.ws.every((url) => url === first.url))
+  assert(counts.ws.every((url) => url === first.url || (automatic && url === second.url)))
   const source = await open('replacement')
   await approve(source, second)
   await publish(source.p)
-  await approve(reader, second, true)
+  if (!automatic) await approve(reader, second, true)
   const switched = counts.ws.indexOf(second.url)
   const start = Date.now()
   await p.fill('#query', title)
@@ -304,12 +309,33 @@ try {
   const [download] = await Promise.all([p.waitForEvent('download'), p.click('#download')])
   const bytes = await readFile(await download.path())
   assert.equal(sha(bytes), id)
-  const pair = await selected(p)
-  assert(pair.received - before.received >= bytes.length)
-  assert(counts.ws.slice(switched).every((url) => url === second.url))
+  // ICE can switch candidate pairs during a transfer. Sample the same
+  // DTLS transport in that case. Never subtract counters from different pairs.
+  const received = (after) => {
+    assert.equal(after.pc, before.pc)
+    assert.equal(after.transport, before.transport)
+    return after.pairId === before.pairId
+      ? after.received - before.received
+      : after.total - before.total
+  }
+  let pair = await selected(p)
+  for (let n = 0; n < 10 && received(pair) < bytes.length; n++) {
+    await sleep(100)
+    pair = await selected(p)
+  }
+  console.log('RTC bytes', before, pair, received(pair))
+  assert(received(pair) >= bytes.length)
+  assert(
+    switched >= 0 &&
+      counts.ws
+        .slice(switched)
+        .every((url) => url === second.url || (automatic && url === first.url)),
+  )
   assert(source.counts.ws.every((url) => url === second.url))
   console.log(
-    'PASS manual R2 after original member and relay left',
+    automatic
+      ? 'PASS preapproved R2 on staggered join, no manual repair'
+      : 'PASS manual R2 after original member and relay left',
     searchMs,
     'ms',
     pair,

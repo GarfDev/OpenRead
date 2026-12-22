@@ -399,6 +399,9 @@ function join(config, id, changed) {
       changed()
     }
     if (!root) {
+      // Keep a recently proven path available across a rotation. Its lease
+      // cannot add an endpoint to the approved group or authorize content.
+      client.busy = Date.now() + answerLease
       entry.returned = true
       entry.defer = 0
     } else if (msg.nonce?.startsWith('or1:') && entry.defer === undefined) {

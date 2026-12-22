@@ -47,10 +47,15 @@ export function unpackMask(bytes, compact) {
 }
 
 // Rendezvous hashing moves only the affected copies when a neighbor leaves.
-export function assignments(ids) {
+export function assignments(ids, reduced = () => false) {
   const masks = new Map(ids.map((id) => [id, Array(SLOTS).fill('0')]))
   for (let n = 0; n < SLOTS; n++) {
-    const ranked = ids.map((id) => ({ id, score: hash(id + ':' + n) }))
+    const ranked = ids.map((id) => {
+      // Weighted rendezvous: U² for half capacity, U for normal. Never
+      // amplify a self-reported value beyond the default.
+      const u = hash(id + ':' + n) / 2 ** 32
+      return { id, score: reduced(id) ? u * u : u }
+    })
     ranked.sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1))
     for (const { id } of ranked.slice(0, 2)) masks.get(id)[n] = '1'
   }

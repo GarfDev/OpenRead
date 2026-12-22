@@ -31,7 +31,17 @@ export function relayEndpoint(value) {
   }
 }
 
-// One relay choice per page. Trystero's peer ID lives for the entire JS realm.
+// One approved group per page. Persist it in the original key so a reader
+// that only accepts one URL fails closed instead of restoring defaults.
+export function relayGroup(value) {
+  if (typeof value !== 'string' || value.length > 902) return null
+  const entries = value.split(',')
+  if (entries.length > 3) return null
+  const urls = entries.map((item) => relayEndpoint(item.trim()))
+  if (urls.includes(null) || new Set(urls).size !== urls.length) return null
+  return urls.join(',')
+}
+
 export function bootstrapRelay(storage = globalThis) {
   let saved
   try {
@@ -39,13 +49,13 @@ export function bootstrapRelay(storage = globalThis) {
   } catch {
     return null
   }
-  if (saved !== null) return relayEndpoint(saved)
+  if (saved !== null) return relayGroup(saved)
   let once
   try {
     once = storage.sessionStorage.getItem(key)
     if (once !== null) {
       storage.sessionStorage.removeItem(key)
-      return relayEndpoint(once)
+      return relayGroup(once)
     }
   } catch {
     return null
@@ -55,7 +65,7 @@ export function bootstrapRelay(storage = globalThis) {
 
 export function saveRelay(action, { value, consent, remember, busy }, storage = globalThis) {
   if (busy) return 'busy'
-  const endpoint = relayEndpoint(value)
+  const endpoint = relayGroup(value)
   if (action === 'apply' && (!endpoint || !consent)) return 'invalid'
   if (!['apply', 'clear', 'off'].includes(action)) return 'invalid'
   try {
@@ -79,12 +89,13 @@ export function saveRelay(action, { value, consent, remember, busy }, storage = 
 
 export function roomConfig(config, endpoint) {
   if (endpoint === null) throw Error('Discovery disabled')
-  return endpoint ? { ...config, relayConfig: { urls: [endpoint] } } : config
+  return endpoint ? { ...config, relayConfig: { urls: endpoint.split(',') } } : config
 }
 
 // WebSocket has no credentials: 'omit'. Both signaling implementations use
 // this constructor. Keep the isolated realm alive until the page is unloaded.
 export async function isolateRelay(endpoint) {
+  const approved = new Set(endpoint.split(','))
   const frame = document.createElement('iframe')
   if (!('credentialless' in frame)) return false
   frame.credentialless = true
@@ -104,8 +115,9 @@ export async function isolateRelay(endpoint) {
     if (isolated.credentialless !== true) throw Error()
     globalThis.WebSocket = class extends isolated.WebSocket {
       constructor(url, protocols) {
-        if (new URL(url).href !== endpoint) throw Error('Relay not approved')
-        super(endpoint, protocols)
+        const target = new URL(url).href
+        if (!approved.has(target)) throw Error('Relay not approved')
+        super(target, protocols)
       }
     }
     return true

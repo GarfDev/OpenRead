@@ -95,3 +95,20 @@ test('only negotiated sparse masks accept ordered nonzero counters and never tru
   a.fill(1)
   assert.equal(packMask(a), a)
 })
+
+test('a reduced volunteer owns less work without holes after rebalancing', () => {
+  const ids = Array.from({ length: 32 }, (_, i) => 'v' + i)
+  const count = (map, subset) =>
+    [...subset].reduce((n, id) => n + map.get(id).replaceAll('0', '').length, 0)
+  const normal = assignments(ids)
+  const low = new Set(ids.slice(0, 16))
+  const reduced = assignments(ids, (id) => low.has(id))
+  assert.equal(count(reduced, ids), 128)
+  assert(count(reduced, low) < count(normal, low))
+  assert.deepEqual(
+    assignments(ids, () => true),
+    normal,
+  )
+  for (let i = 0; i < 64; i++)
+    assert.equal([...reduced.values()].filter((mask) => mask[i] === '1').length, 2)
+})

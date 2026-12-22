@@ -163,3 +163,24 @@ test('an unreadable preference cannot silently reconnect to default relays', () 
     assert.equal(bootstrapRelay(s), null)
   }
 })
+
+test('one remembered approval covers only its listed rendezvous and tickets, until Off', () => {
+  const s = fresh()
+  const other = 'wss://second.example.org/'
+  const group = value + ', ' + other
+  for (const invalid of [
+    group + ',',
+    group + ',' + value,
+    group + ',wss://third.example.org,wss://fourth.example.org',
+    group + ',https://other.example.org',
+  ])
+    assert.equal(saveRelay('apply', { value: invalid, consent: true }, s), 'invalid')
+  assert.equal(saveRelay('apply', { value: group, consent: true, remember: true }, s), 'reload')
+  const approved = bootstrapRelay(s)
+  assert.equal(approved, value + ',' + other)
+  assert.equal(relayEndpoint(approved), null)
+  for (const config of [{}, { password: 'transfer' }])
+    assert.deepEqual(roomConfig(config, approved).relayConfig.urls, [value, other])
+  assert.equal(saveRelay('off', {}, s), 'reload')
+  assert.equal(bootstrapRelay(s), null)
+})

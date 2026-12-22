@@ -78,6 +78,7 @@ export function createPeerNetwork({
   community,
   getRelaySockets,
   online,
+  conserving = () => false,
   onSource,
   onChange,
   onSendError,
@@ -182,8 +183,12 @@ export function createPeerNetwork({
     // Clients predating large files reject an entire catalog containing one.
     const small = (book) => book.size <= LEGACY_FILE_BYTES
     const legacy = { ...all, books: all.books.filter(small), extra: all.extra.filter(small) }
-    const masks = assignments([...direct].filter(([, p]) => p.indexed).map(([id]) => id))
-    const textMasks = assignments([...direct].filter(([, p]) => p.textVersion).map(([id]) => id))
+    const holders = [...direct].filter(([, p]) => p.indexed).map(([id]) => id)
+    const reduced = (id) => direct.get(id).reduced
+    const masks = assignments(holders, reduced)
+    const textHolders = holders.filter((id) => direct.get(id).textVersion)
+    const textMasks =
+      textHolders.length === holders.length ? masks : assignments(textHolders, reduced)
     const brief = {
       books: [],
       wanted: all.wanted,
@@ -196,6 +201,7 @@ export function createPeerNetwork({
         ...(settings().cache && { pageCache: true }),
         ...(settings().serve && { pageServe: true }),
       }),
+      ...(volunteer && conserving() && { shardWeight: 1 }),
       items: [...all.books, ...all.extra].map(summary),
       ...(volunteer ? { volunteer: true, upp: 1, indexVersion: 1, textVersion: 1 } : {}),
     }
@@ -362,6 +368,7 @@ export function createPeerNetwork({
       const largeFiles = state.largeFiles === true
       const accepts = compact && state.volunteer === true
       const indexed = accepts && state.indexVersion === 1
+      const reduced = indexed && state.upp === 1 && state.shardWeight === 1
       const textVersion = indexed && state.textVersion === 1
       const textShards = textVersion && validMask(state.textShards) ? state.textShards : null
       let shards = null
@@ -389,6 +396,7 @@ export function createPeerNetwork({
         textRouteKey: textVersion ? (previous.textRouteKey ?? {}) : undefined,
         routeKey: accepts ? (sameRoute ? previous.routeKey : {}) : undefined,
         indexed,
+        reduced,
         shards,
         coverage: accepts ? previous.coverage : undefined,
       })
@@ -404,7 +412,11 @@ export function createPeerNetwork({
         ((indexed && !previous.indexed) || (textVersion && !previous.textVersion))
       )
         publishRoutes(peerId)
-      if (!!previous.indexed !== indexed || !!previous.textVersion !== textVersion)
+      if (
+        !!previous.indexed !== indexed ||
+        !!previous.textVersion !== textVersion ||
+        !!previous.reduced !== reduced
+      )
         announce(null, true)
       if (previous.volunteer && !accepts) room.discovery.withdraw(peerId)
       if (

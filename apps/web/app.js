@@ -1,7 +1,7 @@
 import { readContribution, saveContribution, authorizeUpload } from './contributions.js'
 import { createContributionPanel } from './contribution-panel.js'
 import { uploadReader } from './upload.js'
-import { bootstrapRelay, isolateRelay, relayEndpoint, roomConfig, saveRelay } from './bootstrap.js'
+import { bootstrapRelay, isolateRelay, relayGroup, roomConfig, saveRelay } from './bootstrap.js'
 import { turnServer } from './turn.js'
 import { hostSearch } from './host-search.js'
 import { rtcHosts } from './rtc-hosts.js'
@@ -53,11 +53,17 @@ import {
 import { joinRoom, getRelaySockets } from 'trystero'
 import { createCommunity } from './community.js'
 
+import { conserve } from './resources.js'
+
+let battery
+let limited = conserve(navigator)
+const conserving = () => limited
 const library = new Catalog()
 const { books: catalog, local, seeds, sources: peers } = library
 let job
 const replicas = createReplicas({
   library,
+  conserving,
   busy: () => !!job,
   locate: locateDigest,
   changed() {
@@ -95,6 +101,7 @@ const rtc = createPeerNetwork({
     })
   },
   getRelaySockets: () => ({ ...getRelaySockets(), ...community.getRelaySockets() }),
+  conserving,
   online: () => relay !== null && navigator.onLine,
   onSource: updateSource,
   onChange() {
@@ -647,11 +654,11 @@ function showReplicas() {
   }
   const rows = []
   let reserved = 0
-  for (const [id, { book, state }] of replicas.entries) {
+  for (const [id, { book, state, target }] of replicas.entries) {
     reserved += book.size
     const row = document.createElement('li')
     row.dataset.state = state
-    const status = states[state] + ' · ≈' + replicas.copies(book) + '/3'
+    const status = states[state] + ' · ≈' + replicas.copies(book) + '/' + target
     row.textContent = book.name + ' · ' + status + ' '
     if ($('replicaStatus').dataset.id === id)
       text('replicaStatus', t('Session replica · ', 'Bản sao trong phiên · ') + status)
@@ -710,7 +717,7 @@ $('turnClear').onclick = disableTurn
 $('hosts').addEventListener('close', clearTurnFields)
 window.addEventListener('pagehide', disableTurn)
 function resetConsent() {
-  text('bootstrapPreview', relayEndpoint($('bootstrapUrl').value) || '')
+  text('bootstrapPreview', relayGroup($('bootstrapUrl').value)?.split(',').join(' · ') || '')
   $('bootstrapConsent').checked = $('bootstrapRemember').checked = false
 }
 $('bootstrapUrl').oninput = resetConsent
@@ -1293,6 +1300,7 @@ async function download(id, reseed, restored) {
   try {
     const result = await receive(transfer, {
       peers,
+      conserving,
       waiting: (count) => {
         if (!transfer.waitingForPeers) {
           transfer.waitingForPeers = true
@@ -1453,7 +1461,27 @@ async function start() {
     pendingSearch?.sourceChanged()
     network()
   }
-  navigator.connection?.addEventListener?.('change', resume)
+  function adapt() {
+    const next = conserve(navigator, battery)
+    if (limited === next) return
+    limited = next
+    rtc.announce()
+    replicas.reconcile()
+  }
+  navigator.connection?.addEventListener?.('change', () => {
+    adapt()
+    resume()
+  })
+  if (navigator.getBattery)
+    navigator
+      .getBattery()
+      .then((status) => {
+        battery = status
+        status.addEventListener('chargingchange', adapt)
+        status.addEventListener('levelchange', adapt)
+        adapt()
+      })
+      .catch(() => {})
   window.addEventListener('pageshow', resume)
   document.addEventListener('resume', resume)
   document.addEventListener('visibilitychange', () => {

@@ -14,7 +14,7 @@ const QUOTA = 64 * 1024 * 1024
 const TARGET = 3
 const matches = (book, item) => item?.name === book.name && sameListing(book, item)
 
-export function createReplicas({ library, busy, changed, locate }) {
+export function createReplicas({ library, busy, changed, locate, conserving = () => false }) {
   const entries = new Map()
   const verified = new Map()
   let capacity = QUOTA
@@ -48,6 +48,28 @@ export function createReplicas({ library, busy, changed, locate }) {
     }
     // Preserve retry pacing even when an advertiser just failed.
     return { peers, count: Math.min(advertised, TARGET - 1) }
+  }
+
+  // Count observed paths, never owners. The target only defers a new
+  // approved copy. It never deletes an existing one or approves another.
+  function target(entry, peers) {
+    const now = performance.now()
+    if (
+      entry.stable &&
+      !entry.stable.every(([key, request]) => peers.get(key)?.request === request)
+    )
+      entry.stable = null
+    if (!entry.stable && peers.size >= 2) {
+      const routes = peers.entries()
+      entry.stable = [routes.next().value, routes.next().value].map(([key, p]) => [key, p.request])
+      entry.sinceStable = now
+    }
+    if (conserving()) return 2
+    if (!entry.stable || now - entry.sinceStable < 300000) return TARGET
+    for (const [key, peer] of library.sources) {
+      if (key.startsWith('peer:') && peer.wanted === entry.book.id && !peers.has(key)) return TARGET
+    }
+    return 2
   }
 
   function books() {
@@ -107,6 +129,7 @@ export function createReplicas({ library, busy, changed, locate }) {
     entries.set(book.id, {
       book: Object.freeze(summary(library.books.get(book.id))),
       state: count >= TARGET ? 'standby' : 'waiting',
+      target: TARGET,
       attempts: 0,
       failedPeers: new Map(),
     })
@@ -166,6 +189,7 @@ export function createReplicas({ library, busy, changed, locate }) {
       job.controller = controller
       await receive(job, {
         peers: new Map([[key, source]]),
+        conserving,
         async request(_, index, signal) {
           const data = await current(pinned, key, task.request)?.request(book.id, index, signal)
           if (!current(pinned, key, task.request)) throw Error('Source withdrawn')
@@ -268,7 +292,12 @@ export function createReplicas({ library, busy, changed, locate }) {
       const { peers, count } = candidates(entry.book)
       if (!peers.size) missing.push(entry)
       else entry.misses = entry.due = 0
-      if (!peers.size || peers.size >= TARGET) {
+      const goal = target(entry, peers)
+      if (goal !== entry.target) {
+        entry.target = goal
+        notify = true
+      }
+      if (!peers.size || peers.size >= goal) {
         clearTimeout(entry.timer)
         entry.timer = null
         if (!peers.size && entry.attempts) entry.state = 'failed'

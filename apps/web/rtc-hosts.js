@@ -622,7 +622,7 @@ export function rtcHosts(
     }
     const relay = getRelay()
     if (relay === null) return
-    for (const url of relay ? [relay] : urls) {
+    for (const url of relay ? relay.split(',') : urls) {
       const current = sockets.get(url)
       if (current && current.socket.readyState < 2 && Date.now() - current.since < 60000) continue
       current?.socket.close()

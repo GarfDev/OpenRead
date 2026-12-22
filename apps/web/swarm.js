@@ -5,6 +5,9 @@ export const MAX_BOOKS = 50
 export const MAX_CATALOG_BYTES = 4 * 1024 * 1024
 export const REQUEST_TIMEOUT_MS = 12000
 const MAX_IN_FLIGHT = 4
+// Never persist identities. Prefer a live channel that contributed verified
+// bytes only when rarity, load and coverage are tied.
+const proven = new WeakSet()
 export const MAX_FILE_BYTES = 250 * 1024 * 1024
 export const LEGACY_FILE_BYTES = 20 * 1024 * 1024
 export async function sha(bytes) {
@@ -182,7 +185,14 @@ export function providers(peers, book) {
 
 // Choose a scarce piece first. Random ties keep simultaneous arrivals from
 // asking for identical prefixes. Prefer peers with fewer outstanding requests.
-export function pickPiece(masks, done, pending, bad, random = Math.random) {
+export function pickPiece(
+  masks,
+  done,
+  pending,
+  bad,
+  random = Math.random,
+  preferred = () => false,
+) {
   const load = new Map()
   for (const pid of pending.values()) load.set(pid, (load.get(pid) || 0) + 1)
   let best = null,
@@ -197,7 +207,8 @@ export function pickPiece(masks, done, pending, bad, random = Math.random) {
     choices.sort(
       (a, b) =>
         (load.get(a) || 0) - (load.get(b) || 0) ||
-        Number(masks.get(b).includes('0')) - Number(masks.get(a).includes('0')),
+        Number(masks.get(b).includes('0')) - Number(masks.get(a).includes('0')) ||
+        Number(preferred(b)) - Number(preferred(a)),
     )
     best = { index: i, pid: choices[0], rarity: choices.length }
   }
@@ -260,6 +271,7 @@ export async function receive(
     progress,
     waiting,
     retryMs = 5000,
+    conserving = () => false,
   },
 ) {
   const { book, bytes, done, controller } = job
@@ -271,6 +283,8 @@ export async function receive(
     used = new Set()
   let count = done.reduce((sum, v) => sum + v, 0),
     complete = false
+  const contributors = new Set()
+  const preferred = (pid) => proven.has(peers.get(pid)?.request)
   async function fetchPiece({ index, pid }) {
     const route = peers.get(pid)
     const generation = repairs
@@ -299,6 +313,7 @@ export async function receive(
     } finally {
       pending.delete(index)
     }
+    if (typeof route?.request === 'function' && !route.retryPiece) contributors.add(route.request)
     used.add(pid)
     progress(++count, used.size, index)
   }
@@ -316,8 +331,8 @@ export async function receive(
           next = Math.min(next, until - now)
         }
       }
-      while (active.size < MAX_IN_FLIGHT) {
-        const choice = pickPiece(masks, done, pending, bad)
+      while (active.size < (conserving() ? 2 : MAX_IN_FLIGHT)) {
+        const choice = pickPiece(masks, done, pending, bad, Math.random, preferred)
         if (!choice) break
         pending.set(choice.index, choice.pid)
         const promise = fetchPiece(choice).finally(() => active.delete(promise))
@@ -333,6 +348,7 @@ export async function receive(
     if ((await sha(bytes)) !== book.id) throw new IntegrityError('SHA-256 mismatch')
     job.bytes = await screen(book.name, bytes)
     signal.throwIfAborted()
+    for (const request of contributors) proven.add(request)
     complete = true
     return { count, sources: used.size }
   } finally {

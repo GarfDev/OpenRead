@@ -247,3 +247,37 @@ test('four corrupt pieces in flight spend one ticket rotation', async () => {
   assert.equal(switches, 1)
   assert.deepEqual(job.bytes, raw)
 })
+
+test('constrained readers issue only two simultaneous reads and prefer a verified live route on ties', async () => {
+  const hits = []
+  let active = 0,
+    peak = 0
+  const source = (id) => ({
+    ...seed(),
+    async request(_, i) {
+      hits.push(id)
+      peak = Math.max(peak, ++active)
+      await new Promise((resolve) => setImmediate(resolve))
+      active--
+      return part(i)
+    },
+  })
+  const known = source('known')
+  const get = (peers) =>
+    receive(transfer(), { peers: new Map(peers), progress: noop, conserving: () => true })
+  await get([['old', known]])
+  assert.equal(peak, 2)
+  hits.length = 0
+  await get([
+    ['new', source('new')],
+    ['old', known],
+  ])
+  assert.equal(hits[0], 'known')
+  assert(hits.includes('new'))
+  hits.length = 0
+  await get([
+    ['new', source('new')],
+    ['old', source('reconnected')],
+  ])
+  assert.equal(hits[0], 'new')
+})

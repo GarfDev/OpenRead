@@ -1294,14 +1294,14 @@
     <details id="bootstrapSettings">
       <summary>Community relay</summary>
       <small
-        >One WSS relay replaces the defaults and pauses web catalogs. Reload restores defaults
-        unless remembered.</small
+        >Enter up to three WSS addresses, separated by commas. Only these relays will be used. Web
+        catalogs pause. Reload restores defaults unless remembered.</small
       >
       <label
         >Relay address<input
           id="bootstrapUrl"
           type="text"
-          maxlength="300"
+          maxlength="902"
           autocomplete="off"
           autocapitalize="off"
           spellcheck="false"
@@ -1312,12 +1312,12 @@
         >Use a dedicated relay with no login or secret URL. It sees your IP and page origin.</small
       >
       <label
-        ><input type="checkbox" id="bootstrapConsent" autocomplete="off" /> I trust this
+        ><input type="checkbox" id="bootstrapConsent" autocomplete="off" /> I trust each listed
         relay.</label
       >
       <label
-        ><input type="checkbox" id="bootstrapRemember" autocomplete="off" /> Remember this
-        relay</label
+        ><input type="checkbox" id="bootstrapRemember" autocomplete="off" /> Remember these
+        addresses</label
       >
       <small
         >Reload clears unsaved files, searches, tab replicas and TURN. Saved seeds may
