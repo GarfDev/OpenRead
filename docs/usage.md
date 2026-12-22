@@ -28,6 +28,8 @@ Set **Book title** when sharing a file. A book titled **The Orchard** can downlo
 
 Add **Author** to group files under a title. For a translation, enter the original title too. Edition details are public. Expand a grouped title to compare editions, filenames and file hashes before downloading. Similar titles are suggestions only.
 
+When several sources list identical bytes, OpenRead shows your local description first, then the first connected catalog, then search-only results. It uses one description for matching and sorting. Open the details to see conflicts or changes. The file hash cannot confirm an author or edition.
+
 Search by title, original title, author, ISBN, filename or a full SHA-256 digest. OpenRead automatically loads the full catalog of each configured web host. You can search and filter all loaded listings. The table displays 100 groups per page. Downloading a book is a separate action.
 
 Try `kieu nguyen 2021` for an edition of _Truyện Kiều_ by Nguyễn Du published in 2021. Each term must occur somewhere in the listing. The reader also checks publisher, language and year. Vietnamese accents are optional. For an ISBN with spaces or hyphens, enter the ISBN alone. Older sources may need the original spelling or a shorter query.
@@ -110,6 +112,8 @@ Choose **Hosts → Contribution limits**, check **Apply these limits**, set the 
 | Daily upload  | 1–1,048,576 MiB of book pieces per UTC day, including retries. Each piece must fit in full.               |
 
 The counter shows bytes reserved before sending, including interrupted sends. Only uploads with limits enabled count. The total survives turning limits off and back on. Discovery, signaling, transport overhead, downloads, other browser profiles and Rust hosts have separate costs. A private TURN provider may bill more than this counter shows.
+
+The browser shares its rate across readers and tabs using the same storage. Set the [Rust host rate](../apps/host/README.md#shared-book-upload-rate) separately with `--upload-kib`.
 
 Withdraw copies before reducing space below current use. Other open tabs remove their newest approvals first when they learn of a lower limit. If an upload pauses, check the daily total, device clock and browser storage. [Storage boundaries](../SECURITY.md#browser-storage) explain when counters can reset.
 

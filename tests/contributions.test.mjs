@@ -287,3 +287,24 @@ test('withdrawal during pacing cancels all unpaid pieces before the next debit',
   assert.equal(state.writes, before)
   assert.equal((await readContribution()).bytes, CHUNK)
 })
+
+test('two publishing tabs share a single timed burst even when peer requests overlap', async (t) => {
+  setup(t)
+  const other = await import('../apps/web/contributions.js?overlap')
+  await saveContribution(limits)
+  const pieces = Promise.all([
+    authorizeUpload(CHUNK),
+    other.authorizeUpload(CHUNK),
+    authorizeUpload(CHUNK),
+    other.authorizeUpload(CHUNK),
+  ])
+  await setImmediate()
+  for (let used = 1; used <= 3; used++) {
+    t.mock.timers.tick(999)
+    assert.equal((await readContribution()).bytes, used * CHUNK)
+    t.mock.timers.tick(1)
+    await setImmediate()
+  }
+  await pieces
+  assert.equal((await readContribution()).bytes, 4 * CHUNK)
+})

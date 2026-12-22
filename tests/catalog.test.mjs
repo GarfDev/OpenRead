@@ -237,6 +237,103 @@ test('metadata stays attributable to one listing when another renames or withdra
   assert.equal(c.provenance(id), 'offline')
   c.addVerified(first, file)
   post('b', other)
-  assert.equal(c.provenance(id), 'local')
+  assert.equal(c.provenance(id), 'localDifferent')
   assert.equal(c.books.get(id).title, 'Dế Mèn')
+})
+
+const listing = (entries, options = {}) => ({
+  ...options,
+  books: new Map(entries.map((b) => [b.id, b])),
+})
+const volume = {
+  ...book,
+  title: 'Cây cam',
+  edition: { author: 'Diệp', year: 2020, isbn: '9780306406157' },
+}
+const claim = {
+  ...book,
+  name: 'Ocean.txt',
+  title: 'Biển',
+  edition: { author: 'Vân', year: 2024, isbn: '9780140328721' },
+}
+const matches = (c, query) =>
+  c.rows({ ...filters, query, sort: 'name', direction: 1 }, connected).map((b) => b.id)
+
+test('one matching description does not let a later source silently replace the first', () => {
+  const c = new Catalog()
+  c.updateSource('one', listing([volume]))
+  c.updateSource('two', listing([{ ...volume }]))
+  c.updateSource('two', listing([claim]))
+  assert.equal(c.books.get(id), volume)
+  assert.equal(c.provenance(id), 'different')
+  assert.deepEqual(matches(c, 'cay cam diep'), [id])
+  assert.deepEqual(matches(c, 'cay cam van'), [])
+  assert.deepEqual(matches(c, 'bien diep'), [])
+  c.updateSource('one', null)
+  assert.deepEqual(matches(c, 'bien van'), [id])
+  assert.equal(c.provenance(id), 'source')
+})
+test('a search-only listing gives way to a live catalog and can return after withdrawal', () => {
+  for (const kind of [
+    { ephemeral: true },
+    { rtcHost: 'r', searched: 'bien', ephemeral: true },
+    { origin: 'https://fixture.invalid', searchOnly: true },
+  ]) {
+    for (const reverse of [false, true]) {
+      const c = new Catalog()
+      const pairs = [
+        ['search', listing([claim], kind)],
+        ['synced', listing([volume], { rtcHost: 's', ephemeral: true, synced: true })],
+      ]
+      for (const [k, v] of reverse ? pairs.reverse() : pairs) c.updateSource(k, v)
+      assert.equal(c.books.get(id).title, volume.title)
+      assert.deepEqual(matches(c, 'van'), [])
+      assert.equal(c.provenance(id), 'different')
+      c.updateSource('synced', null)
+      assert.equal(c.provenance(id), 'search')
+      assert.deepEqual(matches(c, '9780140328721'), [id])
+      c.updateSource('search', null)
+      assert.deepEqual(matches(c, ''), [])
+    }
+  }
+})
+test('local metadata, ordering and distinct editions survive a conflicting listing and its withdrawal', async () => {
+  const c = new Catalog()
+  const secondFile = new File(['different typesetting'], 'Print.txt')
+  const second = {
+    ...(await bookMeta(secondFile)),
+    title: volume.title,
+    edition: { ...volume.edition, year: 2023, isbn: '9780140328721' },
+  }
+  c.addVerified(volume, file)
+  c.updateSource('peer', listing([claim, second]))
+  const ids = [id, second.id].sort()
+  assert.deepEqual(matches(c, 'cay diep'), ids)
+  assert.deepEqual(matches(c, '0-306-40615-2'), [id])
+  assert.deepEqual(matches(c, '9780140328721'), [second.id])
+  assert.deepEqual(matches(c, 'cam van'), [])
+  assert.equal(c.provenance(id), 'localDifferent')
+  assert.equal(c.books.get(id), volume)
+  assert.equal(c.local.get(id), file)
+  assert.equal(c.seeds.size, 0)
+  c.updateSource('peer', listing([second]))
+  assert.equal(c.provenance(id), 'local')
+  assert.deepEqual(matches(c, 'cay diep'), ids)
+  c.updateSource('peer', listing([second, claim]))
+  c.removeLocal(id)
+  assert.equal(c.books.get(id), claim)
+  assert.deepEqual(matches(c, 'bien'), [id])
+  assert.deepEqual(matches(c, 'cam'), [second.id])
+})
+
+test('removing a local file retains eligible partial sources with their own descriptions', () => {
+  const c = new Catalog()
+  c.addVerified(volume, file)
+  for (const have of ['10', '01'])
+    c.updateSource(have, readCatalog({ books: [], wanted: id, partial: { book: claim, have } }))
+  c.removeLocal(id)
+  assert.deepEqual(matches(c, 'cam'), [])
+  const [row] = c.rows({ ...filters, query: 'bien' }, connected)
+  assert.equal(row.partialCount, 2)
+  assert(row.available)
 })

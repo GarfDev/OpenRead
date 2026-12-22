@@ -180,6 +180,7 @@ function refresh() {
 }
 function updateSource(key, source) {
   library.updateSource(key, source, job?.id)
+  if ($('details').open && inspectedBook) describeOrigin(inspectedBook)
   if (key.startsWith('peer:') && replicas.entries.size) {
     replicas.reconcile()
     if ($('hosts').open || $('details').open) showReplicas()
@@ -1089,9 +1090,25 @@ function saveFile(id) {
   setTimeout(() => URL.revokeObjectURL(url), 30000)
 }
 
-function describeOrigin(id) {
-  const code = library.provenance(id)
+let inspectedBook
+$('details').addEventListener('close', () => {
+  inspectedBook = null
+})
+function describeOrigin(book) {
+  const code = catalog.get(book.id) === book ? library.provenance(book.id) : 'changed'
   const note = {
+    changed: t(
+      'Listing changed. Reopen to check the current details.',
+      'Nguồn đã thay đổi. Mở lại để xem thông tin mới.',
+    ),
+    localDifferent: t(
+      'Showing your local details. A source lists this file differently.',
+      'Đang hiện thông tin trên máy. Một nguồn mô tả tệp này khác đi.',
+    ),
+    search: t(
+      'Details from a search result. Check the edition.',
+      'Thông tin từ kết quả tìm kiếm. Hãy kiểm tra ấn bản.',
+    ),
     local: t(
       'Local copy. File verified, book details unconfirmed.',
       'Bản trên máy. Đã kiểm tra tệp, chưa xác nhận thông tin sách.',
@@ -1137,7 +1154,8 @@ function details(id) {
       t(' downloading', ' đang tải'),
   )
   text('hash', 'SHA-256 · ' + b.id)
-  describeOrigin(id)
+  inspectedBook = b
+  describeOrigin(b)
   show('replicaOffer', !file && !replica && copies > 0)
   show('replicaStatus', !!replica)
   show('withdrawReplica', !!replica)

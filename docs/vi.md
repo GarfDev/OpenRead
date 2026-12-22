@@ -34,6 +34,8 @@ Khi chia sẻ, bạn có thể đặt **Tên sách** là **Vườn cây** cho t�
 
 Điền **Tác giả** để nhóm các tệp cùng tên sách. Với bản dịch, điền thêm tên gốc. Thông tin ấn bản sẽ được công khai. Bấm vào nhóm để so sánh ấn bản, tên tệp và mã SHA-256 trước khi tải. Các tên gần giống chỉ hiện dưới dạng gợi ý.
 
+Nếu nhiều nguồn có cùng tệp, OpenRead ưu tiên mô tả trên máy, rồi danh mục kết nối trước, cuối cùng mới đến kết quả tìm riêng lẻ. Tìm kiếm và sắp xếp dùng một mô tả duy nhất. Mở chi tiết để xem cảnh báo khi các nguồn ghi khác nhau. SHA-256 không xác nhận tác giả hay ấn bản.
+
 Nhập tên sách, tên gốc, tác giả, ISBN, tên tệp hoặc mã SHA-256 đầy đủ. OpenRead tự tải toàn bộ danh mục từ các host web đã cấu hình. Bạn có thể tìm và lọc trên toàn bộ danh mục đã nhận. Mỗi trang hiển thị 100 nhóm sách. Chỉ khi bạn chọn tải, trình duyệt mới nhận tệp sách.
 
 Ví dụ, gõ `kieu nguyen 2021` để tìm _Truyện Kiều_ của Nguyễn Du xuất bản năm 2021. Mỗi từ phải xuất hiện trong thông tin sách, có thể ở các trường khác nhau như tên nhà xuất bản, ngôn ngữ hoặc năm. Bạn có thể gõ không dấu. Nếu ISBN có khoảng trắng hoặc gạch nối, hãy nhập riêng ISBN. Với nguồn cũ, thử tên có dấu hoặc ít từ hơn.
@@ -69,6 +71,8 @@ Hãy quét tệp trước khi mở. Mã SHA-256 khớp chỉ xác nhận bạn n
 - Mỗi tệp tối đa 250 MiB. Với tệp trên 20 MiB, cả hai máy cần v0.13 trở lên. Sách scan lớn có thể vượt bộ nhớ của điện thoại hoặc iPad.
 - Mỗi tab tải một cuốn và seed tối đa 50 cuốn cùng lúc. Số kết nối tùy tài nguyên thiết bị và mạng. Nếu chưa tìm thấy, các đợt tìm kiếm tiếp theo có thể gửi từ khóa tới mọi peer tự nguyện.
 - Mỗi trang hiển thị tối đa 100 kết quả. Xem [định dạng hỗ trợ](usage.md#library-and-limits).
+
+Trong **Host → Giới hạn đóng góp**, bật **Áp dụng các giới hạn này** để giới hạn tốc độ và dung lượng tải lên mỗi ngày UTC. Các tab dùng chung kho lưu trữ chia nhau một hạn mức cho mọi người đọc. Mỗi lần có thể gửi ngay tối đa 256 KiB nếu đủ hạn mức. Lượt gửi bị ngắt vẫn có thể bị tính. [Host Rust](../apps/host/README.md#shared-book-upload-rate) dùng hạn mức riêng cho cả HTTP và WebRTC. Ví dụ, thêm `--upload-kib 256` để giới hạn ở 256 KiB/s. Mặc định cả hai đều tắt giới hạn tốc độ. Hạn mức chỉ tính dữ liệu mảnh sách.
 
 ## Chạy host riêng
 

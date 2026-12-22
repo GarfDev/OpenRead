@@ -37,8 +37,8 @@ export const vietnamese = {
   'Replica space per tab (MiB)': 'Dung lượng bản sao mỗi tab (MiB)',
   'Upload rate (KiB/s)': 'Tốc độ tải lên (KiB/s)',
   'Daily upload (MiB)': 'Tải lên mỗi ngày (MiB)',
-  'The rate limit allows a one-piece burst (256 KiB).':
-    'Giới hạn tốc độ vẫn cho phép gửi ngay một phần tệp (256 KiB).',
+  'All readers share one rate and a 256 KiB burst.':
+    'Mọi người nhận dùng chung tốc độ và một lượt gửi ngay 256 KiB.',
   'When enabled, this browser stores the total across tabs. No automatic sharing or tracking.':
     'Khi bật, trình duyệt lưu tổng dung lượng của các tab. Không tự chia sẻ tệp hay theo dõi bạn.',
   'Withdraw all replicas': 'Thu hồi mọi bản sao',

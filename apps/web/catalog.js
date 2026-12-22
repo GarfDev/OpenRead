@@ -2,6 +2,7 @@ import { searchTerms, searchText, bookTitle, byDate, inCategory } from './librar
 import { CHUNK, MAX_BOOKS, goodHash, sameListing, sameContent, snapshot, type } from './swarm.js'
 
 const MAX_OFFLINE_BOOKS = 500
+const searchOnly = (source) => !!(source?.searchOnly || (source?.ephemeral && !source.synced))
 const sameDescription = (a, b) =>
   a === b ||
   (!!a &&
@@ -47,6 +48,19 @@ export class Catalog {
     this.#ordered = null
     this.seeds.delete(id)
     this.local.delete(id)
+    const remaining = this.fullSource(id)
+    if (remaining) {
+      this.books.set(id, remaining)
+      return
+    }
+    const previous = this.books.get(id)
+    this.books.delete(id)
+    for (const { partial } of this.sources.values()) {
+      if (partial && sameContent(previous, partial.book)) {
+        this.books.set(id, partial.book)
+        break
+      }
+    }
   }
 
   announcement(wanted = '') {
@@ -103,11 +117,7 @@ export class Catalog {
         const selected = this.books.get(id)
         const remaining = this.fullSource(id)
         if (remaining) {
-          if (
-            !sameDescription(selected, remaining) &&
-            sameDescription(selected, previous.books.get(id))
-          )
-            this.books.set(id, remaining)
+          if (!sameDescription(selected, remaining)) this.books.set(id, remaining)
           continue
         }
         if (previous.origin || previous.ephemeral) this.books.delete(id)
@@ -120,8 +130,8 @@ export class Catalog {
       }
     }
     if (!source) return
-    for (const book of source.books.values())
-      this.remember(book, activeId, previous?.books.get(book.id))
+    const reselect = !!previous && searchOnly(previous) !== searchOnly(source)
+    for (const book of source.books.values()) this.remember(book, activeId, reselect)
     if (source.partial && !this.books.has(source.partial.book.id))
       this.remember(source.partial.book, activeId)
   }
@@ -132,27 +142,29 @@ export class Catalog {
 
   fullSource(id) {
     const book = this.books.get(id)
+    // A search page is transient. Keep the first attached catalog in
+    // preference to a hit, regardless of which listing was refreshed last.
+    let hit
     for (const source of this.sources.values()) {
       const item = source.books.get(id)
-      if (sameListing(book, item)) return item
+      if (!sameListing(book, item)) continue
+      if (!searchOnly(source)) return item
+      hit ??= item
     }
-    return false
+    return hit
   }
 
-  remember(book, activeId, previous) {
+  remember(book, activeId, reselect) {
     this.#ordered = null
     const { id } = book
     const offline = this.#offline.delete(id)
     if (this.local.has(id) || activeId === id) return
     const known = this.books.get(id)
     if (!offline && sameListing(known, book)) {
-      // Keep a single complete description. Merging fields could attribute
-      // one source's author or edition to another source's title.
-      if (
-        !sameDescription(known, book) &&
-        (sameDescription(known, previous) || (!known.title && book.title))
-      )
-        this.books.set(id, book)
+      if (reselect || !sameDescription(known, book)) {
+        const selected = this.fullSource(id)
+        if (selected && !sameDescription(known, selected)) this.books.set(id, selected)
+      }
       return
     }
     if (!offline && known && this.fullSource(id)) return
@@ -160,17 +172,18 @@ export class Catalog {
   }
 
   provenance(id) {
-    if (this.local.has(id)) return 'local'
+    const local = this.local.has(id)
     const book = this.books.get(id)
     if (!book) return 'offline'
-    let matches = false
+    let origin = 'offline'
     for (const source of this.sources.values()) {
       const other = source.books.get(id)
       if (!sameListing(book, other)) continue
-      if (!sameDescription(book, other)) return 'different'
-      matches = true
+      if (!sameDescription(book, other)) return local ? 'localDifferent' : 'different'
+      if (!searchOnly(source)) origin = 'source'
+      else if (origin === 'offline') origin = 'search'
     }
-    return matches ? 'source' : 'offline'
+    return local ? 'local' : origin
   }
 
   describe(book, { connected, activeId }) {

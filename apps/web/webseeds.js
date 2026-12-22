@@ -265,6 +265,7 @@ export function observeHost(origin, update, progress = () => {}) {
     update({
       books,
       origin,
+      searchOnly: last.next !== last.pages,
       revision: last.revision,
       hints: hits?.hints,
       moreHints: hits?.next ? nextHints : null,
