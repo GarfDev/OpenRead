@@ -778,3 +778,63 @@ test('an early timer cannot release the next volunteer request before 300 ms', a
   assert.equal(sent.length, 2)
   assert(sent[1] - sent[0] >= 300)
 })
+
+test('an introduction skips failed sources, rotates after a ticket and rechecks withdrawal', async (t) => {
+  const { rtc, rooms } = setup()
+  await rtc.connect()
+  t.after(() => rtc.disconnect())
+  const [room] = rooms
+  const { intro, catalog } = room.actions
+  for (const peerId of ['reader', 'a', 'b', 'c']) {
+    room.join({ peerId })
+    catalog.message({ items: peerId === 'reader' ? [] : [book], volunteer: true }, { peerId })
+  }
+  let time = 0
+  t.mock.method(performance, 'now', () => time)
+  const picks = []
+  const ticket = crypto.randomUUID()
+  intro.request = async (req, { target }) => {
+    picks.push(target)
+    if (target === 'a') throw Error('missing')
+    if (target === 'b' && time > 600) room.drop({ peerId: target })
+    return ticket
+  }
+  const run = () =>
+    intro.respond(
+      { id: book.id, leaf: false },
+      { peerId: 'reader', signal: new AbortController().signal },
+    )
+  assert.equal(await run(), ticket)
+  time = 301
+  assert.equal(await run(), ticket)
+  time = 602
+  assert.equal(await run(), ticket)
+  assert.deepEqual(picks, ['a', 'b', 'c', 'a', 'b', 'c'])
+})
+test('wrong manifest on a live ticket retries an independent introduction', async (t) => {
+  const { rtc, rooms, catalog } = setup()
+  await rtc.connect()
+  t.after(() => rtc.disconnect())
+  const [room] = rooms
+  for (const peerId of ['one', 'two']) {
+    room.join({ peerId })
+    room.actions.catalog.message({ items: [], volunteer: true }, { peerId })
+  }
+  const attempts = []
+  room.actions.find.request = async () => [book]
+  room.actions.intro.request = async (_, { target }) => {
+    attempts.push(target)
+    setImmediate(() => {
+      const ticket = rooms.at(-1)
+      ticket.actions.manifest.request = async () =>
+        target === 'one' ? { ...book, id: 'a'.repeat(64) } : book
+      ticket.join({ peerId: 'leaf' })
+    })
+    return crypto.randomUUID()
+  }
+  const signal = new AbortController().signal
+  assert.equal(await rtc.discovery.search('Test', signal), 1)
+  const expected = await catalog.sources.get('discovery').manifest(book.id, signal)
+  assert.equal(expected.id, book.id)
+  assert.deepEqual(attempts, ['one', 'two'])
+})

@@ -1,7 +1,15 @@
 import { chooseTerm, textScore } from './text-index.js'
 import { matchesBook, foldSearch } from './library.js'
 import { covers } from './peer-index.js'
-import { CHUNK, REQUEST_TIMEOUT_MS, goodHash, readSummaries, summary } from './swarm.js'
+import {
+  CHUNK,
+  REQUEST_TIMEOUT_MS,
+  goodHash,
+  readSummaries,
+  summary,
+  valid,
+  sameListing,
+} from './swarm.js'
 
 const SEARCH_BATCH = 3
 const LIMIT = 20
@@ -61,6 +69,8 @@ export function createDiscovery({
   const textFind = request(session, 'textFind', 1536, 32 * 1024)
   const intro = request(session, 'intro', 256, 128)
   const incoming = new Set()
+  const introductions = new WeakMap()
+  let second, work, invites
   const recent = new WeakMap()
   let closed = false,
     channel,
@@ -81,6 +91,12 @@ export function createDiscovery({
     const times = recent.get(source.request) ?? {}
     const now = performance.now()
     if ((times[action] ?? -Infinity) > now - REQUEST_GAP) return false
+    if (Math.floor(now / 1000) !== second) {
+      second = Math.floor(now / 1000)
+      work = 64
+      invites = 12
+    }
+    if ((action === 'intro' ? invites-- : work--) <= 0) return false
     times[action] = now
     recent.set(source.request, times)
     return true
@@ -114,7 +130,7 @@ export function createDiscovery({
       : covers(peer.coverage, cursor.query)
   }
   let pass
-  async function ask(query, signal, cursor, manual = false) {
+  async function ask(query, signal, cursor, manual = false, exclude) {
     const routes = new Map()
     const term = cursor?.term
     const preferred = []
@@ -122,7 +138,7 @@ export function createDiscovery({
       unknown = [],
       stale = []
     for (const [id, peer] of direct) {
-      if (!peer.volunteer) continue
+      if (!peer.volunteer || exclude?.has(id)) continue
       const key = revision(peer, cursor)
       if (cursor && !eligible(cursor, peer, manual)) {
         const last = cursor.replies.get(id)
@@ -288,11 +304,43 @@ export function createDiscovery({
     if (!goodHash(id) || typeof leaf !== 'boolean' || !budget(peerId, 'intro'))
       throw Error('Introduction unavailable')
     if (!leaf) {
-      const provider = [...direct].find(
-        ([key, p]) => key !== peerId && p.volunteer && p.books.has(id),
-      )
-      if (!provider) throw Error('Source gone')
-      return intro.request({ id, leaf: true }, { target: provider[0], signal, timeoutMs: 5000 })
+      // Rotate leaves for this requester. A live channel or a ticket alone
+      // says nothing about whether its peer still has the requested file.
+      const requester = direct.get(peerId).request
+      const previous = introductions.get(requester)
+      const choices = []
+      for (const [target, p] of direct) {
+        if (target !== peerId && p.volunteer && p.books.has(id)) choices.push(target)
+      }
+      const offset = previous?.id === id ? choices.indexOf(previous.target) + 1 : 0
+      for (let i = 0; i < Math.min(choices.length, 3); i++) {
+        const target = choices[(offset + i) % choices.length]
+        const candidate = direct.get(target)
+        if (!enabled() || signal?.aborted || direct.get(peerId)?.request !== requester) break
+        if (!candidate?.volunteer || !candidate.books.has(id)) continue
+        introductions.set(requester, { id, target })
+        try {
+          const ticket = await intro.request(
+            { id, leaf: true },
+            { target, signal, timeoutMs: choices.length === 1 ? 5000 : 2000 },
+          )
+          const current = direct.get(target)
+          if (
+            enabled() &&
+            !signal?.aborted &&
+            direct.get(peerId)?.request === requester &&
+            current?.request === candidate.request &&
+            current.volunteer &&
+            current.books.has(id) &&
+            typeof ticket === 'string' &&
+            /^[a-f0-9-]{36}$/.test(ticket)
+          )
+            return ticket
+        } catch {
+          signal?.throwIfAborted()
+        }
+      }
+      throw Error('Source gone')
     }
     if (incoming.size >= 2 || !own().some((b) => b.id === id)) throw Error('Unavailable')
     const ticket = crypto.randomUUID()
@@ -313,15 +361,33 @@ export function createDiscovery({
     return ticket
   })
 
+  let skipped = new Set()
   async function connect(id, target, signal) {
-    if (!direct.get(target)?.volunteer) {
-      target = (await ask(id, signal)).get(id)?.target
-      if (!target) throw Error('No provider')
+    signal.throwIfAborted()
+    if (closed) throw Error('Closed')
+    if (skipped.has(target) || !direct.get(target)?.volunteer) {
+      let alternate = (await ask(id, signal, null, false, skipped)).get(id)
+      if (alternate) {
+        if (!sameListing(activeRoute?.book, alternate.book)) throw Error('Listing changed')
+        target = alternate.target
+        activeRoute = alternate
+      } else if (!direct.get(target)?.volunteer) throw Error('No provider')
+      else {
+        // A single introducer can know several sources for the same digest.
+        await new Promise((resolve) => setTimeout(resolve, REQUEST_GAP + 1))
+        skipped.clear()
+      }
     }
+    signal.throwIfAborted()
+    const via = direct.get(target)
+    if (closed || !via?.volunteer) throw Error('Unavailable')
+    if (skipped.size >= 6) skipped.clear()
+    skipped.add(target)
     const ticket = await intro.request({ id, leaf: false }, { target, signal, timeoutMs: 7000 })
     if (
       closed ||
       !direct.get(target)?.volunteer ||
+      direct.get(target).request !== via.request ||
       typeof ticket !== 'string' ||
       !/^[a-f0-9-]{36}$/.test(ticket)
     )
@@ -352,7 +418,7 @@ export function createDiscovery({
   async function getRoom(id, signal) {
     if (channel?.id === id && channel.target) return channel
     if (!connecting) {
-      activeRoute = matches.get(id) ?? activeRoute
+      activeRoute = activeRoute?.book.id === id ? activeRoute : matches.get(id)
       connecting = connect(id, activeRoute?.target, signal).finally(() => {
         connecting = undefined
       })
@@ -367,20 +433,35 @@ export function createDiscovery({
       books,
       ephemeral: true,
       async manifest(id, abort) {
-        const room = await getRoom(id, abort)
-        return room.manifest.request(id, {
-          target: room.target,
-          signal: abort,
-          timeoutMs: REQUEST_TIMEOUT_MS,
-        })
+        for (let attempt = 0; attempt < 3; attempt++) {
+          try {
+            const room = await getRoom(id, abort)
+            const full = await room.manifest.request(id, {
+              target: room.target,
+              signal: abort,
+              timeoutMs: REQUEST_TIMEOUT_MS,
+            })
+            if (channel === room && valid(full) && sameListing(books.get(id), full)) return full
+          } catch {
+            abort.throwIfAborted()
+          }
+          channel?.close()
+          if (closed) break
+        }
+        throw Error('No matching manifest')
       },
       async request(id, index, abort) {
         const room = await getRoom(id, abort)
         room.touch()
-        return room.piece.request(
-          { id, index },
-          { target: room.target, signal: abort, timeoutMs: REQUEST_TIMEOUT_MS },
-        )
+        try {
+          return await room.piece.request(
+            { id, index },
+            { target: room.target, signal: abort, timeoutMs: REQUEST_TIMEOUT_MS },
+          )
+        } catch (err) {
+          if (channel === room) room.close()
+          throw err
+        }
       },
     }
     onSource('discovery', books.size ? source : null)
@@ -450,6 +531,7 @@ export function createDiscovery({
       publish()
     },
     finish() {
+      skipped.clear()
       channel?.close()
       if (!activeRoute) return
       activeRoute = undefined
