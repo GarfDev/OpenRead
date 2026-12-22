@@ -48,7 +48,7 @@ function fakeRoom() {
     },
   }
 }
-function setup(sockets = {}, wanted = '') {
+function setup(sockets = {}, wanted = '', online = () => true) {
   const catalog = new Catalog()
   const rooms = []
   const rtc = createPeerNetwork({
@@ -58,7 +58,7 @@ function setup(sockets = {}, wanted = '') {
       return room
     },
     getRelaySockets: () => sockets,
-    online: () => true,
+    online,
     onSource: (id, source) => catalog.updateSource(id, source),
     onChange: () => {},
     onSendError: assert.fail,
@@ -930,4 +930,32 @@ test('UPP lookup is direct, shares the find window and follows volunteering', as
   room.join({ peerId: 'b' })
   assert.deepEqual(await lookup.respond({ query }, { peerId: 'b' }), [])
   rtc.disconnect()
+})
+
+test('wake events recover a stranded room once, preserve new peers and honor Off', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let online = true
+  const { rtc, rooms } = setup({}, '', () => online)
+  await rtc.connect()
+  rtc.recover()
+  t.mock.timers.tick(17000)
+  rtc.recover()
+  t.mock.timers.tick(1000)
+  assert.equal(rtc.connected, false)
+  rtc.recover()
+  t.mock.timers.tick(1000)
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(rooms.length, 2)
+  rtc.recover()
+  rooms[1].join(peer)
+  t.mock.timers.tick(20000)
+  assert.equal(rtc.pollStatus().direct, 1)
+  rooms[1].drop(peer)
+  rtc.recover()
+  online = false
+  rtc.disconnect()
+  rtc.recover()
+  t.mock.timers.tick(60000)
+  assert.equal(rooms.length, 2)
+  assert.equal(rtc.connected, false)
 })

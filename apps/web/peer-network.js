@@ -109,7 +109,9 @@ export function createPeerNetwork({
 
   function disconnect() {
     clearTimeout(retryTimer)
+    retryTimer = null
     clearTimeout(recoveryTimer)
+    recoveryTimer = null
     const previous = room
     room = null
     reconnecting = true
@@ -127,7 +129,10 @@ export function createPeerNetwork({
   function retry() {
     disconnect()
     if (!online()) return
-    retryTimer = setTimeout(connect, delay)
+    retryTimer = setTimeout(() => {
+      retryTimer = null
+      connect()
+    }, delay)
     delay = Math.min(MAX_RETRY_MS, delay * 2)
   }
 
@@ -135,6 +140,7 @@ export function createPeerNetwork({
     if (leaving) await leaving
     if (room || !online()) return
     clearTimeout(retryTimer)
+    retryTimer = null
     try {
       const session = joinRoom(
         {
@@ -154,9 +160,12 @@ export function createPeerNetwork({
   }
 
   function recover() {
+    // Sleep can leave a room looking open even if the underlying route died.
+    // Coalesce wake and network events without delaying the original deadline.
+    if (!online() || direct.size || recoveryTimer || retryTimer) return
     connect()
-    clearTimeout(recoveryTimer)
     recoveryTimer = setTimeout(() => {
+      recoveryTimer = null
       if (room && !direct.size && online()) retry()
     }, RECOVERY_MS)
   }
@@ -435,6 +444,7 @@ export function createPeerNetwork({
     session.onPeerJoin(({ peerId }) => {
       if (!active()) return
       clearTimeout(recoveryTimer)
+      recoveryTimer = null
       update(peerId, { books: new Map() })
       announce(peerId)
     })

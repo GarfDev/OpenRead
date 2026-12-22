@@ -1440,18 +1440,20 @@ async function start() {
   window.addEventListener('online', nativeHosts.resume)
   window.addEventListener('offline', rtc.disconnect)
   window.addEventListener('online', rtc.recover)
-  const resume = () => {
+  const resume = (event) => {
     refreshLimits()
     if (!navigator.onLine) {
       if (rtc.connected) rtc.disconnect()
       return
     }
     nativeHosts.resume()
-    rtc.connect()
+    if (event?.type === 'pageshow' && !event.persisted) rtc.connect()
+    else rtc.recover()
     job?.wake?.()
     pendingSearch?.sourceChanged()
     network()
   }
+  navigator.connection?.addEventListener?.('change', resume)
   window.addEventListener('pageshow', resume)
   document.addEventListener('resume', resume)
   document.addEventListener('visibilitychange', () => {
