@@ -299,7 +299,7 @@ function searchNetwork(immediate = false) {
   const { signal } = controller
   const rust = hostSearch(peers, query, signal, (source) => source.search(query, signal))
   const sent = new WeakMap()
-  let timer, started, running, changed, failed, limited, extending, routed
+  let timer, started, running, changed, failed, limited, extending, routed, indexed
   pendingSearch = {
     query,
     signal,
@@ -362,6 +362,10 @@ function searchNetwork(immediate = false) {
       changed = false
       const proceed = more || (extending && rust.needsPeers())
       const requests = []
+      if ((!indexed || more) && rtc.hasPages && rust.needsPeers()) {
+        indexed = true
+        requests.push(rtc.lookupPages(query, signal))
+      }
       if (goodHash(query) && !routed && rust.needsPeers()) {
         routed = true
         await rtc.lookupProviders(query, signal)
@@ -750,6 +754,14 @@ function switchRelay(action) {
 $('bootstrapApply').onclick = () => switchRelay('apply')
 $('bootstrapClear').onclick = () => switchRelay('clear')
 $('bootstrapOff').onclick = () => switchRelay('off')
+const indexChoices = { publish: 'indexPublish', cache: 'indexCache', serve: 'indexServe' }
+function indexAvailability() {
+  for (const id of Object.values(indexChoices)) {
+    $(id).disabled = !$('volunteer').checked || relay === null || !rtc.connected
+    if ($(id).disabled) $(id).checked = false
+  }
+}
+$('volunteer').onchange = indexAvailability
 $('manageHosts').onclick = () => {
   $('bootstrapUrl').value = relay || ''
   resetConsent()
@@ -763,6 +775,8 @@ $('manageHosts').onclick = () => {
   showReplicas()
   $('findRtc').checked = findRtc
   $('volunteer').checked = rtc.volunteering
+  for (const [right, id] of Object.entries(indexChoices)) $(id).checked = !!rtc.indexRights[right]
+  indexAvailability()
   $('hostAddresses').value = hostList.join('\n')
   text('hostError', '')
   showHosts()
@@ -835,6 +849,9 @@ $('saveHosts').onclick = async () => {
   nativeHosts.configure(findRtc && relay !== null)
   updateDemand()
   rtc.setVolunteer($('volunteer').checked)
+  rtc.setIndexRights(
+    Object.fromEntries(Object.entries(indexChoices).map(([right, id]) => [right, $(id).checked])),
+  )
   try {
     localStorage.setItem('openread.volunteer', String(rtc.volunteering))
     localStorage.setItem('openread.findRtc', String(findRtc))

@@ -1266,6 +1266,23 @@
       ><input type="checkbox" id="volunteer" autocomplete="off" checked /> Help peers search</label
     >
     <small>Peers can see your IP and find books you share through this tab.</small>
+    <details id="indexSettings">
+      <summary>Search index · this tab</summary>
+      <small>Requires Help peers search. No file copies.</small>
+      <label
+        ><input id="indexPublish" type="checkbox" autocomplete="off" /> Let peers cache my shared
+        listings</label
+      >
+      <small>On withdrawal, relays see a signed code. Listings expire in 60 seconds.</small>
+      <label
+        ><input id="indexCache" type="checkbox" autocomplete="off" /> Cache signed listings in
+        memory</label
+      >
+      <label
+        ><input id="indexServe" type="checkbox" autocomplete="off" /> Answer searches from this
+        index</label
+      >
+    </details>
     <ul id="hostList"></ul>
     <details id="bootstrapSettings">
       <summary>Community relay</summary>

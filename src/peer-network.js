@@ -88,6 +88,8 @@ export function createPeerNetwork({
   let reconnecting = false,
     volunteer = true
   const direct = new Map()
+  let rights = {}
+  const settings = () => (volunteer && room ? rights : {})
 
   const sessions = new WeakMap()
   function pollStatus() {
@@ -158,9 +160,10 @@ export function createPeerNetwork({
   }
 
   function announce(target) {
-    if (!room || !direct.size) return
+    if (!room) return
     const current = room
     current.providers?.changed()
+    if (!direct.size) return
     const all = snapshot()
     // Clients predating large files reject an entire catalog containing one.
     const small = (book) => book.size <= LEGACY_FILE_BYTES
@@ -172,6 +175,12 @@ export function createPeerNetwork({
       wanted: all.wanted,
       largeFiles: true,
       ...current.providers?.capability(),
+      ...(current.providers && {
+        indexPages: 1,
+        ...(settings().publish && { pageSource: true }),
+        ...(settings().cache && { pageCache: true }),
+        ...(settings().serve && { pageServe: true }),
+      }),
       items: [...all.books, ...all.extra].map(summary),
       ...(volunteer ? { volunteer: true, indexVersion: 1, textVersion: 1 } : {}),
     }
@@ -255,6 +264,8 @@ export function createPeerNetwork({
         session,
         direct,
         community,
+        settings,
+        onPages: onVolunteers,
         snapshot,
         volunteering: () => volunteer && active(),
       })
@@ -309,11 +320,16 @@ export function createPeerNetwork({
       let shards = null
       if (accepts && !indexed) shards = fullMask
       if (indexed && validMask(state.shards)) shards = state.shards
+      const pages = compact && state.indexPages === 1
       const sameRoute = previous.volunteer && previous.textVersion === textVersion
       update(peerId, {
         ...data,
         largeFiles,
         compact,
+        indexPages: pages ? 1 : undefined,
+        pageSource: pages && accepts && state.pageSource === true,
+        pageCache: pages && accepts && state.pageCache === true,
+        pageServe: pages && accepts && state.pageServe === true,
         volunteer: accepts,
         textVersion,
         textShards,
@@ -338,7 +354,11 @@ export function createPeerNetwork({
       else if (volunteer && textVersion && !previous.textVersion) publishRoutes(peerId)
       if (!!previous.indexed !== indexed || !!previous.textVersion !== textVersion) announce()
       if (previous.volunteer && !accepts) room.discovery.withdraw(peerId)
-      if (accepts ? !sameRoute : previous.volunteer) onVolunteers()
+      if (
+        (accepts ? !sameRoute : previous.volunteer) ||
+        previous.pageServe !== direct.get(peerId).pageServe
+      )
+        onVolunteers()
       // v1 ignores items. Reply once with the supported full manifests.
       if (!compact && (previous.compact === undefined || (largeFiles && !previous.largeFiles)))
         announce(peerId)
@@ -397,10 +417,26 @@ export function createPeerNetwork({
     get volunteering() {
       return volunteer
     },
+    get indexRights() {
+      return { ...rights }
+    },
+    setIndexRights({ publish, cache, serve }) {
+      if (!volunteer || !room) return
+      rights = { publish: publish === true, cache: cache === true, serve: serve === true }
+      room.providers?.permissionsChanged()
+      announce()
+    },
+    get hasPages() {
+      return !!room?.providers && [...direct.values()].some((p) => p.pageServe)
+    },
+    lookupPages(query, signal) {
+      return room?.providers?.lookupPages(query, signal) ?? Promise.resolve(false)
+    },
     setVolunteer(value) {
       if (volunteer === value) return
       volunteer = value === true
       if (!volunteer) {
+        rights = {}
         room?.providers?.withdraw()
         room?.discovery.clearIncoming()
       }
