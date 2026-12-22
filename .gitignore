@@ -16,3 +16,6 @@ dark.png
 /openread-protocol.zip
 /openread-sdk-js.zip
 /openread-browser-reader.zip
+
+/interop/rust-reader/target/
+/openread-rust-reader.zip

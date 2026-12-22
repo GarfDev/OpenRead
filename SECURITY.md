@@ -4,6 +4,7 @@ OpenRead has not undergone an independent security audit. Treat peer listings an
 
 ## Who sees your activity
 
+- A volunteering reader can signal a reduced shard weight to connected peers when it needs to conserve resources. Peers can infer lower capacity. The application does not send the raw battery, CPU or device memory readings. Each custom rendezvous you approve can observe connection metadata. Approve only shared endpoints you trust.
 - Discovery is on by default. Opening OpenRead normally contacts Nostr relays and STUN services. They can see network addresses and timing. Direct peers can see your IP, shared filenames, available pieces and requested IDs, even over encrypted WebRTC.
 - After 350 ms of inactivity, OpenRead sends queries of 3–192 characters to compatible hosts and volunteers up to two hops away. Recipients can record or forward them. Clearing the input cannot recall a query. The tab caches up to 12 queries per host until eviction, disconnect or a catalog revision change.
 - Volunteering defaults on. Your tab holds selected postings for neighbors’ shared titles in memory and can introduce downloaders to books you already seed. This exposes your IP to more peers. Intermediaries see the ticket. Disable **Hosts → Help peers search** on active tabs. The setting persists where local storage is available.

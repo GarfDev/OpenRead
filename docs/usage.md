@@ -123,10 +123,10 @@ From v0.20, fetching a Rust catalog from a file URL or another site requires the
 
 A standalone copy of OpenRead works without the download site. To join another community without trying the defaults, open the local file with `#invite` at the end of its address, for example `file:///path/OpenRead.html#invite`. Do this before opening the app online. Get the WSS address separately from someone you trust.
 
-1. Compare the full address in **Hosts → Community relay** with the invitation. Use a dedicated relay without a login or secret URL. The operator can see your IP, page origin and activity timing.
+1. Compare every address in **Hosts → Community relay** with the invitation. You can approve up to three distinct WSS addresses separated by commas. Use a dedicated relay without a login or secret URL. The operator can see your IP, page origin and activity timing.
 2. Confirm your choice and select **Use relay**. This reloads the page. Save any files first. To use the same relay after future reloads, select **Remember this relay**. Otherwise the next manual reload returns to the defaults.
 3. Search for the book and compare editions. **Search more** asks additional sources and exposes the query to them. If the selected source goes offline, keep your search and use **Try again** when a matching source returns.
 
-A lost relay can leave an existing transfer running. New connections need a reachable shared relay and an available copy. If the first relay disappears, manually approve another trusted address that the other readers or hosts also use. OpenRead never chooses a backup from peer messages. NAT and firewall restrictions may still block direct transfer.
+A lost relay can leave an existing transfer running. New connections need a reachable shared relay and an available copy. If one disappears, OpenRead tries others in the approved group. If none are reachable, approve another shared address separately. Older readers may need a single address from that group. OpenRead never chooses a backup from peer messages. NAT and firewall restrictions may still block direct transfer.
 
 **Forget relay and turn off discovery** interrupts transfers and stops both automatic peer connections and web catalog checks across reloads. **Restore defaults** turns discovery back on. Turning off Rust discovery or volunteering alone leaves the community connection active. A custom relay also pauses web catalogs. Saved sharing choices may resume on a later connected session. Check that you still want to distribute those files.

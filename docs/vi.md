@@ -107,7 +107,7 @@ Từ v0.20, để đọc danh mục Rust từ tệp HTML hoặc từ trang khác
 
 Để dùng bản HTML đã nhận mà không thử relay mặc định, hãy mở ngay địa chỉ tệp có đuôi `#invite`, ví dụ `file:///duong-dan/OpenRead.html#invite`. Nhận địa chỉ WSS riêng từ người bạn tin tưởng. Đối chiếu toàn bộ địa chỉ trước khi xác nhận. Relay có thể thấy IP, nguồn trang và thời điểm bạn kết nối. Tránh địa chỉ có thông tin đăng nhập hay mã bí mật.
 
-- Chọn **Dùng relay** để tải lại trang. Hãy lưu tệp trước. Nếu không chọn **Ghi nhớ relay này**, lần tải lại thủ công tiếp theo sẽ dùng mặc định. Khi relay mất kết nối, bạn có thể tự chọn một địa chỉ tin cậy khác mà bên giữ sách cũng dùng.
+- Chọn **Dùng relay** để tải lại trang. Hãy lưu tệp trước. Nếu không chọn **Ghi nhớ relay này**, lần tải lại thủ công tiếp theo sẽ dùng mặc định. Có thể duyệt tối đa ba địa chỉ WSS riêng, cách nhau bằng dấu phẩy. Khi mất kết nối, ứng dụng thử các địa chỉ còn lại trong nhóm đã duyệt. Nếu cả nhóm mất kết nối, hãy chọn địa chỉ tin cậy khác mà bên giữ sách cũng dùng. Bản cũ có thể chỉ nhận một địa chỉ.
 - So sánh các ấn bản. **Tìm thêm** sẽ gửi từ khóa cho các nguồn khác. Nếu nguồn biến mất, hãy giữ truy vấn và chọn **Thử lại** khi có nguồn đúng tệp. Tải đang chạy có thể tiếp tục khi relay ngắt. Kết nối mới cần có nơi gặp nhau và nguồn giữ sách còn trực tuyến. NAT hoặc tường lửa vẫn có thể chặn kết nối.
 - **Quên relay và tắt tìm peer** dừng truyền tệp, tự tìm peer và tự kiểm tra danh mục web, kể cả sau khi tải lại. Tắt riêng tìm host Rust hoặc hỗ trợ tìm kiếm vẫn giữ kết nối cộng đồng. Khi dùng relay riêng, danh mục web cũng tạm dừng. Kiểm tra lại những tệp đã đồng ý chia sẻ vì chúng có thể được chia sẻ lại khi kết nối.
 

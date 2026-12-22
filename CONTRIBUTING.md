@@ -89,8 +89,9 @@ Run **one** command at the repository root. Each archive uses a single committed
 git archive --format=zip -o openread-protocol.zip HEAD LICENSE protocol
 git archive --format=zip -o openread-sdk-js.zip HEAD LICENSE protocol packages/sdk-js
 git archive --format=zip -o openread-browser-reader.zip HEAD LICENSE protocol interop/browser
+git archive --format=zip -o openread-rust-reader.zip HEAD LICENSE protocol interop/browser interop/rust-reader
 ```
 
-The [specifications](protocol/README.md) need no build. The [SDK](packages/sdk-js/README.md) and [independent reader](interop/browser/README.md) have separate npm locks. Run their offline checks from an extracted copy. The SDK's optional host example needs a test binary and its loopback adapter. The browser demonstration takes the standalone publisher HTML as a separate argument. Keep integration tests in a loopback-only environment.
+See [proposal review](protocol/process.md) before extending a profile. The [specifications](protocol/README.md) need no build. The [SDK](packages/sdk-js/README.md) and [independent reader](interop/browser/README.md) have separate npm locks. Run their offline checks from an extracted copy. The SDK's optional host example needs a test binary and its loopback adapter. The browser demonstration takes the standalone publisher HTML as a separate argument. Keep integration tests in a loopback-only environment.
 
 Use `npm run test:browser-wire` for offline browser vectors and `npm test` for application and native SDK tests in the full checkout. Keep the root npm dependencies compatible with the isolated locks. Cargo writes to `apps/host/target/`. Existing `host/target/` trees remain ignored and may contain registered worktrees. Leave them in place.

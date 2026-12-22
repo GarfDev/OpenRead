@@ -2,6 +2,8 @@
 
 [Unified Peer Protocol 1](protocol/unified.md) adds direct `lookup` when the serving endpoint advertises numeric `upp: 1`. Existing clients continue to use their original binding.
 
+For the shared assignment rules, wire examples, scopes and consent semantics see [volunteer interoperability](protocol/routing.md). Capacity can reduce a volunteer's share. It never increases authority.
+
 ## Implement a compatible peer
 
 Start with the [standalone specifications and test vectors](protocol/README.md). This guide connects those contracts to the reference implementations and their optional features.
@@ -74,7 +76,7 @@ The [directory](apps/web/providers.js) budgets 64 incoming record checks and 32 
 
 ### Volunteer discovery
 
-Version 0.14.2 advertises `volunteer: true` and `indexVersion: 1` by default. Disabling participation withdraws both and clears the in-memory index. Seed selection is independent. Each seeder sends its own `shards` bitmap to each capable volunteer. Each of 64 positions goes to the two highest rendezvous scores among its connected volunteers, or one when only one is available. A membership change recomputes the assignments. Older volunteers without an index version receive ordinary summaries and their listings can be indexed locally.
+Version 0.14.2 advertises `volunteer: true` and `indexVersion: 1` by default. Disabling participation withdraws both and clears the in-memory index. Seed selection is independent. Each seeder sends its own `shards` bitmap to each capable volunteer. Each of 64 positions goes to the two highest [capacity-weighted rendezvous scores](protocol/routing.md#assignment-and-routing) among its connected volunteers, or one when only one is available. A membership change recomputes the assignments. Older volunteers without an index version receive ordinary summaries and their listings can be indexed locally.
 
 [peer-index.js](apps/web/peer-index.js) hashes lowercase three-code-point substrings of each title, original title, author, ISBN and filename, plus exact file digests, to slots. A holder keeps literal key → (source, listing) entries for its assigned slots. A replacement catalog, withdrawal or disconnect replaces those entries. A `routing` message carries a 1,024-byte bitset. For each retained key, set bit `hash(key) % 8192`, least significant bit first in each byte. Collisions may send a query to a peer with no match. A stale mask can delay a result. Matches in later waves can be skipped after a hit.
 
