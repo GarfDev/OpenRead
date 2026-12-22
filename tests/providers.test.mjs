@@ -1,3 +1,4 @@
+import { createListingStops } from '../src/listing-stops.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createProviders } from '../src/providers.js'
@@ -7,7 +8,7 @@ const digest = 'a'.repeat(64)
 const self = 'A'.repeat(20)
 const origin = 'B'.repeat(20)
 const reader = 'C'.repeat(20)
-function setup(t) {
+function setup(t, settings) {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1700000000000 })
   const actions = {}
   const sent = []
@@ -29,7 +30,13 @@ function setup(t) {
       })
     },
   }
-  const community = { self: () => self, prefer: assert.fail }
+  const community = {
+    self: () => self,
+    prefer: assert.fail,
+    watchStops(fn) {
+      this.notify = fn
+    },
+  }
   const signer = createProviderSigner(origin)
   const direct = new Map()
   const add = (id, key, ids = []) =>
@@ -44,6 +51,7 @@ function setup(t) {
   let enabled = true
   const directory = createProviders({
     session,
+    settings,
     community,
     direct,
     snapshot: () => ({ books, extra: [] }),
@@ -190,8 +198,14 @@ test('bound work before signature checks and stop returning records on key rotat
   for (let i = 0; i < 64; i++) put.receive({ ...event, sig: '' }, { peerId: origin })
   put.receive(event, { peerId: origin })
   assert.deepEqual((await read()).events, [])
-  for (let i = 1; i < 32; i++) assert(await read())
+  for (let i = 1; i < 8; i++) assert(await read())
   assert.equal(await read(), null)
+  for (const id of ['D', 'E', 'F']) {
+    const peerId = id.repeat(20)
+    direct.set(peerId, { books: new Map() })
+    for (let n = 0; n < 8; n++) assert(await find.respond(digest, { peerId }))
+  }
+  assert.equal(await find.respond(digest, { peerId: origin }), null)
   t.mock.timers.tick(1000)
   const old = direct.get(origin).providerKey
   direct.get(origin).providerKey = 'f'.repeat(64)
@@ -320,4 +334,89 @@ test('withdrawal on another path invalidates a pending confirmation', async (t) 
     return { events: [withdrawal] }
   }
   assert.equal(await directory.lookup(digest, new AbortController().signal), false)
+})
+
+test('a withdrawal on a separate lookup invalidates a dial and future attempts, even for a reader', async (t) => {
+  const { directory, direct, add, community, find, signer, off } = setup(t)
+  off()
+  direct.delete(origin)
+  const start = Promise.withResolvers()
+  const listing = signer.sign(digest, true),
+    stop = signer.sign(digest, false)
+  let dials = 0
+  community.prefer = () => {
+    start.resolve()
+    dials++
+    return true
+  }
+  const lookup = () => directory.lookup(digest, new AbortController().signal)
+  find.request = async () => ({ events: [listing] })
+  const pending = lookup()
+  await start.promise
+  find.request = async () => ({ events: [stop] })
+  assert(!(await lookup()))
+  add(origin, signer.key, [digest])
+  directory.update(origin)
+  assert(!(await pending))
+  direct.delete(origin)
+  find.request = async () => ({ events: [listing] })
+  assert(!(await lookup()))
+  assert.equal(dials, 1)
+})
+test('an opt-in source withdraws all live leases across disconnect and relay handoff', (t) => {
+  const { directory, community, sent, books, direct } = setup(t, () => ({ publish: true }))
+  const notices = []
+  let reachable = false
+  community.publishStop = (e) => {
+    if (reachable) notices.push(e)
+    return reachable
+  }
+  directory.capability()
+  books.push({ id: digest, name: 'private-marker.txt', size: 12 })
+  directory.changed()
+  t.mock.timers.tick(100)
+  t.mock.timers.tick(30000)
+  const first = sent[0].event,
+    second = sent.at(-1).event
+  assert.notEqual(first.id, second.id)
+  direct.clear()
+  books.pop()
+  directory.changed()
+  t.mock.timers.tick(100)
+  assert.equal(notices.length, 0)
+  reachable = true
+  t.mock.timers.tick(1100)
+  assert.equal(notices.length, 2)
+  for (const e of notices) {
+    assert(!JSON.stringify(e).includes(digest))
+    assert(!JSON.stringify(e).includes('private-marker'))
+  }
+  const next = setupReader(notices)
+  for (const e of [first, second]) assert(!next.permits(e, readProvider(e)))
+  directory.close()
+  t.mock.timers.tick(50000)
+  assert.equal(notices.length, 2)
+})
+function setupReader(notices) {
+  const stops = createListingStops()
+  for (const n of notices) assert(stops.notice(n))
+  return stops
+}
+test('a newcomer rejects an opaque stop received before the referral, but another signer can help', async (t) => {
+  const { directory, signer, direct, find, community, add } = setup(t)
+  const old = signer.sign(digest, true)
+  community.notify(signer.stop(old))
+  direct.delete(origin)
+  const fresh = createProviderSigner('D'.repeat(20))
+  find.request = async () => ({ events: [old, fresh.sign(digest, true)] })
+  const dials = []
+  community.prefer = (id) => {
+    dials.push(id)
+    add(id, fresh.key, [digest])
+    directory.update(id)
+    return true
+  }
+  assert(await directory.lookup(digest, new AbortController().signal))
+  assert.deepEqual(dials, ['D'.repeat(20)])
+  fresh.close()
 })

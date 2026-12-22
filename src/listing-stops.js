@@ -51,11 +51,27 @@ export function createListingStops() {
   const notices = new Map()
   const scope = (r) => r.key + r.peerId + r.digest
 
-  function store(map, key, item) {
-    if (map.size >= 1024 && !map.has(key)) {
-      for (const [id, entry] of map) if (entry.expires <= Date.now()) map.delete(id)
-      if (map.size >= 1024) return false
+  // An overloaded directory may miss a stop. Ignore its hints for one
+  // full lease rather than evicting a live withdrawal to admit a stranger.
+  const blocked = new Map()
+  let overloaded = 0
+  function store(map, key, item, signer) {
+    const now = Date.now()
+    if (blocked.get(signer) > now || overloaded > now) return false
+    if (!map.has(key)) {
+      let count = 0
+      for (const [id, entry] of map) {
+        if (entry.expires <= now) map.delete(id)
+        else if (id.startsWith(signer)) count++
+      }
+      if (count >= 128 || map.size >= 1024) {
+        for (const [id, until] of blocked) if (until <= now) blocked.delete(id)
+        if (blocked.size >= 256) overloaded = now + 65000
+        else blocked.set(signer, now + 65000)
+        return true
+      }
     }
+
     map.set(key, item)
     return true
   }
@@ -63,9 +79,12 @@ export function createListingStops() {
   return {
     // A relay notice may arrive before the listing or via several relays.
     notice(event) {
+      const tag = event?.tags?.[0]?.[1]
+      if (!goodHash(event?.pubkey) || !goodHash(tag) || notices.has(event.pubkey + tag))
+        return false
       const notice = readStop(event)
-      if (!notice || notices.has(notice.key)) return false
-      return store(notices, notice.key, notice)
+      if (!notice) return false
+      return store(notices, notice.key, { expires: notice.expires + 5000 }, event.pubkey)
     },
     // Only pass results of readProvider. Sequence numbers belong to the
     // signer, not to a book shared independently by several people.
@@ -74,16 +93,19 @@ export function createListingStops() {
       const key = scope(record)
       const old = floors.get(key)
       if (old && old.seq >= record.seq && old.expires > Date.now()) return false
-      return store(floors, key, record)
+      return store(floors, key, { seq: record.seq, expires: record.expires + 5000 }, record.key)
     },
     permits(event, record) {
       if (!record?.available || record.expires <= Date.now()) return false
+      if (overloaded > Date.now() || blocked.get(record.key) > Date.now()) return false
       const floor = floors.get(scope(record))
       if (floor && floor.expires > Date.now() && record.seq <= floor.seq) return false
       const stop = notices.get(record.key + listingTag(event))
       return !stop || stop.expires <= Date.now()
     },
     clear() {
+      blocked.clear()
+      overloaded = 0
       floors.clear()
       notices.clear()
     },

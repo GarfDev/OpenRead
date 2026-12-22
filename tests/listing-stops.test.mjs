@@ -73,3 +73,37 @@ test('another key, a malformed event or a modified verified object cannot cancel
   assert.throws(() => signer.stop(book))
   assert.throws(() => signer.signPage(digest))
 })
+
+test('issuer quota overflow fails closed for that signer while other sources still work', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now })
+  const cache = createListingStops()
+  const a = createProviderSigner(peer),
+    b = createProviderSigner(peer)
+  for (let i = 0; i < 140; i++)
+    cache.withdraw({
+      key: a.key,
+      peerId: peer,
+      digest: i.toString(16).padStart(64, '0'),
+      seq: 2,
+      expires: now + 60000,
+      available: false,
+    })
+  const x = a.sign(digest, true),
+    y = b.sign(digest, true)
+  assert(!cache.permits(x, readProvider(x)))
+  assert(cache.permits(y, readProvider(y)))
+  t.mock.timers.tick(65000)
+  const z = a.sign(digest, true)
+  assert(cache.permits(z, readProvider(z)))
+})
+test('a clock correction cannot leave a live lease after the stop expires', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now })
+  const s = createProviderSigner(peer)
+  const old = s.sign(digest, true)
+  t.mock.timers.setTime(now - 5000)
+  const cache = createListingStops()
+  assert(cache.notice(s.stop(old)))
+  t.mock.timers.tick(60000)
+  assert(readProvider(old))
+  assert(!cache.permits(old, readProvider(old)))
+})

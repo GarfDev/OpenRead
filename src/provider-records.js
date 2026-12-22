@@ -31,7 +31,7 @@ export function createProviderSigner(peerId) {
       const record = readProvider(event)
       if (!secret || !record?.available || record.key !== key || record.peerId !== peerId)
         throw TypeError('Invalid listing')
-      const time = Math.floor(Date.now() / 1000)
+      const time = Math.max(event.created_at, Math.floor(Date.now() / 1000))
       return finalizeEvent(
         { kind: stopKind, created_at: time, tags: stopTags(listingTag(event), time), content: '' },
         secret,
