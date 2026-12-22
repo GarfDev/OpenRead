@@ -13,8 +13,14 @@ const mixed = process.argv.includes('--mixed')
 // Reproduce the 1.5 memory layout without changing readers or byte accounting.
 const compact = process.argv.includes('--compact')
 assert(!compact || (full && !mixed), '--compact requires --full and a single revision')
-const count = full ? 100 : 12,
-  half = count / 2
+const count = full ? 100 : 12
+const loss = process.argv.find((arg) => arg.startsWith('--loss='))
+const departingCount = loss ? Number(loss.split('=')[1]) : count / 2
+assert(
+  !loss || (compact && [50, 70, 90].includes(departingCount)),
+  'use --full --compact --loss=50|70|90',
+)
+const survivors = count - departingCount
 const hash = (data) => createHash('sha256').update(data).digest('hex')
 const html = new URL('../../OpenRead.html', import.meta.url)
 const older = new URL('../../OpenRead-1.0.1.html', import.meta.url)
@@ -88,7 +94,7 @@ async function rack(index) {
   const c = page.context()
   const parent = 'http://127.0.0.1:' + (42000 + index) + '/rack'
   const urls = {}
-  for (let i = 1; i < half; i++) if (i % 4 === index) urls[addr(i)] = relay.a.url(i)
+  for (let i = 1; i < departingCount; i++) if (i % 4 === index) urls[addr(i)] = relay.a.url(i)
   const models = new Map()
   await c.grantPermissions(['microphone', 'local-network-access'])
   // Only document navigation to an assigned virtual origin is fulfilled locally.
@@ -161,8 +167,8 @@ async function prepareDeparture(i) {
 }
 
 async function prepare(i) {
-  if (compact && i > 0 && i < half) return prepareDeparture(i)
-  const endpoint = (i < half ? relay.a : i === count - 2 ? relay.island : relay.b).url(i)
+  if (compact && i > 0 && i < departingCount) return prepareDeparture(i)
+  const endpoint = (i < departingCount ? relay.a : i === count - 2 ? relay.island : relay.b).url(i)
   const p = await browser.newPage({
     locale: 'en-US',
     serviceWorkers: 'block',
@@ -372,7 +378,8 @@ try {
     digest,
     legacy: mixed ? baseline : null,
     count,
-    half,
+    departingCount,
+    survivors,
     chrome: browser.version(),
     id,
     bytes: payload.length,
@@ -388,8 +395,8 @@ try {
     guard()
   }
   if (compact) {
-    const departed = members.slice(1, half)
-    assert.equal(new Set(departed.map((m) => new URL(m.p.url()).origin)).size, half - 1)
+    const departed = members.slice(1, departingCount)
+    assert.equal(new Set(departed.map((m) => new URL(m.p.url()).origin)).size, departingCount - 1)
     log({
       readySessions: members.length,
       topLevel: browser.contexts().length - racks.length,
@@ -401,22 +408,22 @@ try {
   await join(members[0])
   await publish(members[0].p, name, payload)
   await publish(members[0].p, missing + '.txt', orphan)
-  await backup(members[half])
-  await backup(members[half + 1])
+  await backup(members[departingCount])
+  await backup(members[departingCount + 1])
   const off = members.at(-1)
   await disable(off)
-  for (let i = 1; i < half; i += 4) {
-    await Promise.all(members.slice(i, Math.min(i + 4, half)).map(join))
+  for (let i = 1; i < departingCount; i += 4) {
+    await Promise.all(members.slice(i, Math.min(i + 4, departingCount)).map(join))
     guard()
   }
   await members[1].p.waitForSelector(row)
-  assert(members.slice(0, half).every((m) => m.dials > 0))
+  assert(members.slice(0, departingCount).every((m) => m.dials > 0))
   log({
     before: count,
     approvedCopies: 2,
     off: 1,
-    cold: half - 3,
-    departing: half,
+    cold: survivors - 3,
+    departing: departingCount,
     relay: { ...relay.counters },
     ws: relay.bytes(),
     udp: udp.bytes(),
@@ -424,12 +431,12 @@ try {
   relay.a.drop()
   const departing = compact
     ? [members[0].p, ...racks.map((x) => x.page)]
-    : members.slice(0, half).map((m) => m.p)
+    : members.slice(0, departingCount).map((m) => m.p)
   await Promise.all(departing.map((p) => p.context().close()))
-  assert.equal(browser.contexts().length, half)
+  assert.equal(browser.contexts().length, survivors)
   await checkOff(off)
   guard()
-  for (const m of members.slice(half + 2, -1)) {
+  for (const m of members.slice(departingCount + 2, -1)) {
     await request(m, m.i !== count - 2)
     guard()
   }
@@ -448,7 +455,7 @@ try {
   assert.equal(off.dials, off.beforeOff)
   const reachable = summary(jobs.filter((r) => r.reachable))
   const isolated = summary(jobs.filter((r) => !r.reachable))
-  assert.equal(reachable.requests, half - 4)
+  assert.equal(reachable.requests, survivors - 4)
   assert.equal(isolated.requests, 1)
   const targets = {
     sha: reachable.verified / reachable.requests >= 0.95,
@@ -456,7 +463,7 @@ try {
     control: reachable.controlP95 <= 32768,
   }
   log({
-    after: half,
+    after: survivors,
     reachable,
     isolated,
     all: summary(jobs),
@@ -469,6 +476,27 @@ try {
     off: true,
   })
   assert(targets.sha, 'reachable SHA completion below 95%')
+  // Start a new window only after freezing all cold results, including the miss.
+  if (process.argv.includes('--heal')) {
+    const island = members.at(-2)
+    assert.equal(jobs.at(-1).verified, false)
+    const started = now()
+    relay.heal()
+    const p = island.p
+    await p.waitForSelector(row + ' .primary:enabled', { timeout: 45000 })
+    const visibleMs = ms(started)
+    await p.click(row + ' .primary')
+    assert(!(await p.isChecked('#reseed')))
+    island.approved = true
+    const [file] = await Promise.all([p.waitForEvent('download'), p.click('#download')])
+    island.approved = false
+    const verified = hash(await readFile(await file.path()))
+    assert.equal(verified, id)
+    assert.equal(island.downloads, 1)
+    assert.equal(off.dials, off.beforeOff)
+    assert.deepEqual(errors, [])
+    log({ healed: true, visibleMs, verifiedMs: ms(started), verified, isolatedColdMiss: true })
+  }
 } finally {
   await browser?.close()
   relay.close()

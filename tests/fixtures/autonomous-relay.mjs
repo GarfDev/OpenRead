@@ -8,6 +8,7 @@ import { WebSocketServer } from 'ws'
 
 export async function rendezvous(markers, errors) {
   const clients = new Set()
+  let partitioned = true
   const listeners = []
   const traffic = new Map()
   const counters = { frames: 0, events: 0, receipts: 0, rejected: 0 }
@@ -37,7 +38,7 @@ export async function rendezvous(markers, errors) {
     send(ws, ['OK', arg.id, true, ''])
     counters.receipts++
     for (const peer of clients) {
-      if (ws.isolated !== peer.isolated || ws.member === peer.member) continue
+      if ((partitioned && ws.isolated !== peer.isolated) || ws.member === peer.member) continue
       for (const [id, rules] of peer.subs) {
         if (
           rules.some(
@@ -99,6 +100,9 @@ export async function rendezvous(markers, errors) {
     a: await listen(false),
     b: await listen(false),
     island: await listen(true),
+    heal() {
+      partitioned = false
+    },
     counters,
     bytes(id) {
       const sockets = id === undefined ? [...traffic.values()].flat() : traffic.get(id) || []
