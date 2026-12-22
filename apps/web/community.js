@@ -403,6 +403,7 @@ function join(config, id, changed) {
       // cannot add an endpoint to the approved group or authorize content.
       client.busy = Date.now() + answerLease
       entry.returned = true
+      introduced.delete(peer)
       entry.defer = 0
     } else if (msg.nonce?.startsWith('or1:') && entry.defer === undefined) {
       entry.defer = Date.now() + 2400 + Math.random() * 1200
@@ -512,7 +513,9 @@ function join(config, id, changed) {
     pending.delete(peerId)
     const entry = roster.get(peerId)
     if (initiated && entry?.returned) answeredBy = peerId
-    if (!initiated && entry?.answered && entry.defer > Date.now()) introduced.add(peerId)
+    // A later idle ring dial can complete after the introduction delay.
+    // Only a reciprocal reply demonstrates that this neighbor answers too.
+    if (entry?.answered && !entry.returned) introduced.add(peerId)
     if (initiated && !pending.size) {
       // Allow the first catalog to arrive before widening a cold search.
       const settle = entry?.returned && live.size === 1 ? Date.now() + firstCatalogWait : 0
