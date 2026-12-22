@@ -463,6 +463,7 @@ test('a poisoned manifest cannot disqualify a healthy peer already present', asy
     t.mock.timers.reset()
     await until(t, () => state(r) === 'ready')
     assert.deepEqual(manifests, ['peer:a', 'peer:b'])
+    assert.equal(r.copies(book), 2)
     assert.equal(reads.filter(([key]) => key === 'peer:b').length, book.parts.length)
     assert.deepEqual(r.books()[0].parts, book.parts)
     assert.deepEqual(await r.readPiece({ id: book.id, index: 1 }), bytes.slice(CHUNK))
@@ -537,4 +538,89 @@ test('only a missing approved digest gets a bounded lookup and withdrawal cancel
   await setImmediate()
   assert.equal(calls.length, 1)
   assert.deepEqual(r.books(), [])
+})
+
+test('equally scarce repairs use the smaller reservation first, within one local budget', async (t) => {
+  const e = setup()
+  e.busy = true
+  e.r.setCapacity(book.size + second.size)
+  for (const item of [book, second]) {
+    for (const id of ['a', 'b', 'c']) e.add('peer:' + item.id + id, item)
+    assert.ok(e.r.approve(item))
+  }
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'] })
+  for (const item of [book, second]) {
+    for (const id of ['b', 'c']) e.library.updateSource('peer:' + item.id + id, null)
+  }
+  e.r.reconcile()
+  t.mock.timers.tick(5001)
+  assert.deepEqual(e.reads, [])
+  assert.equal(e.r.used(), e.r.capacity)
+  e.busy = false
+  e.r.reconcile()
+  await settle(e.r, second)
+  await settle(e.r, book)
+  assert.deepEqual(
+    e.published.find((ids) => ids.length),
+    [second.id],
+  )
+  assert.equal(e.r.books().length, 2)
+})
+
+test('an available full manifest saves a round trip between equivalent direct sources', async (t) => {
+  const { add, r, reads } = setup()
+  let calls = 0
+  add('peer:compact', summary(second), {
+    manifest: async () => {
+      calls++
+      return second
+    },
+  })
+  add('peer:full', second)
+  assert.ok(r.approve(second))
+  await until(t, () => state(r, second) === 'ready')
+  assert.equal(calls, 0)
+  assert.deepEqual(reads, [['peer:full', second.id, 0]])
+})
+
+test('failed routes do not count and only a fresh connection can retry after backoff', async (t) => {
+  const { add, r, reads } = setup()
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'] })
+  const request = async () => Uint8Array.of(0)
+  add('peer:a', second, { request })
+  assert.ok(r.approve(second))
+  await settle(r, second)
+  assert.equal(r.copies(second), 0)
+  add('peer:a', second, { request })
+  t.mock.timers.tick(90000)
+  assert.equal(state(r, second), 'failed')
+  add('peer:a', second)
+  t.mock.timers.tick(1999)
+  assert.equal(state(r, second), 'failed')
+  t.mock.timers.tick(1001)
+  await settle(r, second)
+  assert.deepEqual(reads, [['peer:a', second.id, 0]])
+  assert.equal(r.copies(second), 2)
+})
+
+test('a new route with the same name must supply its own manifest before any piece', async (t) => {
+  const { add, r, reads } = setup()
+  const gate = Promise.withResolvers()
+  let fresh = 0
+  add('peer:a', summary(second), { manifest: () => gate.promise })
+  assert.ok(r.approve(second))
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'] })
+  add('peer:a', summary(second), {
+    manifest: async () => {
+      fresh++
+      return second
+    },
+  })
+  gate.resolve(second)
+  await setImmediate()
+  assert.deepEqual(reads, [])
+  t.mock.timers.tick(2001)
+  await settle(r, second)
+  assert.equal(fresh, 1)
+  assert.equal(state(r, second), 'ready')
 })

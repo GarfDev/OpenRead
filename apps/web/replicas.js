@@ -23,25 +23,31 @@ export function createReplicas({ library, busy, changed, locate }) {
     wake,
     nextLookup = 0
 
-  function current(book, key) {
+  function current(book, key, request) {
     const source = library.sources.get(key)
     const item = source?.books.get(book.id)
     if (
       typeof source?.request === 'function' &&
+      (!request || source.request === request) &&
       matches(book, item) &&
       (item.parts ? valid(item) : typeof source.manifest === 'function')
     )
       return source
   }
 
-  function direct(book) {
+  function candidates(book) {
     const peers = new Map()
+    const failed = entries.get(book.id)?.failedPeers
+    let advertised = 0
     for (const key of library.sources.keys()) {
       if (!key.startsWith('peer:')) continue
       const source = current(book, key)
-      if (source) peers.set(key, source)
+      if (!source) continue
+      advertised++
+      if (failed?.get(key) !== source.request) peers.set(key, source)
     }
-    return peers
+    // Preserve retry pacing even when an advertiser just failed.
+    return { peers, count: Math.min(advertised, TARGET - 1) }
   }
 
   function books() {
@@ -56,7 +62,7 @@ export function createReplicas({ library, busy, changed, locate }) {
   function copies(book) {
     const own = library.seeds.has(book.id) ? library.books.get(book.id) : entries.get(book.id)?.book
     return (
-      direct(book).size +
+      candidates(book).peers.size +
       Number((library.seeds.has(book.id) || verified.has(book.id)) && matches(book, own))
     )
   }
@@ -96,13 +102,13 @@ export function createReplicas({ library, busy, changed, locate }) {
     )
       return false
     const reserved = book.size + used()
-    const count = direct(book).size
+    const count = candidates(book).peers.size
     if (reserved > capacity || !count) return false
     entries.set(book.id, {
       book: Object.freeze(summary(library.books.get(book.id))),
       state: count >= TARGET ? 'standby' : 'waiting',
       attempts: 0,
-      failedPeers: new Set(),
+      failedPeers: new Map(),
     })
     reconcile(true)
     return true
@@ -125,27 +131,16 @@ export function createReplicas({ library, busy, changed, locate }) {
     changed()
   }
 
-  function candidates(entry) {
-    const peers = direct(entry.book)
-    // Keep the existing retry delay, but never count known failures toward the target.
-    const count = Math.min(peers.size, TARGET - 1)
-    for (const key of entry.failedPeers) {
-      peers.delete(key)
-      if (!library.sources.has(key)) entry.failedPeers.delete(key)
-    }
-    return { peers, count }
-  }
-
-  function eligible({ entry, key }) {
+  function eligible({ entry, key, request }) {
     const { book } = entry
-    const { peers } = candidates(entry)
+    const { peers } = candidates(book)
     return (
       entries.get(book.id) === entry &&
       !library.local.has(book.id) &&
       !busy() &&
       entries.size + library.seeds.size <= MAX_BOOKS &&
       peers.size < TARGET &&
-      peers.has(key)
+      peers.get(key)?.request === request
     )
   }
 
@@ -172,8 +167,8 @@ export function createReplicas({ library, busy, changed, locate }) {
       await receive(job, {
         peers: new Map([[key, source]]),
         async request(_, index, signal) {
-          const data = await current(pinned, key)?.request(book.id, index, signal)
-          if (!current(pinned, key)) throw Error('Source withdrawn')
+          const data = await current(pinned, key, task.request)?.request(book.id, index, signal)
+          if (!current(pinned, key, task.request)) throw Error('Source withdrawn')
           return data
         },
         progress: () => {},
@@ -182,12 +177,11 @@ export function createReplicas({ library, busy, changed, locate }) {
       if (!eligible(task) || !current(pinned, key)) throw Error('Source unavailable')
       verified.set(book.id, job.bytes)
       entry.book = pinned
-      entry.failedPeers.clear()
       entry.state = 'ready'
     } catch {
       if (entry.state === 'copying') {
         entry.state = 'failed'
-        entry.failedPeers.add(key)
+        entry.failedPeers.set(key, task.request)
         entry.attempts++
       }
     } finally {
@@ -259,15 +253,19 @@ export function createReplicas({ library, busy, changed, locate }) {
       notify = true
     }
     if (active && !active.controller.signal.aborted && !eligible(active)) {
-      active.entry.state = busy() ? 'waiting' : 'standby'
+      active.entry.resume = busy()
+      active.entry.state = active.entry.resume ? 'waiting' : 'standby'
       notify = true
       active.controller.abort()
     }
     let next
     const missing = []
     for (const entry of entries.values()) {
+      // Catalog refreshes retain request, a rejoined peer gets a fresh route.
+      for (const [key, request] of entry.failedPeers)
+        if (library.sources.get(key)?.request !== request) entry.failedPeers.delete(key)
       if (entry.state === 'ready' || entry.state === 'copying') continue
-      const { peers, count } = candidates(entry)
+      const { peers, count } = candidates(entry.book)
       if (!peers.size) missing.push(entry)
       else entry.misses = entry.due = 0
       if (!peers.size || peers.size >= TARGET) {
@@ -281,13 +279,24 @@ export function createReplicas({ library, busy, changed, locate }) {
         schedule(entry, count)
         continue
       }
-      // Map order breaks ties. A rarer arrival never interrupts a running copy.
-      if (!next || peers.size < next.size)
-        next = { entry, key: peers.keys().next().value, size: peers.size }
+      // Among equally rare books resume interrupted work, then fit more into a short idle window.
+      const cost = entry.resume ? 0 : entry.book.size
+      if (
+        !next ||
+        peers.size < next.peers.size ||
+        (peers.size === next.peers.size && cost < next.cost)
+      )
+        next = { entry, peers, cost }
     }
     if (next && !active && !busy()) {
-      next.entry.state = 'copying'
-      active = { ...next, controller: new AbortController() }
+      const { entry, peers } = next
+      // A complete listing avoids a manifest round trip. Verification is identical.
+      const key =
+        [...peers.keys()].find((id) => peers.get(id).books.get(entry.book.id).parts) ??
+        peers.keys().next().value
+      entry.state = 'copying'
+      entry.resume = false
+      active = { entry, key, request: peers.get(key).request, controller: new AbortController() }
       copy(active)
       notify = true
     }

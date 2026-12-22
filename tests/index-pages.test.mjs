@@ -514,3 +514,91 @@ test('an unchanged first page can gain a continuation after the next publication
   assert.equal(hits.length, 1)
   assert.equal(hits[0].peerId, source.id)
 })
+
+test('a mirror moving an unchanged page after a partition only resends its rows once', async (t) => {
+  const { node, connect, disconnect, tick, wire } = network(t)
+  const owner = node('owner', grant, 10)
+  const mirror = node('mirror', replica)
+  const cache = node('cache', { cache: true })
+  async function sync(from, to) {
+    const start = wire.length
+    connect(from, to)
+    await tick()
+    await tick()
+    disconnect(from, to)
+    return wire.slice(start).map(({ reply }) => reply)
+  }
+
+  await sync(owner, mirror)
+  const [, second] = await sync(mirror, cache)
+  owner.add(1, { title: 'Vườn mới' })
+  const [delta] = await sync(owner, mirror)
+  assert.equal(delta[6].length, 1)
+
+  // The updated slot now follows the unchanged slot on the mirror.
+  const [moved] = await sync(mirror, cache)
+  assert.equal(moved[1].id, second[1].id)
+  assert.deepEqual(
+    (await cache.pages.lookup('vuon moi')).map((h) => h.digest),
+    [digest(1)],
+  )
+  const [first, last] = await sync(mirror, cache)
+  assert.equal(first[5], second[1].id)
+  assert.deepEqual([first[6], last[6]], [[], []])
+  assert.equal(cache.changes, 3)
+})
+
+test('a missing page cannot keep the cursor of its successor', async (t) => {
+  const { node, connect, disconnect, tick, wire } = network(t)
+  const owner = node('owner', grant, 6)
+  const mirror = node('mirror', replica)
+  const cache = node('cache', { cache: true })
+  connect(owner, mirror)
+  await tick()
+  await tick()
+  disconnect(owner, mirror)
+  connect(mirror, cache)
+  await tick()
+  await tick()
+  const second = wire.at(-1).reply
+  assert(mirror.stops.notice(owner.signer.stop(owner.proofs.get(digest(1)))))
+  mirror.pages.changed()
+  for (let i = 0; i < 2; i++) {
+    cache.pages.changed()
+    await tick()
+  }
+  assert.equal(wire.at(-1).reply[5], second[1].id)
+  assert.deepEqual(wire.at(-1).reply[6], [])
+  assert.equal(cache.changes, 2)
+})
+
+test('shared cache rotates across four full catalogs and keeps 32 pages after disconnection', async (t) => {
+  const { node, connect, disconnect, tick, wire } = network(t)
+  const cache = node('cache', { cache: true })
+  const sources = ['Vườn', 'Orchard', '果樹園', 'بستان'].map((title, i) => {
+    const owner = node('owner' + i, { publish: true })
+    for (let j = 1; j <= 50; j++) owner.add(i * 50 + j, { title })
+    connect(owner, cache)
+    return owner
+  })
+  for (let i = 0; i < 20; i++) await tick(350)
+  for (const owner of sources) disconnect(owner, cache)
+  assert.equal(cache.changes, 40)
+  const retained = []
+  for (const owner of sources) {
+    const ids = [...owner.items.keys()]
+    const found = []
+    for (const id of ids) {
+      const [hint] = await cache.pages.lookup(id)
+      if (hint) {
+        assert.equal(hint.key, owner.signer.key)
+        found.push(hint.digest)
+      }
+    }
+    assert.deepEqual(found, ids.slice(10))
+    retained.push(found.length)
+  }
+  assert.equal(wire.length, 40)
+  const total = wire.reduce((n, call) => n + bytes(call.req) + bytes(call.reply), 0)
+  t.diagnostic(JSON.stringify({ retained, total }))
+})

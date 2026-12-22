@@ -378,7 +378,13 @@ export function createIndexPages({
     else positions.delete(id)
     const key = scope(page)
     const old = cache.get(key)
-    if (!eligible(page) || old?.seal.id === page.seal.id) return
+    if (!eligible(page)) return
+    // A mirror can reorder pages without changing their seals.
+    if (prev && prev !== old) prev.offset = undefined
+    if (old?.seal.id === page.seal.id) {
+      if (old.from === id) old.offset = offset
+      return
+    }
     page.previous = old?.seal.id
     page.old = old?.hashes
     page.offset = offset
