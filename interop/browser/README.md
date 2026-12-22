@@ -53,3 +53,22 @@ node interop/browser/publisher-test.mjs --native
 The second test accepts an absolute OPENREAD_HOST binary path. Both use the same Python application logic, synthetic file, title, ISBN-10 metadata and ISBN-13 query. Only the native run starts a host. Use EXPECT_LOOKUP=find for an older browser or EXPECT_LOOKUP=search2 for an older host supporting text search. The switches assert the observed negotiation. They do not force an operation.
 
 To consume a native source directly use `python3 -BI reader.py "ws://127.0.0.1:${PORT}" "vuon doc lap" --native --isbn 9780306406157 --fetch --watch`. The native bridge verifies signed signaling, uses a blank Chrome data channel and maps replies to JSON lines. The native reader waits for a revision change and rechecks the query. It does not require a pushed browser snapshot. Neither path uses HTTP for discovery or file data.
+
+## Standalone provider and mixed sources
+
+Export just this directory and install the locked dependencies as above. In the isolated loopback sandbox run
+
+```sh
+node publisher-test.mjs --provider
+```
+
+[provider.mjs](provider.mjs) implements the [native RTC binding](../../protocol/host-wire.md) using Node for signaling and a blank Chrome page for WebRTC. The Python client discovers this source, looks up the synthetic TXT by Vietnamese text and ISBN, checks all three pieces and the file, and checks withdrawal. This run requires no application, Rust host, SDK or catalog service. It covers one session and one fixture. It is a separate implementation within this project. Independent outside authorship remains untested.
+
+From the repository root, with a built debug host and the same sandbox, compare two consenting sources for the same bytes
+
+```sh
+node interop/browser/publisher-test.mjs OpenRead.html --paired
+node interop/browser/publisher-test.mjs OpenRead.html --paired --alternate
+```
+
+The first pairs the web publisher with Rust. The second pairs it with the standalone provider. The lab relay restricts native discovery to the reader. The standalone leg uses loopback offers only. After the mixed transfer the publisher withdraws. The test checks that the reader keeps its private copy, removes only that synthetic copy through the UI and downloads again from the remaining source.
