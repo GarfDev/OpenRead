@@ -39,6 +39,13 @@ export async function lookupProviders({ digest, contacts, probe, confirm, signal
   if (signal?.aborted) return false
   const direct = closestProviders(digest, contacts, PROBES)
   if (!direct.length) return false
+  // Give one early slot to a different key range, even when all nearby
+  // volunteer IDs fall in one prefix. This adds diversity, not identity.
+  if (contacts.length > PROBES) {
+    const other = contacts.filter((p) => goodHash(p?.key) && p.key[0] !== direct[0].key[0])
+    const [alternate] = closestProviders(digest, other, 1)
+    if (alternate) direct.splice(2, 0, alternate)
+  }
   let referrals = []
   const providers = []
   const probed = new Set()

@@ -164,7 +164,7 @@ export function createPeerNetwork({
   function announce(target) {
     if (!room) return
     const current = room
-    current.providers?.changed()
+    current.providers?.changed(!target)
     if (!direct.size) return
     const all = snapshot()
     // Clients predating large files reject an entire catalog containing one.
@@ -207,12 +207,38 @@ export function createPeerNetwork({
     session.onError(({ code }) => {
       if (active() && code === 'relay-failed' && !direct.size) retry()
     })
+    // Admission precedes application decoding. Independent lanes prevent
+    // announcements and route changes from spending the transfer allowance.
+    const costs = new Map()
+    let second, pool
+    function admit(id, lane, cost = 1) {
+      if (!active() || !direct.has(id)) return false
+      const now = Math.floor(performance.now() / 1000)
+      if (second !== now) {
+        second = now
+        pool = { catalogs: 256, bytes: 8 * MAX_CATALOG_BYTES, route: 512, files: 512 }
+        costs.clear()
+      }
+      const local = costs.get(id) ?? {
+        catalogs: 32,
+        bytes: 2 * MAX_CATALOG_BYTES,
+        route: 64,
+        files: 128,
+      }
+      if (cost > local[lane] || cost > pool[lane]) return false
+      pool[lane] -= cost
+      local[lane] -= cost
+      costs.set(id, local)
+      return true
+    }
     const list = session.makeAction('catalog')
     const piece = session.makeAction('piece', { kind: 'request' })
     const have = session.makeAction('have')
     const manifest = session.makeAction('manifest', { kind: 'request' })
-    manifest.onReceive(
-      ({ kind, byteLength }) => byteLength <= (kind === 'request' ? CONTROL_BYTES : 96 * 1024),
+    manifest.onReceive(({ peerId, kind, byteLength }) =>
+      kind === 'request'
+        ? byteLength <= CONTROL_BYTES && admit(peerId, 'files')
+        : byteLength <= 96 * 1024,
     )
     manifest.onRequest(async (id) => {
       if (!active() || !goodHash(id)) throw Error('Invalid manifest request')
@@ -223,7 +249,10 @@ export function createPeerNetwork({
     })
     function routeAction(name, field, key) {
       const action = session.makeAction(name)
-      action.onReceive(({ byteLength }) => byteLength > 0 && byteLength <= ROUTING_BYTES)
+      action.onReceive(
+        ({ peerId, byteLength }) =>
+          byteLength > 0 && byteLength <= ROUTING_BYTES && admit(peerId, 'route'),
+      )
       action.onMessage((bytes, { peerId }) => {
         const peer = direct.get(peerId)
         if (!active() || !peer || (name === 'textRouting' && !peer.textVersion)) return
@@ -299,7 +328,12 @@ export function createPeerNetwork({
       direct.set(peerId, source)
       onSource('peer:' + peerId, source)
     }
-    list.onReceive(({ byteLength }) => byteLength <= MAX_CATALOG_BYTES)
+    list.onReceive(
+      ({ peerId, byteLength }) =>
+        byteLength <= MAX_CATALOG_BYTES &&
+        admit(peerId, 'catalogs') &&
+        admit(peerId, 'bytes', byteLength),
+    )
     list.onMessage((state, { peerId }) => {
       if (!active() || !direct.has(peerId)) return
       const compact = Array.isArray(state?.items)
@@ -383,8 +417,10 @@ export function createPeerNetwork({
       partial.have = update.mask
       onSource('peer:' + peerId, source)
     })
-    piece.onReceive(
-      ({ kind, byteLength }) => byteLength <= (kind === 'request' ? CONTROL_BYTES : CHUNK),
+    piece.onReceive(({ peerId, kind, byteLength }) =>
+      kind === 'request'
+        ? byteLength <= CONTROL_BYTES && admit(peerId, 'files')
+        : byteLength <= CHUNK,
     )
     piece.onRequest(async (request, { signal } = {}) => {
       if (!active()) throw Error('Room closed')

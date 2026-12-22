@@ -838,3 +838,21 @@ test('wrong manifest on a live ticket retries an independent introduction', asyn
   assert.equal(expected.id, book.id)
   assert.deepEqual(attempts, ['one', 'two'])
 })
+
+test('noisy catalogs cannot exhaust another source or the piece lane', async (t) => {
+  const { rtc, rooms } = setup()
+  await rtc.connect()
+  t.after(() => rtc.disconnect())
+  const [room] = rooms
+  const { catalog, piece } = room.actions
+  const check = (id) => catalog.allow({ peerId: id, byteLength: MAX_CATALOG_BYTES })
+  for (let i = 0; i < 4; i++) {
+    room.join({ peerId: String(i) })
+    assert(check(String(i)))
+    assert(check(String(i)))
+    assert(!check(String(i)))
+  }
+  room.join({ peerId: 'other' })
+  assert(!check('other'))
+  assert(piece.allow({ peerId: 'other', kind: 'request', byteLength: 80 }))
+})

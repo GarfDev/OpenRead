@@ -420,3 +420,24 @@ test('a newcomer rejects an opaque stop received before the referral, but anothe
   assert.deepEqual(dials, ['D'.repeat(20)])
   fresh.close()
 })
+
+test('a stop and reapproval in one frame cannot reuse the withdrawn proof', (t) => {
+  const { directory, community, sent, books } = setup(t, () => ({ publish: true }))
+  const notices = []
+  community.publishStop = (e) => notices.push(e)
+  directory.capability()
+  const item = { id: digest, name: 'new.txt', size: 2 }
+  books.push(item)
+  directory.changed(true)
+  t.mock.timers.tick(100)
+  const old = sent[0].event
+  books.pop()
+  directory.changed(true)
+  books.push(item)
+  directory.changed(true)
+  t.mock.timers.tick(100)
+  const fresh = sent.at(-1).event
+  const stops = setupReader(notices)
+  assert(!stops.permits(old, readProvider(old)))
+  assert(stops.permits(fresh, readProvider(fresh)))
+})

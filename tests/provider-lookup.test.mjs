@@ -230,3 +230,16 @@ test('a malformed digest or a roster without usable contacts cannot start traffi
   assert.equal(await lookupProviders({ digest, contacts: [null, {}, 1], probe }), false)
   assert.equal(calls, 0)
 })
+
+test('many unhelpful near keys leave a slot for another connected key range', async () => {
+  const peer = { ...contact(99), key: 'f'.repeat(64) }
+  const contacts = [...Array.from({ length: 80 }, (_, i) => contact(i)), peer]
+  assert(
+    await lookupProviders({
+      digest,
+      contacts,
+      probe: async (p) => (p.key === peer.key ? { providers: [contact(101)] } : {}),
+      confirm: async (p) => p.key === hex(101),
+    }),
+  )
+})

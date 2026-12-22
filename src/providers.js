@@ -159,8 +159,24 @@ export function createProviders({
     refresh = setTimeout(publish, next)
   }
 
-  function changed() {
+  function changed(local = false) {
     for (const resolve of waiting) resolve()
+    // Do not debounce a local stop into a subsequent approval of identical
+    // bytes. Withdraw every live generation before issuing a new proof.
+    if (local && published.size && !shutdown.signal.aborted) {
+      const { books, extra } = snapshot()
+      const listing = new Map([...books, ...extra].map((b) => [b.id, b]))
+      for (const [id, prev] of published) {
+        if (
+          !listing.has(id) ||
+          (prev.shared && prev.listing !== JSON.stringify(summary(listing.get(id))))
+        ) {
+          clearTimeout(timer)
+          publish()
+          return
+        }
+      }
+    }
     if (!timer && !shutdown.signal.aborted) timer = setTimeout(publish, 100)
   }
 
