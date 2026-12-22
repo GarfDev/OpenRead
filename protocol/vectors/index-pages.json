@@ -1,0 +1,96 @@
+{
+  "at": 2000000000,
+  "peer": "DemoGardenSource0001",
+  "full": [
+    0,
+    {
+      "kind": 20748,
+      "created_at": 2000000000,
+      "tags": [],
+      "content": "[\"openread-index-v1\",\"DemoGardenSource0001\",\"63ee8bfd9327e160e46397080600a222c8af752dfa05732662204cde17c78dd1\"]",
+      "pubkey": "4c9b8424e0034a43ecd139fd88fa3de85cd11432bddcc51dca75ab3f14c7a65b",
+      "id": "2d16597f07b77ea6abfa94e980d84306038704116fa5fa37aa00144bf74d8c1c",
+      "sig": "e2e23036e5d843c531b64caceabe74f7adf0526d4b070822c43b6b778aa76c9b732237f64151e3c3855213f66c7f48c95fc5cee4176fa492eabb253d057ecce8"
+    },
+    1,
+    0,
+    ["b21b2ee83cf2615ff7647fc961d5f90d8f82d4b6978bed63461b54c52e5ce0ae"],
+    "",
+    [
+      [
+        {
+          "name": "orchard.txt",
+          "id": "68566dc699f6bb9ea6330371b5dd1c402ae6f717dd30ef15a88d1a7a6afaf8c7",
+          "size": 7,
+          "genre": "",
+          "published": ""
+        },
+        {
+          "kind": 20747,
+          "created_at": 2000000000,
+          "tags": [],
+          "content": "[\"openread-provider-v1\",\"DemoGardenSource0001\",\"68566dc699f6bb9ea6330371b5dd1c402ae6f717dd30ef15a88d1a7a6afaf8c7\",true,1]",
+          "pubkey": "4c9b8424e0034a43ecd139fd88fa3de85cd11432bddcc51dca75ab3f14c7a65b",
+          "id": "01bd3bb123af0b31a668364ff4972d147030351a995679bb5707f946b7f1aa82",
+          "sig": "a74851cffa028573bec92f38afcabc8641109193072622526c716b178bf3a065dd1f654dc1eee07f718ec9569b5c908721f18c395c8becbe9e7cebfb19d22941"
+        }
+      ]
+    ]
+  ],
+  "add": [
+    0,
+    {
+      "kind": 20748,
+      "created_at": 2000000000,
+      "tags": [],
+      "content": "[\"openread-index-v1\",\"DemoGardenSource0001\",\"c100f91089e2f5453f5be11bc522b8df9c1d5a8168e37bf1135b3ba07ce1a40b\"]",
+      "pubkey": "4c9b8424e0034a43ecd139fd88fa3de85cd11432bddcc51dca75ab3f14c7a65b",
+      "id": "19fc3f29873dd6a0128f07e41dcf9a7df65c3e3d79f503568af9f67dac6f2b77",
+      "sig": "43d4977496ceefd7e752ee07d714ec3b9b2af99a7189747f57011fe10864ed31918e1919da8a0c7acf033b548955b7bbaa8aeec6c905591b6ca872747b9de3ad"
+    },
+    2,
+    0,
+    [
+      "9ef31432b1b86d06a13292a92da7cdc8d5259b17c3ff8375cdbf021af5bac4af",
+      "b21b2ee83cf2615ff7647fc961d5f90d8f82d4b6978bed63461b54c52e5ce0ae"
+    ],
+    "2d16597f07b77ea6abfa94e980d84306038704116fa5fa37aa00144bf74d8c1c",
+    [
+      [
+        {
+          "name": "second.txt",
+          "id": "16367aacb67a4a017c8da8ab95682ccb390863780f7114dda0a0e0c55644c7c4",
+          "size": 6,
+          "genre": "",
+          "published": ""
+        },
+        {
+          "kind": 20747,
+          "created_at": 2000000000,
+          "tags": [],
+          "content": "[\"openread-provider-v1\",\"DemoGardenSource0001\",\"16367aacb67a4a017c8da8ab95682ccb390863780f7114dda0a0e0c55644c7c4\",true,2]",
+          "pubkey": "4c9b8424e0034a43ecd139fd88fa3de85cd11432bddcc51dca75ab3f14c7a65b",
+          "id": "3d4e5880a03960490502b98483b5c34f876acb44d6a0ecc373d2ac436a2544a4",
+          "sig": "ddebb9349021e0a665cce936a0305dbfe252429d30b2572569bf71259a39915c83f884d12c2eef93eccb4fc4fd5edcd76aa16b758f6dc1389c0dbb7868f27ac7"
+        }
+      ]
+    ]
+  ],
+  "drop": [
+    0,
+    {
+      "kind": 20748,
+      "created_at": 2000000000,
+      "tags": [],
+      "content": "[\"openread-index-v1\",\"DemoGardenSource0001\",\"b48e23f2f0068767b22f91b4c8a1988d886ee78edc76beba4556f149d2710064\"]",
+      "pubkey": "4c9b8424e0034a43ecd139fd88fa3de85cd11432bddcc51dca75ab3f14c7a65b",
+      "id": "66647c3813a10cb240d17128af03c7c89837839648a47298c60ab2c2be4418d8",
+      "sig": "35026b76de9f8ccbe06c369790eb73ab03d1c197219d52f0052b4b81b42d51be4f4b26a61776b7a91766f823bf7738736ad1e986c5ce54cefff5188e18b1ebf2"
+    },
+    3,
+    0,
+    ["9ef31432b1b86d06a13292a92da7cdc8d5259b17c3ff8375cdbf021af5bac4af"],
+    "19fc3f29873dd6a0128f07e41dcf9a7df65c3e3d79f503568af9f67dac6f2b77",
+    []
+  ]
+}

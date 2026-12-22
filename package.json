@@ -6,7 +6,7 @@
     "build": "node scripts/build.mjs",
     "build:screen": "cd apps/host && node screen/build.mjs",
     "test": "node --test tests/*.test.mjs packages/sdk-js/*.test.mjs",
-    "test:browser-wire": "python3 -B interop/browser/conformance.py && node --test interop/browser/conformance.mjs",
+    "test:browser-wire": "python3 -B interop/browser/conformance.py && node --test interop/browser/conformance.mjs interop/browser/page-conformance.mjs",
     "test:interop": "node --test packages/sdk-js/conformance.test.mjs && cargo build --locked --manifest-path apps/host/Cargo.toml && node packages/sdk-js/build-loopback.mjs && node packages/sdk-js/example.mjs && node tests/integration/independent.mjs",
     "test:autonomous": "npm run build && node tests/integration/autonomous-test.mjs",
     "test:background": "npm run build && node tests/integration/background.mjs",

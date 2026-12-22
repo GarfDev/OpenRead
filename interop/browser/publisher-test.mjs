@@ -84,7 +84,7 @@ async function nativePublisher() {
   await once(host, 'spawn')
   return () => unlink(resolve(dir, name))
 }
-async function webPublisher() {
+async function launch() {
   console.log('Publisher SHA-256', hash(await readFile(html)))
   browser = await chromium.launch({
     channel: 'chrome',
@@ -95,6 +95,9 @@ async function webPublisher() {
       '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',
     ],
   })
+}
+async function webPublisher() {
+  await launch()
   const p = await openPage('/publisher')
   await p.click('#add')
 
@@ -276,7 +279,13 @@ async function readerTest() {
   )
 }
 try {
-  if (paired) await pairTest()
+  if (process.argv.includes('--handoff')) {
+    await launch()
+    const { handoff } = await import('./handoff.mjs')
+    await handoff(openPage, url)
+    assert.deepEqual(errors, [])
+    console.log('PASS loopback only', frames, 'events')
+  } else if (paired) await pairTest()
   else await readerTest()
 } finally {
   if (child && child.exitCode === null) child.kill()

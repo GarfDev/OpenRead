@@ -176,7 +176,7 @@ function webRTC() {
   }
 }
 
-async function run(url) {
+export async function run(url, endpoint) {
   assert.match(url, /^ws:\/\/127\.0\.0\.1:[0-9]+(\/[-a-z0-9]*)?$/)
   const browser = await chromium.launch({
     channel: 'chrome',
@@ -252,6 +252,7 @@ async function run(url) {
     await page.exposeFunction('disconnected', () => done.reject(Error('channel closed')))
     await page.exposeFunction('packet', (data) =>
       enqueue(async () => {
+        if (ready && endpoint) return endpoint.receive(Buffer.from(data, 'base64'))
         if (ready) return void process.stdout.write(data + '\n')
         if (!verify(Buffer.from(data, 'base64'))) return
         ready = true
@@ -262,7 +263,10 @@ async function run(url) {
           'Verified both identities and SDP fingerprints, mutually ready. ICE',
           ice.join('/'),
         )
-        process.stdout.write('READY\n')
+        if (endpoint) {
+          // The application must be able to await replies while packets keep flowing.
+          endpoint.start(remote, write).then(done.resolve, done.reject)
+        } else process.stdout.write('READY\n')
       }),
     )
     await page.evaluate(webRTC)
@@ -324,9 +328,11 @@ async function run(url) {
         await negotiate(type, await unpack(key, type, remote, oid, m[type]))
       }),
     )
-    const input = createInterface({ input: process.stdin })
-    input.on('line', (line) => enqueue(() => write(Buffer.from(line, 'base64'))))
-    input.on('close', done.resolve)
+    if (!endpoint) {
+      const input = createInterface({ input: process.stdin })
+      input.on('line', (line) => enqueue(() => write(Buffer.from(line, 'base64'))))
+      input.on('close', done.resolve)
+    }
     await done.promise
   } finally {
     clearTimeout(timer)

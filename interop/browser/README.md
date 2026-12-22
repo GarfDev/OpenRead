@@ -14,7 +14,7 @@ Use Python 3.9+ on Unix, Node 24 and a local npm cache containing the locked pac
 cd interop/browser
 npm ci --offline --ignore-scripts --no-audit --no-fund
 python3 -B conformance.py
-node --test conformance.mjs
+node --test conformance.mjs page-conformance.mjs
 ```
 
 The Python checks reproduce and parse 16 inline frames, every header and both chunks of a bulk transfer, the example file and withdrawal, malformed frame refusals and Vietnamese folding. Node checks topic derivation, signed messages at a fixed clock, the offer, answer and candidate envelopes in both directions, endpoint and user IDs and both sides' proofs. These examples are deterministic. Live associations use new identities.
@@ -72,3 +72,21 @@ node interop/browser/publisher-test.mjs OpenRead.html --paired --alternate
 ```
 
 The first pairs the web publisher with Rust. The second pairs it with the standalone provider. The lab relay restricts native discovery to the reader. The standalone leg uses loopback offers only. After the mixed transfer the publisher withdraws. The test checks that the reader keeps its private copy, removes only that synthetic copy through the UI and downloads again from the remaining source.
+
+## Signed page and permitted file handoff
+
+This is a separate implementation written by the same team. The Node endpoint in [mirror.mjs](mirror.mjs) uses the standalone Chrome carrier. It imports no application or SDK module. The harness drives a real web publisher and reader using the supplied standalone HTML. It needs no native host. Use Node 24, Chrome and the loopback-only isolation described above. From the repository root, export just the example and the public vectors to an empty directory.
+
+```sh
+OUT=$(mktemp -d)
+HTML=$PWD/OpenRead.html
+git archive HEAD interop/browser protocol/vectors | tar -x -C "$OUT"
+cd "$OUT/interop/browser"
+npm ci --offline --ignore-scripts --no-audit --no-fund
+node --test page-conformance.mjs
+node publisher-test.mjs "$HTML" --handoff
+```
+
+The offline test reads [one signed insertion and deletion](../../protocol/vectors/index-pages.json). To use a separately downloaded vector, run `node page-conformance.mjs /path/to/index-pages.json`. The live run generates fresh keys. It checks publication off, cache off, a full page, an insertion, a per-file grant, a deletion with no replacement rows, loss of the publisher, repair from a consenting mirror, a verified download, removal of that copy as a source, and a fresh connection to the receiving cache. Allow about one minute for the real expiry check.
+
+This example implements one slot, one peer per session, inline frames and one explicitly permitted ASCII TXT up to 8 KiB. It uses direct catalog changes and signed expiry. It does not subscribe to relay stops, persist grants, implement background repair scheduling or cover arbitrary content. The original page does not authorize any transfer. The harness supplies a synthetic local file grant to the separate endpoint. Each browser uses its own UI choices. Keys and sessions on this machine do not establish independent ownership.
