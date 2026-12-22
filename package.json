@@ -6,6 +6,8 @@
     "build": "node scripts/build.mjs",
     "build:screen": "cd host && node screen/build.mjs",
     "test": "node --test tests/*.test.mjs",
+    "test:interop": "node --test tests/sdk.test.mjs && cargo build --locked --manifest-path host/Cargo.toml && node sdk/build-loopback.mjs && node sdk/example.mjs && node tests/integration/independent.mjs",
+    "test:autonomous": "npm run build && node tests/integration/autonomous-test.mjs",
     "test:background": "npm run build && node tests/integration/background.mjs",
     "test:browsers": "npm run build && node tests/integration/browsers.mjs",
     "test:sparse": "npm run build && node tests/integration/sparse-test.mjs",
@@ -39,7 +41,7 @@
     "puppeteer-core": "26.3.0",
     "ws": "8.23.3"
   },
-  "version": "1.0.1",
+  "version": "1.1.0",
   "license": "MIT",
   "description": "Browser-based, peer-to-peer library for redistributable books",
   "engines": {
