@@ -1,0 +1,342 @@
+// Run under the loopback-only sandbox. Default 12 -> 6, --full 100 -> 50.
+// --mixed uses a byte-pinned 1.0.1 in OpenRead-1.0.1.html on alternate profiles.
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { launchChrome } from '../fixtures/private-relay.mjs'
+import { datagrams, instrument, rendezvous } from '../fixtures/autonomous-relay.mjs'
+
+const full = process.argv.includes('--full')
+const mixed = process.argv.includes('--mixed')
+const count = full ? 100 : 12,
+  half = count / 2
+const hash = (data) => createHash('sha256').update(data).digest('hex')
+const html = new URL('../../OpenRead.html', import.meta.url)
+const older = new URL('../../OpenRead-1.0.1.html', import.meta.url)
+const digest = hash(await readFile(html))
+const baseline = '6a9ee6a8990565936f95c7449d20ad2f7a3f8670eaa16f43f5deb7aa9ec2164f'
+if (mixed) {
+  assert.equal(hash(await readFile(older)), baseline)
+  assert.notEqual(digest, baseline)
+}
+const query = 'orchidlantern'
+const name = query + '-2022.txt'
+const payload = Buffer.from('Quartz synthetic chapter 2022.\n'.repeat(2210))
+const id = hash(payload)
+const row = '#rows tr[data-id="' + id + '"]'
+const orphan = Buffer.from('An unreplicated synthetic book')
+const orphanId = hash(orphan)
+const missing = 'elderberryneedle'
+const replica = '#replicaList [data-state]'
+const errors = [],
+  members = [],
+  jobs = []
+const log = (o) => console.log(JSON.stringify(o))
+const ready = 'html[data-ready=true]'
+const now = () => performance.now()
+const ms = (t) => Math.round(now() - t)
+const searchBudget = 10000
+const transferBudget = 20000
+
+function guard() {
+  assert.deepEqual(errors, [])
+  if (process.platform !== 'darwin') {
+    assert(!full, 'full scale requires the macOS memory guard')
+    return
+  }
+  const free = Number(
+    execFileSync('memory_pressure', ['-Q'], { encoding: 'utf8' }).match(/(\d+)%/)[1],
+  )
+  log({ free })
+  assert(free >= 36, 'stop before memory pressure')
+}
+
+guard()
+const relay = await rendezvous(
+  [
+    id,
+    orphanId,
+    query,
+    missing,
+    name,
+    'Quartz synthetic chapter',
+    orphan.toString(),
+    payload.subarray(0, 30).toString('base64'),
+    'openread-index-v1',
+    'openread-provider-v1',
+  ],
+  errors,
+)
+const udp = datagrams(errors)
+let browser
+async function prepare(i) {
+  const endpoint = (i < half ? relay.a : i === count - 2 ? relay.island : relay.b).url(i)
+  const p = await browser.newPage({ locale: 'en-US', serviceWorkers: 'block' })
+  const context = p.context()
+  const m = { p, i, legacy: mixed && i % 2 === 1, dials: 0, downloads: 0, approved: false }
+  await context.grantPermissions(['microphone', 'local-network-access'])
+  await context.route(/^https?:/i, (r) => {
+    errors.push('HTTP')
+    return r.abort()
+  })
+  await context.exposeFunction('dial', (ok) => {
+    m.dials++
+    if (!ok) errors.push('unapproved WS')
+  })
+  await context.exposeFunction('meterPort', (offer, port) => udp.register(i, offer, port))
+  await context.addInitScript(instrument, endpoint)
+  p.setDefaultTimeout(20000)
+  p.on('pageerror', (e) => errors.push(e.message))
+  p.on('websocket', (ws) => {
+    if (ws.url() !== endpoint) errors.push('wrong relay')
+  })
+  p.on('download', () => {
+    if (!m.approved || ++m.downloads !== 1) errors.push('unsolicited download')
+  })
+  await p.goto((m.legacy ? older : html).href + '#invite')
+  await p.waitForSelector('#bootstrapUrl:focus')
+  assert.equal(m.dials, 0)
+  assert(!(await p.isChecked('#bootstrapRemember')) && !(await p.isChecked('#bootstrapConsent')))
+  await p.fill('#bootstrapUrl', endpoint)
+  await p.check('#bootstrapConsent')
+  return m
+}
+async function reload(p, action) {
+  await Promise.all([p.waitForEvent('domcontentloaded'), p.click(action)])
+  await p.waitForSelector(ready)
+}
+async function join({ p }) {
+  await reload(p, '#bootstrapApply')
+  assert.equal(await p.evaluate(() => localStorage.getItem('openread.bootstrap')), null)
+}
+async function publish(p, file, buffer) {
+  await p.click('#add')
+  await p.setInputFiles('#file', { name: file, buffer, mimeType: 'text/plain' })
+  assert(!(await p.isChecked('#rights')) && !(await p.isChecked('#remember')))
+  await p.check('#rights')
+  await p.click('#publish')
+  await p.waitForSelector('#upload', { state: 'hidden' })
+}
+async function backup({ p }) {
+  await join({ p })
+  await p.click(row + ' .title')
+  assert(!(await p.isChecked('#replicaRights')) && (await p.isDisabled('#replicaApprove')))
+  await p.check('#replicaRights')
+  await p.click('#replicaApprove')
+  await p.click('#manageHosts')
+  await p.waitForSelector(replica + '[data-state=ready]')
+  assert.equal(await p.locator(replica).count(), 1)
+  assert((await p.textContent(replica)).includes(name))
+  await p.click('#hosts [data-close]')
+  await p.click('tr[data-id="' + orphanId + '"] .title')
+  assert(!(await p.isChecked('#replicaRights')) && (await p.isDisabled('#replicaApprove')))
+  await p.click('#details [data-close]')
+  assert((await p.evaluate(() => globalThis.readerTraffic())).pairs > 0)
+}
+async function disable(m) {
+  const { p } = m
+  await join(m)
+  await p.waitForSelector(row)
+  await p.click('#manageHosts')
+  if (!(await p.isVisible('#bootstrapOff'))) await p.click('#bootstrapSettings summary')
+  m.beforeOff = m.dials
+  assert(m.beforeOff > 0)
+  await reload(p, '#bootstrapOff')
+}
+async function checkOff(m) {
+  const { p } = m
+  await p.reload()
+  await p.waitForSelector(ready)
+  await p.context().setOffline(true)
+  await p.waitForFunction(() => !navigator.onLine)
+  await p.context().setOffline(false)
+  await p.waitForFunction(() => navigator.onLine)
+  await p.fill('#query', query)
+  await p.press('#query', 'Enter')
+  await sleep(1000)
+  assert.equal(await p.evaluate(() => localStorage.getItem('openread.bootstrap')), 'off')
+  assert.equal(m.dials, m.beforeOff)
+  assert.equal((await p.evaluate(() => globalThis.readerTraffic())).pcs, 0)
+  assert.equal(await p.locator(row).count(), 0)
+}
+async function request(m, reachable) {
+  const { i, p, legacy } = m
+  const r = { i, legacy, reachable, verified: false, searchMs: null, verifiedMs: null }
+  assert.equal(m.dials, 0)
+  const gross = relay.bytes() + udp.bytes()
+  const start = now()
+  await join(m)
+  await p.fill('#query', query)
+  const sent = now()
+  await p.press('#query', 'Enter')
+  try {
+    await p.waitForSelector(row + ' .primary:enabled', { timeout: searchBudget })
+    r.searchMs = ms(sent)
+    r.coldMs = ms(start)
+    r.searchBytes = relay.bytes(i) + udp.bytes(i)
+    assert(reachable, 'isolated requester received a listing')
+    await p.click(row + ' .primary')
+    assert(!(await p.isChecked('#reseed')))
+    assert((await p.textContent('#downloadName')).includes(name))
+    m.approved = true
+    const [file] = await Promise.all([
+      p.waitForEvent('download', { timeout: transferBudget }),
+      p.click('#download'),
+    ])
+    const data = await readFile(await file.path())
+    assert.equal(hash(data), id)
+    assert.equal(file.suggestedFilename(), name)
+    r.verifiedMs = ms(start)
+    r.verified = true
+  } catch (e) {
+    if (e.name !== 'TimeoutError') throw e
+    r.timeout = r.searchMs === null ? 'search' : 'download'
+  }
+  m.approved = false
+  r.endMs = ms(start)
+  r.searchEndMs = r.searchMs ?? ms(sent)
+  // Sample immediately after verification or timeout. WS includes HTTP upgrade.
+  r.ws = relay.bytes(i)
+  r.udp = udp.bytes(i)
+  r.searchBytes ??= r.ws + r.udp
+  r.windowControl = relay.bytes() + udp.bytes() - gross - (r.verified ? payload.length : 0)
+  const stats = await p.evaluate(() => globalThis.readerTraffic())
+  assert(m.dials > 0 && r.ws > 0)
+  if (r.verified)
+    assert(stats.pairs > 0 && stats.received >= payload.length && r.udp >= payload.length)
+  if (!reachable) assert.equal(stats.pairs, 0)
+  r.control = r.ws + r.udp - (r.verified ? payload.length : 0)
+  assert(Number.isSafeInteger(r.control) && r.control >= 0)
+  jobs.push(r)
+  log({ job: r, ...stats })
+  assert.equal(m.downloads, Number(r.verified))
+  if (r.verified) {
+    await p.click(row + ' .title')
+    assert.match(await p.textContent('#toggle'), /I have permission/)
+    await p.click('#details [data-close]')
+    await p.click('#manageHosts')
+    assert.equal(await p.locator(replica).count(), 0)
+    await p.click('#hosts [data-close]')
+  }
+}
+
+function summary(items) {
+  function p95(key) {
+    const values = items
+      .map((r) => r[key])
+      .filter(Number.isFinite)
+      .sort((a, b) => a - b)
+    return values[Math.ceil(values.length * 0.95) - 1] ?? null
+  }
+  const verified = items.filter((r) => r.verified).length
+  return {
+    requests: items.length,
+    verified,
+    miss: items.length - verified,
+    hit: items.filter((r) => r.searchMs !== null).length,
+    searchP95: p95('searchMs'),
+    searchEndP95: p95('searchEndMs'),
+    coldHitP95: p95('coldMs'),
+    verifiedP95: p95('verifiedMs'),
+    endP95: p95('endMs'),
+    searchBytesP95: p95('searchBytes'),
+    controlP95: p95('control'),
+    windowControlP95: p95('windowControl'),
+  }
+}
+try {
+  browser = await launchChrome()
+  log({
+    digest,
+    legacy: mixed ? baseline : null,
+    count,
+    half,
+    chrome: browser.version(),
+    id,
+    bytes: payload.length,
+    searchBudget,
+    transferBudget,
+  })
+  for (let i = 0; i < count; i += 4) {
+    members.push(
+      ...(await Promise.all(
+        Array.from({ length: Math.min(count - i, 4) }, (_, n) => prepare(i + n)),
+      )),
+    )
+    guard()
+  }
+  await join(members[0])
+  await publish(members[0].p, name, payload)
+  await publish(members[0].p, missing + '.txt', orphan)
+  await backup(members[half])
+  await backup(members[half + 1])
+  const off = members.at(-1)
+  await disable(off)
+  for (let i = 1; i < half; i += 4) {
+    await Promise.all(members.slice(i, Math.min(i + 4, half)).map(join))
+    guard()
+  }
+  await members[1].p.waitForSelector(row)
+  assert(members.slice(0, half).every((m) => m.dials > 0))
+  log({
+    before: count,
+    approvedCopies: 2,
+    off: 1,
+    cold: half - 3,
+    departing: half,
+    relay: { ...relay.counters },
+    ws: relay.bytes(),
+    udp: udp.bytes(),
+  })
+  relay.a.drop()
+  await Promise.all(members.slice(0, half).map((m) => m.p.context().close()))
+  assert.equal(browser.contexts().length, half)
+  await checkOff(off)
+  guard()
+  for (const m of members.slice(half + 2, -1)) {
+    await request(m, m.i !== count - 2)
+    guard()
+  }
+  // A missing book on the connected bus differs from a disconnected reader.
+  // Keep this negative control outside the scheduled cold request population.
+  const sample = jobs.find((r) => r.verified)
+  if (sample) {
+    const p = members[sample.i].p
+    await p.fill('#query', missing)
+    await p.press('#query', 'Enter')
+    await sleep(2000)
+    assert.equal(await p.locator('tr[data-id="' + orphanId + '"] .primary').count(), 0)
+    log({ orphan: 'no download action after 2s', excluded: true })
+  }
+  assert.deepEqual(errors, [])
+  assert.equal(off.dials, off.beforeOff)
+  const reachable = summary(jobs.filter((r) => r.reachable))
+  const isolated = summary(jobs.filter((r) => !r.reachable))
+  assert.equal(reachable.requests, half - 4)
+  assert.equal(isolated.requests, 1)
+  const targets = {
+    sha: reachable.verified / reachable.requests >= 0.95,
+    search: reachable.searchEndP95 < 2000,
+    control: reachable.controlP95 <= 32768,
+  }
+  log({
+    after: half,
+    reachable,
+    isolated,
+    all: summary(jobs),
+    targets,
+    relay: relay.counters,
+    ws: relay.bytes(),
+    udp: udp.bytes(),
+    dropped: udp.dropped,
+    errors,
+    off: true,
+  })
+  assert(targets.sha, 'reachable SHA completion below 95%')
+} finally {
+  await browser?.close()
+  relay.close()
+  udp.close()
+}
