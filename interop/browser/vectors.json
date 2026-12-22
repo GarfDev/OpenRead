@@ -191,6 +191,13 @@
     }
   ],
   "bulk": {
+    "action": "@_response",
+    "format": 2,
+    "wide": 1,
+    "transferId": 42,
+    "metadata": {
+      "r": "00000000-0000-4000-8000-000000000003"
+    },
     "offer": "0361405f726573706f6e736500000000000000000000000000000000000000000000002c0000002a40effe60000000007b2272223a2230303030303030302d303030302d343030302d383030302d303030303030303030303033227d",
     "accept": "03030000002a",
     "repeatByte": "61",
@@ -257,6 +264,39 @@
   "envelope": {
     "plain": "v=0\r\n",
     "aad": "offer|ELjtOsfeMO9gmqsJ6yuf|Ab0123456789",
-    "packed": "tIY6XVx5BghkyPgVBpBf-2nwiHUkE_n8_DsMcsnAth0t"
-  }
+    "packed": "tIY6XVx5BghkyPgVBpBf-2nwiHUkE_n8_DsMcsnAth0t",
+    "fieldName": "offer",
+    "senderPeerId": "ELjtOsfeMO9gmqsJ6yuf",
+    "offerId": "Ab0123456789",
+    "ivHex": "b4863a5d5c79060864c8f815"
+  },
+  "signaling": [
+    {
+      "fieldName": "offer",
+      "senderPeerId": "ELjtOsfeMO9gmqsJ6yuf",
+      "offerId": "Ab0123456789",
+      "ivHex": "1546e56ea1434109fc8327a3",
+      "plain": "v=0\r\no=- 123 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\na=group:BUNDLE 0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\nc=IN IP4 0.0.0.0\r\na=mid:0\r\na=ice-options:trickle\r\na=ice-ufrag:labA\r\na=ice-pwd:SampleOnlyIcePasswordA123\r\na=fingerprint:sha-256 54:B6:89:47:9F:4B:7A:53:4A:12:42:C0:97:2F:6C:FE:86:AB:83:7F:68:75:5D:5E:2C:51:BF:F6:AA:79:9E:A7\r\na=setup:actpass\r\na=sctp-port:5000\r\na=max-message-size:262144\r\n",
+      "aad": "offer|ELjtOsfeMO9gmqsJ6yuf|Ab0123456789",
+      "packed": "FUblbqFDQQn8gyejnSju_HnYVu4O9_JPIf4duven2Tq5mayrA31XFxh5vEGgrb0fTBfYdg8_QCHHGx1MXJOCLJGC2qULpKz2R8ReJWHRHGLxJhY7ctE8ZCOjIlYBlH2EQprWaBIEF1tWYpTMSiCaBg-kuq3yMfr4yr3-aqAAH1OTlTK4UItzLFh_ulpZNYGqvwv7A6K6G9ecOtO7flEYnAzSl13gwV3Nu9zzxpelap75aRvrggzY0WEE7SoYOzpOFNa2NTP-MCQcZJRi-ZlbRPr5gfrW6ZlewJo8ek6_QBST-R-9TERhmT6ielhhr9HLVgX4cw4zABnWIYSnq44ScIJZC5gJQdQevY_s9oaDalFcmitdkareM-0-T4VNhT8LCeasHe4pbsfCnQrd7VAcdNdLfplzVJjgNRp67Vh3bCtNUXD0Id0sS6r7Z4QkCK9EmiiP0Rjn5d4ynNwKUav4zOupJ8oiF-Kn59V1sNcPTv2o5Tw4or2h2Rt1yYW7rhapgbJzVbnhffJYz5ffTH4OW-_mu8r8XLHvWZsiDHs_0PYAluvp0-R5L_hhOQ"
+    },
+    {
+      "fieldName": "answer",
+      "senderPeerId": "XLfDgxrgbjVwxVoavu2x",
+      "offerId": "Ab0123456789",
+      "ivHex": "8447886a7c4bbb3e69699994",
+      "plain": "v=0\r\no=- 456 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\na=group:BUNDLE 0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\nc=IN IP4 0.0.0.0\r\na=mid:0\r\na=ice-options:trickle\r\na=ice-ufrag:labB\r\na=ice-pwd:SampleOnlyIcePasswordB123\r\na=fingerprint:sha-256 AD:01:0A:37:73:DA:F7:79:47:80:76:12:47:29:D7:04:84:FF:31:AD:8F:AB:3F:CD:27:11:83:45:13:27:2B:8D\r\na=setup:active\r\na=sctp-port:5000\r\na=max-message-size:262144\r\n",
+      "aad": "answer|XLfDgxrgbjVwxVoavu2x|Ab0123456789",
+      "packed": "hEeIanxLuz5paZmUadnoeKoDLCY1KyxcQHHlKDG7UsbsIXFgv4wsVXuDRvLEiCKh4PVArESHtO4WmTEfrOMfUQhyKkLhwgAKhiIXptf-JBzMYdkTtRXZsWSiP4R6rEH9X2lAf5j1_RLG1zFA5xdNQ34lZ0ksYKg42H05YDg3g8I5NDiF_qlqv6yeSS0DgUqgnoxSL-31qyo6Fxa_sHKEt2WMni8-gB8wQQIKRiXUlgNX1NMS8HqjpEBhYuA3cJdvCpla9hjc_8XgvmGxq0SElK5SSvwsnX-A886i5fT8hmm2PQiqBga5l1rtc3ul65kj1lwI-Jp5wYB7uDFfOKECGlXX6pURKijPoPoZvMCUfhFb9z9vH8aftBCn_15L04GiHPF6BAI6ND8YxpmD1Aupuql08t4qK6zAJ4gxH68hY6IYloAR8Kn2nnhuURShxi155KZDbbTTLHu1TYc7f-721ZFWmgt_XPurl3tpkW62UGJaBXxDZSTNiM2-Pe3oftenRSpxw4pgZdElBf0m_mLu1admGpi75FbGI9Ztp6R3GSGNihNHOAPtn17j"
+    },
+    {
+      "fieldName": "candidate",
+      "senderPeerId": "ELjtOsfeMO9gmqsJ6yuf",
+      "offerId": "Ab0123456789",
+      "ivHex": "1a98880a1da57b30a0dc8204",
+      "plain": "{\"candidate\":\"candidate:1 1 udp 2130706431 127.0.0.1 50000 typ host\",\"sdpMid\":\"0\",\"sdpMLineIndex\":0,\"usernameFragment\":\"labA\"}",
+      "aad": "candidate|ELjtOsfeMO9gmqsJ6yuf|Ab0123456789",
+      "packed": "GpiICh2lezCg3IIESlF3l8r7ny3I9hFF5CahOzPNsghvXkZ2jhzU-foqfs95j1siGLB3OXzRiEnOrhagcE4Lxb9i5jZovce9o0wGJWV_Cc5ez9FQQ7Hv5uDX8T71Y-mUytINaKx7VdXanhpDqJ31AbXgS4BMf97XlhZlMwC1Jh7Og3sSCcJgC2CCt7mWiLSusxgbtaqtzqwWTg"
+    }
+  ]
 }

@@ -24,11 +24,50 @@ test('room, inbox and ephemeral NIP-01 challenge at the fixture clock', () => {
   assert.equal(JSON.parse(v.hello.content).peerId, initiator)
   assert.equal(JSON.parse(v.answer.content).response, v.hello.id)
 })
-test('SDP field envelope', async () => {
-  const key = await crypto.subtle.importKey('raw', roomKey, 'AES-GCM', false, ['decrypt'])
-  const { packed, aad, plain } = v.envelope
-  assert.equal(aad, 'offer|' + initiator + '|Ab0123456789')
-  assert.equal(await unpack(key, 'offer', initiator, 'Ab0123456789', packed), plain)
+test('reproduce the SDP and trickle envelopes from their separate inputs', async () => {
+  const key = await crypto.subtle.importKey('raw', roomKey, 'AES-GCM', false, [
+    'encrypt',
+    'decrypt',
+  ])
+  const { offerId } = v.envelope
+  const [offer, answer, ice] = v.signaling
+  assert.deepEqual(
+    v.signaling.map((x) => [x.fieldName, x.senderPeerId]),
+    [
+      ['offer', initiator],
+      ['answer', responder],
+      ['candidate', initiator],
+    ],
+  )
+  for (const row of [v.envelope, ...v.signaling]) {
+    const { fieldName, senderPeerId, ivHex, plain } = row
+    assert.equal(row.offerId, offerId)
+    const iv = Buffer.from(ivHex, 'hex')
+    assert.equal(iv.length, 12)
+    const aad = [fieldName, senderPeerId, offerId].join('|')
+    assert.equal(aad, row.aad)
+    const cipher = await crypto.subtle.encrypt(
+      { name: 'AES-GCM', iv, additionalData: Buffer.from(aad) },
+      key,
+      Buffer.from(plain),
+    )
+    assert.equal(Buffer.concat([iv, Buffer.from(cipher)]).toString('base64url'), row.packed)
+    assert.equal(await unpack(key, fieldName, senderPeerId, offerId, row.packed), plain)
+  }
+  for (const [sdp, claims] of [
+    [offer.plain, one],
+    [answer.plain, two],
+  ]) {
+    const fingerprints = sdp
+      .split('\r\n')
+      .filter((line) => line.startsWith('a=fingerprint:'))
+      .map((line) => line.slice('a=fingerprint:'.length).trim().toLowerCase())
+    assert.deepEqual([...new Set(fingerprints)].sort(), claims.dtls)
+  }
+  const c = JSON.parse(ice.plain)
+  assert(offer.plain.includes('a=ice-ufrag:' + c.usernameFragment + '\r\n'))
+  assert(offer.plain.includes('a=mid:' + c.sdpMid + '\r\n'))
+  assert.equal(c.sdpMLineIndex, 0)
 })
 test('two endpoint IDs, two user IDs and four P-256 proofs', () => {
   assert(initiator < responder)

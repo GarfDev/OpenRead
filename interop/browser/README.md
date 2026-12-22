@@ -14,7 +14,7 @@ python3 -B conformance.py
 node --test conformance.mjs
 ```
 
-The Python checks reproduce and parse 16 inline frames, a two-chunk bulk transfer, the example file and withdrawal, malformed frame refusals and Vietnamese folding. Node checks topic derivation, signed messages at a fixed clock, the SDP envelope, endpoint and user IDs and both sides' proofs. These examples are deterministic. Live associations use new identities.
+The Python checks reproduce and parse 16 inline frames, every header and both chunks of a bulk transfer, the example file and withdrawal, malformed frame refusals and Vietnamese folding. Node checks topic derivation, signed messages at a fixed clock, the offer, answer and candidate envelopes in both directions, endpoint and user IDs and both sides' proofs. These examples are deterministic. Live associations use new identities.
 
 ## Local demonstration
 

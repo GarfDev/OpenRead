@@ -1,6 +1,7 @@
 """Offline direct application and action framing vectors. Run with python3 -B."""
 import hashlib
 import json
+import struct
 import unittest
 from pathlib import Path
 from reader import Frames, frame, manifest, summary, fold
@@ -40,15 +41,25 @@ class Conformance(unittest.TestCase):
         out = []
         parser = Frames(out.append)
         b = V['bulk']
-        request = V['inline'][7]['metadata']['r']
-        parser.receive(bytes.fromhex(b['offer']), request, b['count'])
-        self.assertEqual(out, [bytes.fromhex(b['accept'])])
-        for i, header in enumerate(b['chunkHeaders']):
-            n = min(65522, b['count'] - i * 65522)
-            result = parser.receive(bytes.fromhex(header + b['repeatByte'] * n))
+        meta = json.dumps(b['metadata'], separators=(',', ':')).encode()
+        offer = struct.pack('>BB32sHId', 3, 1 + 16 * b['format'] + 64 * b['wide'],
+                            b['action'].encode(), len(meta), b['transferId'], b['count']) + meta
+        self.assertEqual(offer.hex(), b['offer'])
+        parser.receive(offer, b['metadata']['r'], b['count'])
+        accept = struct.pack('>BBI', 3, 3, b['transferId'])
+        self.assertEqual(accept.hex(), b['accept'])
+        self.assertEqual(out, [accept])
+        stride = 65522 if b['wide'] else 16370
+        body = bytes.fromhex(b['repeatByte']) * b['count']
+        headers = []
+        for i, offset in enumerate(range(0, b['count'], stride)):
+            header = struct.pack('>BBId', 3, 2, b['transferId'], offset)
+            headers.append(header.hex())
+            result = parser.receive(header + body[offset:offset + stride])
             if i == 0:
                 self.assertIsNone(result)
-        self.assertEqual(result[:3], ('@_response', {'r': request}, 2))
+        self.assertEqual(headers, b['chunkHeaders'])
+        self.assertEqual(result[:3], (b['action'], b['metadata'], b['format']))
         self.assertEqual(hashlib.sha256(result[3]).hexdigest(), b['sha256'])
 
     def test_unsupported_frames(self):
