@@ -46,6 +46,9 @@ function join(config, id, changed) {
   const key = generateSecretKey()
   const live = new Set()
   const introduced = new Set()
+  // A wave of later joins can displace every early responder from the ring.
+  // Keep at most two startup paths eligible until the first listing arrives.
+  let early = new Set()
   const roster = new Map()
   const pending = new Map()
   const seen = new Map()
@@ -89,12 +92,21 @@ function join(config, id, changed) {
     const time = Date.now()
     if (!self || !roster.size) return
     const ring = expanded ? null : neighborIds(self, [...live, ...roster.keys()], live.size)
+    const startup = ring && time < joinedAt + 8000 && early
     let next,
       deferred = Infinity
+    let firstResponder
     for (const [peer, entry] of roster) {
       const requested = entry.signal && !entry.signal.aborted
       if (live.has(peer) || pending.has(peer)) continue
-      if (ring && !ring.has(peer) && !requested && (live.size || !entry.returned)) continue
+      if (
+        ring &&
+        !ring.has(peer) &&
+        !requested &&
+        (live.size || !entry.returned) &&
+        !(startup && startup.has(peer) && !entry.attempt)
+      )
+        continue
       if (![...entry.routes].some(([c, expiry]) => expiry > now() && online(c))) continue
       // Let a modern newcomer initiate. Otherwise every existing neighbor
       // can start an expensive inbound handshake for the same announcement.
@@ -105,8 +117,10 @@ function join(config, id, changed) {
       }
       if (requested) {
         next = entry
+        firstResponder = null
         break
       }
+      if (startup && !entry.attempt && startup.has(peer)) firstResponder ??= entry
       if (
         !next ||
         entry.attempt < next.attempt ||
@@ -114,6 +128,7 @@ function join(config, id, changed) {
       )
         next = entry
     }
+    next = firstResponder ?? next
     if (!next) {
       if (Number.isFinite(deferred)) {
         alarm = deferred
@@ -129,7 +144,11 @@ function join(config, id, changed) {
       if (expiry > now() && online(client)) client.forward(client.root, { peerId: next.peerId })
     lastDial = { peerId: next.peerId, attempt: time }
     nextDial =
-      time + Math.max(next.returned && !live.size ? 750 : 0, demandGap(pending.size, false))
+      time +
+      Math.max(
+        (next.returned || next.beacon) && !live.size ? 750 : 0,
+        demandGap(pending.size, false),
+      )
     wake()
   }
 
@@ -395,6 +414,10 @@ function join(config, id, changed) {
       }
     }
     client.delay = 1000
+    // A coalesced beacon can trail the first hello by five seconds.
+    // Peers we saw joining alongside us already compete on the normal ring.
+    if (!entry && early?.size < 2 && Date.now() < joinedAt + 6000 && (!root || msg.hello === false))
+      early.add(peer)
     if (!entry) {
       entry = { peerId: peer, key: event.pubkey, routes: new Map(), attempt: 0 }
       roster.set(peer, entry)
@@ -410,10 +433,15 @@ function join(config, id, changed) {
       entry.defer = 0
     } else if (msg.nonce?.startsWith('or1:') && entry.defer === undefined) {
       entry.defer = Date.now() + 2400 + Math.random() * 1200
+    } else if (msg.hello === true && entry.defer === undefined && live.size && !expanded) {
+      // A legacy newcomer also dials. Give it one setup window to avoid
+      // every established neighbor opening a connection at the same time.
+      entry.defer = Date.now() + 1100
     } else if (msg.hello === false && entry.defer === undefined) {
       // A periodic broadcast may beat a fresh directed reply by a few ms.
       // Give the latter one extra slot, without postponing a legacy-only
       // room on subsequent broadcasts or delaying explicit referrals.
+      entry.beacon = true
       entry.defer = joinedAt + 2 * demandStart
     }
     entry.routes.set(client, Math.max(entry.routes.get(client) ?? 0, event.created_at + 90))
@@ -526,7 +554,10 @@ function join(config, id, changed) {
     // A later idle ring dial can complete after the introduction delay.
     // Only a reciprocal reply demonstrates that this neighbor answers too.
     if (entry?.answered && !entry.returned) introduced.add(peerId)
-    if (initiated && !pending.size) {
+    if (expanded && live.size === 1 && !pending.size) {
+      // Incoming and legacy connections also need one catalog interval.
+      reschedule(Date.now() + firstCatalogWait)
+    } else if (initiated && !pending.size) {
       // Allow the first catalog to arrive before widening a cold search.
       const settle = entry?.returned && live.size === 1 ? Date.now() + firstCatalogWait : 0
       reschedule(Math.max(settle, lastDial.attempt + demandGap(0, true)))
@@ -607,6 +638,9 @@ function join(config, id, changed) {
       Object.fromEntries(clients.filter((c) => c.pipe?.socket).map((c) => [c.url, c.pipe.socket])),
     watchStops,
     publishStop,
+    listed: () => {
+      early = null
+    },
     self: () => self,
     prefer(peerId, signal) {
       // A referral only changes priority inside the existing presence roster.
@@ -651,6 +685,7 @@ export function createCommunity(candidatesChanged = () => {}) {
     watchStops: (callback) => current?.watchStops(callback) ?? (() => {}),
     publishStop: (event) => current?.publishStop(event) ?? false,
     getRelaySockets: () => current?.sockets() ?? {},
+    listed: () => current?.listed(),
     self: () => current?.self(),
     prefer: (peerId, signal) => current?.prefer(peerId, signal),
     expand: (value) => current?.expand(value),

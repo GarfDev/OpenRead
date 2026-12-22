@@ -97,7 +97,9 @@ export function createIndexPages({
     if (now !== second) {
       second = now
       peers.clear()
-      room = { frames: 48, answers: 32, probes: 18, checks: 64, seals: 12 }
+      room = conserving()
+        ? { frames: 24, answers: 16, probes: 9, checks: 32, seals: 10 }
+        : { frames: 48, answers: 32, probes: 18, checks: 64, seals: 12 }
     }
     const peer = peers.get(id) ?? { frames: 12, answers: 8, probes: 6, checks: 24, seals: 12 }
     if (room[kind] < cost || peer[kind] < cost) return false
@@ -118,21 +120,22 @@ export function createIndexPages({
     )
   }
 
-  // A fresh direct listing supersedes older hints even before the signed delta
-  // arrives. Keep an unchanged digest as a private delta base only.
+  function listed(current, { row }) {
+    const book = current.books?.get(row[0].id)
+    return book && JSON.stringify(summary(book)) === JSON.stringify(row[0])
+  }
   function matchesCatalog(page) {
     const current = direct.get(page.id)
-    if (!current) return true
-    return page.entries.every(({ row }) => {
-      const book = current.books?.get(row[0].id)
-      return book && JSON.stringify(summary(book)) === JSON.stringify(row[0])
-    })
+    return !current || page.entries.every((entry) => listed(current, entry))
   }
   function reconcile(peerId) {
     for (const [key, page] of cache) {
       if (peerId && page.id !== peerId) continue
       const current = direct.get(page.id)
-      if (!page.baseOnly && current?.providerKey === page.seal.pubkey && !matchesCatalog(page)) {
+      if (current?.providerKey === page.seal.pubkey && !matchesCatalog(page)) {
+        // A deletion delta contains no replacement rows. Keep the old seal
+        // and only unchanged listings privately until the new seal arrives.
+        page.entries = page.entries.filter((entry) => listed(current, entry) && allowed(entry))
         page.baseOnly = true
         const floor = floors.get(key)
         if (floor?.id === page.seal.id) floor.retired = true
@@ -399,6 +402,19 @@ export function createIndexPages({
       return
     }
     const { next, page } = result
+    // Charge the reconstructed page, including rows reused from a delta.
+    if (
+      size([
+        0,
+        page.seal,
+        page.generation,
+        page.slot,
+        page.hashes,
+        '',
+        page.entries.map((e) => e.row),
+      ]) > MAX_REPLY
+    )
+      return
     if (next && positions.size < 64) positions.set(id, next)
     else positions.delete(id)
     const key = scope(page)

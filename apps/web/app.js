@@ -1089,6 +1089,29 @@ function saveFile(id) {
   setTimeout(() => URL.revokeObjectURL(url), 30000)
 }
 
+function describeOrigin(id) {
+  const code = library.provenance(id)
+  const note = {
+    local: t(
+      'Local copy. File verified, book details unconfirmed.',
+      'Bản trên máy. Đã kiểm tra tệp, chưa xác nhận thông tin sách.',
+    ),
+    source: t(
+      'Details supplied by a source. Check the edition.',
+      'Thông tin do nguồn cung cấp. Hãy kiểm tra ấn bản.',
+    ),
+    different: t(
+      'Sources describe this file differently. Check the edition.',
+      'Các nguồn mô tả tệp này khác nhau. Hãy kiểm tra ấn bản.',
+    ),
+    offline: t(
+      'Last known details. Source offline.',
+      'Thông tin lần cuối. Nguồn đang ngoại tuyến.',
+    ),
+  }
+  text('descriptionSource', note[code])
+}
+
 function details(id) {
   const b = catalog.get(id),
     file = local.get(id)
@@ -1114,6 +1137,7 @@ function details(id) {
       t(' downloading', ' đang tải'),
   )
   text('hash', 'SHA-256 · ' + b.id)
+  describeOrigin(id)
   show('replicaOffer', !file && !replica && copies > 0)
   show('replicaStatus', !!replica)
   show('withdrawReplica', !!replica)

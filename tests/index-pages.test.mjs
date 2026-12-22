@@ -656,3 +656,104 @@ test('low resource mode bounds page work and trims an existing cache without gra
   connect(m, r)
   assert.deepEqual(await r.pages.lookup('Fixture'), [])
 })
+
+test('partitioned caches, reader restart, delayed withdrawal and expiry preserve the other issuer', async (t) => {
+  const { node, connect, disconnect, tick } = network(t)
+  const a = node('origin', grant, 1),
+    b = node('other', grant, 1)
+  const left = node('left', replica),
+    right = node('right', replica)
+  for (const mirror of [left, right]) {
+    connect(a, mirror)
+    connect(b, mirror)
+  }
+  await tick(500)
+  const original = a.proofs.get(digest(1))
+  for (const mirror of [left, right]) {
+    disconnect(a, mirror)
+    disconnect(b, mirror)
+  }
+  const stop = a.signer.stop(original)
+  a.items.clear()
+  a.proofs.clear()
+  const issuers = async (m) => (await m.pages.lookup(digest(1))).map((h) => h.peerId).sort()
+  const both = [a.id, b.id].sort()
+  assert.deepEqual(await issuers(left), both)
+  await tick(15000)
+  const restart = node('newcomer')
+  connect(left, restart)
+  assert.deepEqual(await issuers(restart), both)
+  assert(left.stops.notice(stop))
+  left.pages.changed()
+  await tick(500)
+  assert.deepEqual(await issuers(restart), [b.id])
+  assert.deepEqual(await issuers(right), both)
+  b.add(1)
+  for (const mirror of [left, right]) connect(b, mirror)
+  await tick(1000)
+  for (const mirror of [left, right]) disconnect(b, mirror)
+  await tick(42999)
+  assert.deepEqual(await issuers(right), both)
+  await tick(1)
+  assert.deepEqual(await issuers(right), [b.id])
+  connect(a, right)
+  const fresh = node('after')
+  connect(right, fresh)
+  await tick()
+  assert.deepEqual(await issuers(fresh), [b.id])
+  assert.deepEqual(await issuers(left), [b.id])
+})
+
+test('the room reduces its aggregate page work in conservation mode and resets on recovery', async (t) => {
+  const { node, connect, tick } = network(t)
+  const m = node('cache', replica)
+  const ids = Array.from({ length: 4 }, (_, i) => {
+    const p = node('visitor' + i)
+    connect(m, p)
+    return p.id
+  })
+  function accepted() {
+    let n = 0
+    for (const id of ids)
+      for (let i = 0; i < 12; i++)
+        if (m.actions.indexSync.allow({ peerId: id, kind: 'request', byteLength: 6 })) n++
+    return n
+  }
+  m.limited = true
+  assert.equal(accepted(), 24)
+  m.limited = false
+  await tick()
+  assert.equal(accepted(), 48)
+})
+
+test('portable full, inserted and removed index rows reconcile with the browser cache', async (t) => {
+  const { readFileSync } = await import('node:fs')
+  const { peer, full, add, drop } = JSON.parse(
+    readFileSync(new URL('../protocol/vectors/index-pages.json', import.meta.url)),
+  )
+  const { node, connect, tick } = network(t)
+  const a = node(peer, grant)
+  const mirror = node('cache', { cache: true })
+  connect(a, mirror)
+  const origin = mirror.direct.get(a.id)
+  origin.providerKey = full[1].pubkey
+  const first = full[6][0][0],
+    second = add[6][0][0]
+  let prior = ''
+  for (const response of [full, add, drop]) {
+    if (response === full) a.items.set(first.id, first)
+    if (response === add) a.items.set(second.id, second)
+    if (response === drop) a.items.delete(first.id)
+    const before = mirror.changes
+    mirror.intercept = ({ req }) => {
+      assert.deepEqual(req, [0, prior])
+      return structuredClone(response)
+    }
+    mirror.pages.changed()
+    await tick()
+    assert.equal(mirror.changes, before + 1)
+    prior = response[1].id
+    for (const book of [first, second])
+      assert.equal((await mirror.pages.lookup(book.id)).length, Number(a.items.has(book.id)))
+  }
+})

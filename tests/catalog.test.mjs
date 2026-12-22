@@ -219,3 +219,24 @@ test('ordering and short Vietnamese queries are independent of source arrival', 
     assert.equal(keys({ release: 'unknown', sort: 'size' }), 'd')
   }
 })
+
+test('metadata stays attributable to one listing when another renames or withdraws', () => {
+  const c = new Catalog()
+  const first = { ...book, title: 'Dế Mèn' }
+  const other = { ...book, name: 'Notes.txt', title: 'Different', edition: { author: 'Second' } }
+  const post = (key, item) => c.updateSource(key, item ? { books: new Map([[id, item]]) } : null)
+  post('a', first)
+  post('b', other)
+  assert.equal(first.edition, undefined)
+  assert.equal(c.books.get(id).title, 'Dế Mèn')
+  assert.equal(c.provenance(id), 'different')
+  post('a', null)
+  assert.equal(c.books.get(id).title, 'Different')
+  assert.equal(c.provenance(id), 'source')
+  post('b', null)
+  assert.equal(c.provenance(id), 'offline')
+  c.addVerified(first, file)
+  post('b', other)
+  assert.equal(c.provenance(id), 'local')
+  assert.equal(c.books.get(id).title, 'Dế Mèn')
+})

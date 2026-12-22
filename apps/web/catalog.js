@@ -2,6 +2,15 @@ import { searchTerms, searchText, bookTitle, byDate, inCategory } from './librar
 import { CHUNK, MAX_BOOKS, goodHash, sameListing, sameContent, snapshot, type } from './swarm.js'
 
 const MAX_OFFLINE_BOOKS = 500
+const sameDescription = (a, b) =>
+  a === b ||
+  (!!a &&
+    !!b &&
+    a.name === b.name &&
+    a.title === b.title &&
+    a.genre === b.genre &&
+    a.published === b.published &&
+    JSON.stringify(a.edition) === JSON.stringify(b.edition))
 
 // Own the local files and public source snapshots for one tab. Only complete,
 // explicitly selected copies are eligible for either announcement or upload.
@@ -88,17 +97,26 @@ export class Catalog {
           source?.books.has(id) ||
           source?.partial?.book.id === id ||
           this.local.has(id) ||
-          id === activeId ||
-          this.hasFullSource(id)
+          id === activeId
         )
           continue
+        const selected = this.books.get(id)
+        const remaining = this.fullSource(id)
+        if (remaining) {
+          if (
+            !sameDescription(selected, remaining) &&
+            sameDescription(selected, previous.books.get(id))
+          )
+            this.books.set(id, remaining)
+          continue
+        }
         if (previous.origin || previous.ephemeral) this.books.delete(id)
         else this.#offline.add(id)
       }
       while (this.#offline.size > MAX_OFFLINE_BOOKS) {
         const id = this.#offline.values().next().value
         this.#offline.delete(id)
-        if (id !== activeId && !this.local.has(id) && !this.hasFullSource(id)) this.books.delete(id)
+        if (id !== activeId && !this.local.has(id) && !this.fullSource(id)) this.books.delete(id)
       }
     }
     if (!source) return
@@ -109,9 +127,14 @@ export class Catalog {
   }
 
   hasFullSource(id) {
+    return !!this.fullSource(id)
+  }
+
+  fullSource(id) {
     const book = this.books.get(id)
     for (const source of this.sources.values()) {
-      if (sameListing(book, source.books.get(id))) return true
+      const item = source.books.get(id)
+      if (sameListing(book, item)) return item
     }
     return false
   }
@@ -119,27 +142,35 @@ export class Catalog {
   remember(book, activeId, previous) {
     this.#ordered = null
     const { id } = book
-    this.#offline.delete(id)
+    const offline = this.#offline.delete(id)
     if (this.local.has(id) || activeId === id) return
     const known = this.books.get(id)
-    if (sameListing(known, book)) {
-      // A rescan can change only the title, leaving the digest and filename intact.
-      if (previous && known.title === previous.title && known.name === book.name)
-        known.title = book.title
-      else known.title ||= book.title
+    if (!offline && sameListing(known, book)) {
+      // Keep a single complete description. Merging fields could attribute
+      // one source's author or edition to another source's title.
       if (
-        previous &&
-        known.name === book.name &&
-        JSON.stringify(known.edition) === JSON.stringify(previous.edition)
+        !sameDescription(known, book) &&
+        (sameDescription(known, previous) || (!known.title && book.title))
       )
-        known.edition = book.edition
-      else known.edition ||= book.edition
-      known.genre ||= book.genre
-      known.published ||= book.published
+        this.books.set(id, book)
       return
     }
-    if (known && this.hasFullSource(id)) return
+    if (!offline && known && this.fullSource(id)) return
     this.books.set(id, book)
+  }
+
+  provenance(id) {
+    if (this.local.has(id)) return 'local'
+    const book = this.books.get(id)
+    if (!book) return 'offline'
+    let matches = false
+    for (const source of this.sources.values()) {
+      const other = source.books.get(id)
+      if (!sameListing(book, other)) continue
+      if (!sameDescription(book, other)) return 'different'
+      matches = true
+    }
+    return matches ? 'source' : 'offline'
   }
 
   describe(book, { connected, activeId }) {

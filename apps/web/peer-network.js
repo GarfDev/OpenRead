@@ -173,6 +173,9 @@ export function createPeerNetwork({
     }, RECOVERY_MS)
   }
 
+  // A request function lives for one channel. Remember only the two masks,
+  // never a second copy of a peer's catalog.
+  const assigned = new WeakMap()
   function announce(target, assignmentsOnly = false) {
     if (!room) return
     const current = room
@@ -215,9 +218,20 @@ export function createPeerNetwork({
       if (target && target !== id) continue
       const message = volunteer && masks.has(id) ? { ...brief, shards: masks.get(id) } : brief
       if (volunteer && textMasks.has(id)) message.textShards = textMasks.get(id)
+      const prior = assigned.get(peer.request)
+      if (
+        assignmentsOnly &&
+        prior &&
+        prior.shards === message.shards &&
+        prior.textShards === message.textShards
+      )
+        continue
+      const sent = { shards: message.shards, textShards: message.textShards }
+      assigned.set(peer.request, sent)
       current.list
         .send(peer.compact !== false ? message : peer.largeFiles ? all : legacy, { target: id })
         .catch(() => {
+          if (assigned.get(peer.request) === sent) assigned.delete(peer.request)
           if (room === current) onSendError()
         })
     }
@@ -289,6 +303,9 @@ export function createPeerNetwork({
       const sent = new WeakMap()
       return (peer, target, mask, force) => {
         const previous = !force && sent.get(peer.request)
+        // A legacy peer already treats unknown coverage as searchable. Only
+        // omit the first empty bitmap. Always send later clears and resyncs.
+        if (!force && !previous && !peer.sparseMask && !mask.some(Boolean)) return
         if (previous && (previous === mask || previous.every((b, i) => b === mask[i]))) return
         sent.set(peer.request, mask)
         action.send(peer.sparseMask ? packMask(mask) : mask, { target }).catch(() => {
@@ -371,6 +388,7 @@ export function createPeerNetwork({
           }
         : readCatalog(state)
       if (!data?.books) return
+      if (data.books.size) community?.listed?.()
       const previous = direct.get(peerId)
       const largeFiles = state.largeFiles === true
       const accepts = compact && state.volunteer === true

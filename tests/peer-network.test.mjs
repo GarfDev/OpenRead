@@ -987,3 +987,64 @@ test('a volunteer advertises a smaller window on a paced link without changing f
   assert.equal(list.sent.data.items.length, 0)
   rtc.disconnect()
 })
+
+test('legacy routing omits empty startup masks but always clears a previously visible route', async (t) => {
+  const { rtc, rooms } = setup()
+  await rtc.connect()
+  t.after(() => rtc.disconnect())
+  const [room] = rooms
+  const wire = []
+  for (const kind of ['routing', 'textRouting'])
+    room.actions[kind].send = async (data) => wire.push(data)
+  room.join(peer)
+  const full = '1'.repeat(64)
+  const state = {
+    items: [],
+    volunteer: true,
+    indexVersion: 1,
+    textVersion: 1,
+    shards: full,
+    textShards: full,
+  }
+  room.actions.catalog.message(state, peer)
+  assert.equal(wire.length, 0)
+  room.actions.catalog.message({ ...state, items: [book] }, peer)
+  assert.equal(wire.length, 2)
+  room.actions.catalog.message(state, peer)
+  assert.equal(wire.length, 4)
+  assert(wire.slice(2).every((mask) => mask.length === 1024 && !mask.some(Boolean)))
+})
+
+test('membership changes notify only reassigned holders and explicit withdrawals still reach all peers', async (t) => {
+  const { rtc, rooms, catalog } = setup()
+  catalog.addVerified(book, file, { share: true })
+  await rtc.connect()
+  const [room] = rooms
+  const list = room.actions.catalog
+  const byTarget = new Map()
+  let messages = 0,
+    bytes = 0
+  list.send = async (data, { target }) => {
+    byTarget.set(target, data)
+    messages++
+    bytes += Buffer.byteLength(JSON.stringify(data))
+  }
+  const state = { items: [], volunteer: true, indexVersion: 1, textVersion: 1 }
+  const holders = Array.from({ length: 32 }, (_, i) => ({ peerId: 'holder' + i }))
+  for (const p of holders) {
+    room.join(p)
+    list.message(state, p)
+  }
+  t.diagnostic(JSON.stringify({ messages, bytes }))
+  assert(messages < 32 + (32 * 33) / 2)
+  for (const kind of ['shards', 'textShards']) {
+    for (let i = 0; i < 64; i++)
+      assert.equal([...byTarget.values()].filter((d) => d[kind]?.[i] === '1').length, 2)
+  }
+  const before = messages
+  catalog.setSharing(book.id, false)
+  rtc.announce()
+  assert.equal(messages, before + holders.length)
+  assert([...byTarget.values()].every((d) => !d.items.length))
+  rtc.disconnect()
+})
