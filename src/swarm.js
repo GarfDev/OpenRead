@@ -272,20 +272,25 @@ export async function receive(
   let count = done.reduce((sum, v) => sum + v, 0),
     complete = false
   async function fetchPiece({ index, pid }) {
+    const route = peers.get(pid)
+    const generation = repairs
     try {
       let data
       try {
         data = await request(pid, index, signal)
       } catch {
         signal.throwIfAborted()
-        retryAt.set(pid, Date.now() + retryMs)
+        if (!route?.retryPiece || generation === repairs) retryAt.set(pid, Date.now() + retryMs)
         return
       }
       if (!(await acceptPiece(job, index, data))) {
         // A ticket route may switch leaves. Do not permanently blacklist
         // every subsequent introduction after one corrupt reply.
-        const route = peers.get(pid)
-        if (route?.retryPiece && repairs++ < 2) {
+        // Up to four reads can return from a single failed ticket. Only
+        // its first failure may retire it or charge a replacement.
+        if (route?.retryPiece && generation !== repairs) return
+        if (route?.retryPiece && repairs < 2) {
+          repairs++
           route.retryPiece()
           if (waiting) retryAt.set(pid, Date.now() + 350)
         } else bad.add(pid)

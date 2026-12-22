@@ -228,3 +228,22 @@ test('a corrupt introduction can rotate leaves twice without accepting a bad pie
     assert.equal(switches, 2)
   }
 })
+
+test('four corrupt pieces in flight spend one ticket rotation', async () => {
+  let switches = 0
+  const source = {
+    books: new Map([[book.id, book]]),
+    retryPiece: () => switches++,
+    request: async (_, index) => {
+      if (switches) return part(index)
+      const data = part(index)
+      data[0] ^= 1
+      await new Promise((resolve) => setTimeout(resolve, 5 + index))
+      return data
+    },
+  }
+  const job = makeTransfer(book, false)
+  await receive(job, { peers: new Map([['discovery', source]]), progress: () => {} })
+  assert.equal(switches, 1)
+  assert.deepEqual(job.bytes, raw)
+})
