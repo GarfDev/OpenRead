@@ -14,6 +14,8 @@ assert(Number.isSafeInteger(n) && n >= 100)
 const legacy = process.argv.includes('--legacy')
 const pacing = await import('../src/neighbors.js')
 const adaptive = !legacy && !!pacing.demandGap
+const firstCatalogWaitMs =
+  adaptive && !process.argv.includes('--plain-schedule') ? (pacing.firstCatalogWait ?? 0) : 0
 const text = legacy ? null : await import('../src/text-index.js')
 const cpu = process.cpuUsage()
 const wall = () => Number(process.hrtime.bigint()) / 1e6
@@ -184,8 +186,9 @@ async function run(input, mode = 'warm') {
     // Known roster, no inbound offers. Each successful setup takes 20 ms.
     const initial = adaptive ? pacing.demandStart : 850
     const gap = adaptive ? pacing.demandGap(0, true) : 320
+    const extra = Math.max(0, 20 + firstCatalogWaitMs - gap)
     for (const [i, id] of order.entries()) {
-      clock = Math.max(clock, start + initial + 20 + i * gap)
+      clock = Math.max(clock, start + initial + 20 + i * gap + (i ? extra : 0))
       add(id)
       await client.search(query, signal, i ? 'resume' : 'new')
       if (found.size) break
@@ -276,6 +279,7 @@ async function suite(queries, mode) {
     usableMs: rows.some((r) => r.usableMs !== null)
       ? dist(rows.filter((r) => r.usableMs !== null).map((r) => r.usableMs))
       : null,
+    firstOver2s: sum((r) => Number(r.first.ms > 2000)),
     over2s: sum((r) => Number(r.usableMs > 2000)),
     lateExample: rows.find((r) => !r.first.hits && r.hits),
     sample: rows[0],
@@ -372,6 +376,7 @@ console.log(
     n,
     legacy,
     adaptive,
+    firstCatalogWaitMs,
     neighbors: order.length,
     providers: sources.size,
     books: books.length,

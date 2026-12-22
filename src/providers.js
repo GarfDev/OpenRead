@@ -323,14 +323,16 @@ export function createProviders({
         record.key !== key ||
         record.peerId !== peerId ||
         digest !== record.digest ||
-        !stops.permits(event, record) ||
-        visited.has(peerId)
+        !stops.permits(event, record)
       )
         continue
-      visited.add(peerId)
-      const attempt = AbortSignal.any([abort, AbortSignal.timeout(600)])
-      if (!(await reach(hint, attempt)) || attempt.aborted || !stops.permits(event, record))
-        continue
+      // Dial once per peer, but check every returned edition against the full query.
+      if (!visited.has(peerId)) {
+        visited.add(peerId)
+        const attempt = AbortSignal.any([abort, AbortSignal.timeout(600)])
+        if (!(await reach(hint, attempt)) || attempt.aborted || !stops.permits(event, record))
+          continue
+      }
       const p = direct.get(peerId)
       const item = p?.books.get(digest)
       if (

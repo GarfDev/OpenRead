@@ -161,12 +161,15 @@ export function createPeerNetwork({
     }, RECOVERY_MS)
   }
 
-  function announce(target) {
+  function announce(target, assignmentsOnly = false) {
     if (!room) return
     const current = room
     current.providers?.changed(!target)
     if (!direct.size) return
     const all = snapshot()
+    // Membership changes only redistribute existing listings. A reader with
+    // no shared files already sent its capabilities when the channel opened.
+    if (assignmentsOnly && !all.books.length && !all.extra.length) return
     // Clients predating large files reject an entire catalog containing one.
     const small = (book) => book.size <= LEGACY_FILE_BYTES
     const legacy = { ...all, books: all.books.filter(small), extra: all.extra.filter(small) }
@@ -263,8 +266,8 @@ export function createPeerNetwork({
         if (peer.volunteer) onVolunteers()
       })
       const sent = new WeakMap()
-      return (peer, target, mask) => {
-        const previous = sent.get(peer.request)
+      return (peer, target, mask, force) => {
+        const previous = !force && sent.get(peer.request)
         if (previous && (previous === mask || previous.every((b, i) => b === mask[i]))) return
         sent.set(peer.request, mask)
         action.send(peer.sparseMask ? packMask(mask) : mask, { target }).catch(() => {
@@ -276,18 +279,18 @@ export function createPeerNetwork({
     const sendText = routeAction('textRouting', 'textCoverage', 'textRouteKey')
     let textIndex = buildTextIndex([])
     let index = buildIndex([])
-    function publishRoutes(target) {
+    function publishRoutes(target, force = false) {
       if (!active() || !volunteer || !direct.size) return
       for (const [id, peer] of direct) {
         if ((target && id !== target) || !peer.indexed) continue
-        sendRouting(peer, id, index.coverage)
-        if (peer.textVersion) sendText(peer, id, textIndex.coverage)
+        sendRouting(peer, id, index.coverage, force)
+        if (peer.textVersion) sendText(peer, id, textIndex.coverage, force)
       }
     }
-    room.reindex = () => {
+    room.reindex = (force = false) => {
       index = buildIndex(volunteer ? direct : [])
       textIndex = buildTextIndex(volunteer ? direct : [])
-      publishRoutes()
+      publishRoutes(null, force)
     }
     if (community)
       room.providers = createProviders({
@@ -392,7 +395,8 @@ export function createPeerNetwork({
         ((indexed && !previous.indexed) || (textVersion && !previous.textVersion))
       )
         publishRoutes(peerId)
-      if (!!previous.indexed !== indexed || !!previous.textVersion !== textVersion) announce()
+      if (!!previous.indexed !== indexed || !!previous.textVersion !== textVersion)
+        announce(null, true)
       if (previous.volunteer && !accepts) room.discovery.withdraw(peerId)
       if (
         (accepts ? !sameRoute : previous.volunteer) ||
@@ -442,7 +446,7 @@ export function createPeerNetwork({
       onSource('peer:' + peerId, null)
       if (volunteer && (departed?.shards || departed?.textShards) && departed.books.size)
         room.reindex()
-      if (departed?.indexed) announce()
+      if (departed?.indexed) announce(null, true)
       if (departed?.volunteer) {
         room.discovery.withdraw(peerId)
         onVolunteers()
@@ -481,8 +485,10 @@ export function createPeerNetwork({
         room?.providers?.withdraw()
         room?.discovery.clearIncoming()
       }
-      room?.reindex()
+      // Peers discard routing hints while this tab is opted out. Restore the
+      // capability first, then resend even unchanged masks on the same channel.
       announce()
+      room?.reindex(volunteer)
     },
     lookupProviders(digest, signal) {
       return room?.providers?.lookup(digest, signal) ?? Promise.resolve(false)

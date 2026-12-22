@@ -20,6 +20,9 @@ export function idleTargets(preferred, connected) {
 // A connected outbound dial can release its own slot early while searching.
 // An offer, timeout or unrelated inbound join never earns that credit.
 export const demandStart = 350
+// Time for the first catalog after a signed reply. Subsequent healthy joins
+// use the normal gap. Never shorten the timeout of an outstanding offer.
+export const firstCatalogWait = 140
 export function demandGap(pending, joined) {
   return joined && !pending ? 64 : 160 * (1 + Math.sqrt(pending))
 }

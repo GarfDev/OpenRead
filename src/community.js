@@ -3,7 +3,7 @@ import { defaultRelayUrls } from 'trystero'
 import { finalizeEvent, generateSecretKey, verifyEvent } from 'nostr-tools/pure'
 import { stopKind, stopTags } from './listing-stops.js'
 import { relayWindow, relayBudget } from './relay-rotation.js'
-import { demandGap, demandStart, neighborIds } from './neighbors.js'
+import { demandGap, demandStart, firstCatalogWait, neighborIds } from './neighbors.js'
 
 // The Nostr room and directed topics must use the same kinds as Trystero 0.27.
 function kind(topic) {
@@ -55,6 +55,9 @@ function join(config, id, changed) {
     timer,
     nextDial = 0,
     lastDial,
+    idleAfter = 0,
+    answeredBy,
+    searchingSince,
     expanded = false,
     stopped = false
   const listeners = new Set()
@@ -87,19 +90,26 @@ function join(config, id, changed) {
       deferred = Infinity
     for (const [peer, entry] of roster) {
       const requested = entry.signal && !entry.signal.aborted
-      if (live.has(peer) || pending.has(peer) || (ring && !ring.has(peer) && !requested)) continue
+      if (live.has(peer) || pending.has(peer)) continue
+      if (ring && !ring.has(peer) && !requested && (live.size || !entry.returned)) continue
       if (![...entry.routes].some(([c, expiry]) => expiry > now() && online(c))) continue
       // Let a modern newcomer initiate. Otherwise every existing neighbor
       // can start an expensive inbound handshake for the same announcement.
-      if (!requested && entry.defer > time) {
-        deferred = Math.min(deferred, entry.defer)
+      const until = Math.max(entry.defer ?? 0, !expanded && live.size ? idleAfter : 0)
+      if (!requested && until > time) {
+        deferred = Math.min(deferred, until)
         continue
       }
       if (requested) {
         next = entry
         break
       }
-      if (!next || entry.attempt < next.attempt) next = entry
+      if (
+        !next ||
+        entry.attempt < next.attempt ||
+        (entry.attempt === next.attempt && entry.returned && !next.returned)
+      )
+        next = entry
     }
     if (!next) {
       if (Number.isFinite(deferred)) {
@@ -153,6 +163,13 @@ function join(config, id, changed) {
 
   function answer(client, event, peer) {
     if (client.answer || live.has(peer)) return
+    // Yield to a live return path, but keep a few independent replies on
+    // the first hello. A silent upstream must not cost a whole retry interval.
+    const following = answeredBy && live.has(answeredBy) && roster.get(answeredBy)?.returned
+    if (following) {
+      const fanout = roster.has(peer) ? 3 : 2
+      if (Math.random() * Math.max(4, roster.size) > fanout) return
+    }
     // Thin the reply burst in well-connected rooms. The signed hello still
     // enters our dial roster even if this particular response is skipped.
     if (live.size > 5 && Math.random() * live.size > 5) return
@@ -173,7 +190,7 @@ function join(config, id, changed) {
           if (client.sub === sub) client.answer = null
         }
       },
-      wait + 80 + Math.random() * 220,
+      wait + (following ? 320 : 80) + Math.random() * 220,
     )
   }
 
@@ -222,6 +239,7 @@ function join(config, id, changed) {
     clearTimeout(client.answer)
     client.reply = client.answer = client.sub = null
     client.challenges.clear()
+    client.heard = false
   }
 
   function subscribe(client) {
@@ -244,9 +262,9 @@ function join(config, id, changed) {
     // Both ids remain valid so a slow, still-fresh first reply can arrive.
     client.probe = setTimeout(
       () => {
-        if (online(client) && !live.size) announce(client, true)
+        if (online(client) && !live.size && (expanded || !roster.size)) announce(client, true)
       },
-      650 + Math.random() * 500,
+      450 + Math.random() * 250,
     )
   }
 
@@ -347,16 +365,36 @@ function join(config, id, changed) {
         (msg.nonce !== undefined && typeof msg.nonce !== 'string')
       )
         return
-      if (msg.nonce?.startsWith('or1:')) {
+      const modern = msg.nonce?.startsWith('or1:')
+      let broadcast = msg.hello === true || (msg.hello === undefined && !entry)
+      if (modern) {
         if (!msg.hello || !/^or1:[A-Za-z0-9]{24}$/.test(msg.nonce) || !fresh(event)) return
+        // A burst shares one ordinary presence update. Keep the signed
+        // response lane at one per second, including simultaneous arrivals.
+        broadcast = !entry && live.size > 0 && !!client.answer
         answer(client, event, peer)
-      } else if ((msg.hello === true || (msg.hello === undefined && !entry)) && !client.reply) {
+      }
+      if (broadcast && !client.reply) {
         const wait = Math.max(0, client.published + 5000 - Date.now())
         client.reply = setTimeout(() => announce(client, false), wait + 100 + Math.random() * 300)
       }
     }
     seen.set(event.id, event.created_at + 61)
-    clearTimeout(client.probe)
+    // Other newcomers can arrive together before any established peer replies.
+    if ((!root || !msg.hello) && !client.heard) {
+      client.heard = true
+      clearTimeout(client.probe)
+      // A response proves a return path only. Save the one retry for a
+      // still-unsatisfied search after the first catalog has had time to arrive.
+      if (client.challenges.size === 1) {
+        client.probe = setTimeout(
+          () => {
+            if (expanded && online(client)) announce(client, true)
+          },
+          Math.max(0, client.published + 1150 - Date.now()),
+        )
+      }
+    }
     client.delay = 1000
     if (!entry) {
       entry = { peerId: peer, key: event.pubkey, routes: new Map(), attempt: 0 }
@@ -389,7 +427,10 @@ function join(config, id, changed) {
     const failed = [...normal].some(
       (c) => c.pipe && (c.pipe.socket?.readyState > 1 || (!online(c) && time - c.started >= 2000)),
     )
-    const active = expanded || failed ? relayWindow(clients, time, true) : normal
+    // Bound a silent cold start to one wider sweep, then resume normal rotation.
+    const age = time - searchingSince
+    const extra = expanded && !live.size && age < 5000 ? Math.floor(age / 1000) : 0
+    const active = expanded || failed ? relayWindow(clients, time, true, extra) : normal
     for (const client of clients) {
       if (!client.root) continue
       if (!active.has(client)) {
@@ -464,9 +505,11 @@ function join(config, id, changed) {
     const initiated =
       lastDial?.peerId === peerId && pending.get(peerId) === lastDial.attempt + offerLease
     pending.delete(peerId)
+    if (initiated && roster.get(peerId)?.returned) answeredBy = peerId
     if (initiated && !pending.size) {
       // Allow the first catalog to arrive before widening a cold search.
-      const settle = roster.get(peerId)?.returned && live.size === 1 ? Date.now() + 470 : 0
+      const settle =
+        roster.get(peerId)?.returned && live.size === 1 ? Date.now() + firstCatalogWait : 0
       reschedule(Math.max(settle, lastDial.attempt + demandGap(0, true)))
     }
     changed()
@@ -474,6 +517,8 @@ function join(config, id, changed) {
   room.onPeerLeave(({ peerId }) => {
     if (stopped) return
     live.delete(peerId)
+    if (peerId === answeredBy) answeredBy = undefined
+    if (!live.size) idleAfter = 0
     roster.delete(peerId)
     wake()
     changed()
@@ -534,6 +579,10 @@ function join(config, id, changed) {
     expand(value) {
       if (expanded === value) return
       expanded = value
+      if (value) searchingSince = Date.now()
+      // A completed search can yield to the selected transfer. Idle peers
+      // joining a busy room must not postpone their first ring indefinitely.
+      else if (live.size) idleAfter = Date.now() + 3000
       rotate()
       if (!lastDial) reschedule(joinedAt + (expanded ? demandStart : 850))
       else if (!expanded) reschedule(nextDial)

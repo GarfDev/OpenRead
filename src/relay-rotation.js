@@ -1,9 +1,10 @@
 // Successive UTC slots share a relay. Clock skew changes the window, never
-// the approved set. Expand by one route during demand or a failed handoff.
-export function relayWindow(sorted, time, expand) {
+// the approved set. Start with one extra route on demand or failed handoff.
+// A still disconnected reader can try the remaining approved paths in stages.
+export function relayWindow(sorted, time, expand, extra = 0) {
   const slot = Math.floor(time / 5000)
   const active = new Set()
-  const width = Math.min(sorted.length, expand ? 3 : 2)
+  const width = Math.min(sorted.length, expand ? 3 + Math.max(0, Math.min(2, extra)) : 2)
   for (let i = 0; i < width; i++) active.add(sorted[(slot + i) % sorted.length])
   return active
 }

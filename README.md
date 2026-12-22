@@ -46,7 +46,7 @@ The [host integration test](tests/integration/host-test.mjs) starts loopback ser
 
 ## Discovery
 
-See [joining with an invitation](docs/usage.md#join-without-the-default-relays) and the [architecture review and acceptance criteria](docs/architecture-review.md).
+See [joining with an invitation](docs/usage.md#join-without-the-default-relays) and the [architecture review](docs/architecture-review.md). The [1.5 acceptance checklist](docs/acceptance-1.5.md) tracks local measurements and outstanding release gates.
 
 **Browser ↔ Rust.** Run `./host/target/release/openread-host --share ./public-books --p2p` with a dedicated directory of redistributable files. This makes the indexed files public even if the HTTP listener is on loopback. Both clients need v0.16.0 or later for search. With v0.16.1 on both ends, the standalone HTML also loads the catalog automatically over WebRTC. If the shared 32 MiB RTC metadata budget is exhausted, use search or add the HTTPS host to browse it in full.
 

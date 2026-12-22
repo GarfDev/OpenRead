@@ -87,7 +87,7 @@ export function createIndexPages({
   let serial = 0,
     timer,
     wake,
-    busy = false
+    activeLookup
   let second, room
   const closed = () => shutdown.signal.aborted
   const can = (right) => !closed() && settings()?.[right] === true
@@ -427,14 +427,15 @@ export function createIndexPages({
   }
 
   async function lookup(query, signal) {
-    if (!queryOK(query) || busy || closed() || signal?.aborted) return []
+    if (!queryOK(query) || (activeLookup && !activeLookup.aborted) || closed() || signal?.aborted)
+      return []
     prune()
-    busy = true
     const abort = AbortSignal.any([
       shutdown.signal,
       AbortSignal.timeout(1400),
       ...(signal ? [signal] : []),
     ])
+    activeLookup = abort
     const candidates = []
     function collect(page, from) {
       for (const e of page.entries)
@@ -471,7 +472,7 @@ export function createIndexPages({
       const order = new Set([...first.values(), ...hints.keys()])
       return [...order].slice(0, 6).map((k) => hints.get(k))
     } finally {
-      busy = false
+      if (activeLookup === abort) activeLookup = null
     }
   }
   return {

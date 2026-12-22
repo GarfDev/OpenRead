@@ -451,3 +451,43 @@ test('a signed newcomer has time to dial first, then the responder can repair a 
   await tick(0)
   assert.equal(dials().length, 1)
 })
+
+test('a cold search can reach both remaining approved relays before the next rotation', async (t) => {
+  const { net, tick, sockets } = await setup(t, urls)
+  net.expand(true)
+  await tick(0)
+  assert.equal(sockets.length, 3)
+  await tick(1000)
+  assert.equal(sockets.length, 4)
+  await tick(1000)
+  assert.deepEqual(
+    sockets.map((s) => s.url),
+    urls,
+  )
+  net.expand(false)
+  await tick(3000)
+  assert(sockets.filter((s) => s.readyState === 1).length < 5)
+})
+
+test('a return path alone does not consume the one retry for an unmet search', async (t) => {
+  const { net, sign, receive, events, tick } = await setup(t)
+  net.expand(true)
+  const hellos = () => events.filter((e) => JSON.parse(e.content).hello)
+  receive(sign({ peerId: ids[0], response: hellos()[0].id }, true))
+  await tick(800)
+  assert.equal(hellos().length, 1)
+  await tick(500)
+  assert.equal(hellos().length, 2)
+  await tick(3000)
+  assert.equal(hellos().length, 2)
+})
+
+test('meeting demand cancels the extra hello even with a fresh reply', async (t) => {
+  const { net, sign, receive, events, tick } = await setup(t)
+  net.expand(true)
+  receive(sign({ peerId: ids[0], response: events[0].id }, true))
+  await tick(800)
+  net.expand(false)
+  await tick(1000)
+  assert.equal(events.filter((e) => JSON.parse(e.content).hello).length, 1)
+})

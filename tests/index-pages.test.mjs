@@ -459,3 +459,25 @@ test('no signer or old session is required for safe startup and shutdown', async
   assert.deepEqual(await r.pages.lookup('Fixture'), [])
   assert.equal(wire.length, 1)
 })
+
+test('a new term can start in the same turn as a canceled page request', async (t) => {
+  const { node, connect, wire } = network(t)
+  const a = node('author', grant, 2)
+  const r = node('reader')
+  connect(a, r)
+  const ctrl = new AbortController()
+  const held = Promise.withResolvers()
+  r.intercept = () => held.promise
+  const old = r.pages.lookup('fixture1', ctrl.signal)
+  await new Promise((resolve) => setImmediate(resolve))
+  ctrl.abort()
+  r.intercept = null
+  const fresh = r.pages.lookup('fixture2')
+  held.resolve(wire[0].reply)
+  assert.deepEqual(await old, [])
+  assert.deepEqual(
+    (await fresh).map((h) => h.digest),
+    [digest(2)],
+  )
+  assert.equal(wire.length, 2)
+})

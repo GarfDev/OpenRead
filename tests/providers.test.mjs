@@ -1,6 +1,7 @@
 import { createListingStops } from '../src/listing-stops.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { createIndexPages } from '../src/index-pages.js'
 import { createProviders } from '../src/providers.js'
 import { createProviderSigner, readProvider } from '../src/provider-records.js'
 
@@ -74,6 +75,7 @@ function setup(t, settings) {
     sent,
     books,
     off,
+    actions,
     put: actions.providerPut,
     find: actions.providerGet,
   }
@@ -440,4 +442,57 @@ test('a stop and reapproval in one frame cannot reuse the withdrawn proof', (t) 
   const stops = setupReader(notices)
   assert(!stops.permits(old, readProvider(old)))
   assert(stops.permits(fresh, readProvider(fresh)))
+})
+
+test('one selective hint can cover multiple editions on the same live channel', async (t) => {
+  const { actions, direct, signer, directory, community } = setup(t, () => ({}))
+  const ids = [digest, 'b'.repeat(64)]
+  const books = ids.map((id, i) => ({
+    id,
+    size: 123,
+    name: 'Garden ' + (2021 + i) + '.txt',
+    parts: [id],
+  }))
+  const proofs = new Map(ids.map((id) => [id, signer.sign(id, true)]))
+  const serverActions = {}
+  const server = createIndexPages({
+    session: {
+      makeAction(name) {
+        return (serverActions[name] = {
+          onReceive() {},
+          onRequest(fn) {
+            this.respond = fn
+          },
+        })
+      },
+    },
+    direct: new Map([[self, { indexPages: 1 }]]),
+    settings: () => ({ publish: true, serve: true }),
+    self: () => origin,
+    proof: (id) => proofs.get(id),
+    signPage: signer.signPage,
+    permits: createListingStops().permits,
+    snapshot: () => ({ books, extra: [] }),
+  })
+  t.after(() => server.close())
+  direct.set(origin, {
+    ...direct.get(origin),
+    indexPages: 1,
+    pageSource: true,
+    pageServe: true,
+    books: new Map(books.map((b) => [b.id, b])),
+  })
+  community.prefer = assert.fail
+  let requests = 0
+  actions.indexFind.request = async (request) => {
+    requests++
+    assert.equal(request[0], 'garden')
+    return JSON.parse(
+      JSON.stringify(await serverActions.indexFind.respond(request, { peerId: self })),
+    )
+  }
+  const signal = new AbortController().signal
+  assert.equal(await directory.lookupPages('garden 2022', signal), true)
+  assert.equal(requests, 1)
+  assert.equal(await directory.lookupPages('garden 2023', signal), false)
 })

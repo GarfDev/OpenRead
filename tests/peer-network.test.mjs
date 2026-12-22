@@ -856,3 +856,58 @@ test('noisy catalogs cannot exhaust another source or the piece lane', async (t)
   assert(!check('other'))
   assert(piece.allow({ peerId: 'other', kind: 'request', byteLength: 80 }))
 })
+
+test('rejoining search republishes both unchanged route masks after the catalog', async () => {
+  const { rtc, rooms } = setup()
+  await rtc.connect()
+  const [room] = rooms
+  const sent = []
+  for (const name of ['routing', 'textRouting', 'catalog'])
+    room.actions[name].send = async () => sent.push(name)
+  room.join(peer)
+  const mask = '1'.repeat(64)
+  const state = {
+    items: [book],
+    volunteer: true,
+    indexVersion: 1,
+    textVersion: 1,
+    shards: mask,
+    textShards: mask,
+  }
+  room.actions.catalog.message(state, peer)
+  assert(sent.includes('routing') && sent.includes('textRouting'))
+  sent.length = 0
+  rtc.setVolunteer(false)
+  assert.deepEqual(sent, ['catalog'])
+  sent.length = 0
+  rtc.setVolunteer(true)
+  assert.deepEqual(sent, ['catalog', 'routing', 'textRouting'])
+  room.actions.catalog.message(state, peer)
+  assert.equal(sent.length, 3)
+  rtc.disconnect()
+})
+
+test('empty readers skip assignment-only updates and still send their first listing', async () => {
+  const { rtc, rooms, catalog } = setup()
+  await rtc.connect()
+  const [room] = rooms
+  const list = room.actions.catalog
+  let sends = 0
+  list.send = async (data) => {
+    sends++
+    list.sent = data
+  }
+  room.join(peer)
+  const capable = { items: [], volunteer: true, indexVersion: 1, textVersion: 1 }
+  list.message(capable, peer)
+  assert.equal(sends, 1)
+  catalog.addVerified(book, file, { share: true })
+  rtc.announce()
+  assert.equal(sends, 2)
+  assert.equal(list.sent.items[0].id, book.id)
+  assert(list.sent.shards && list.sent.textShards)
+  catalog.setSharing(book.id, false)
+  rtc.announce()
+  assert.deepEqual(list.sent.items, [])
+  rtc.disconnect()
+})
