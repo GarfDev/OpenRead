@@ -1,11 +1,13 @@
-# OpenRead wire protocol v3
+# OpenRead peer protocols
+
+[Unified Peer Protocol 1](protocol/unified.md) adds direct `lookup` when the serving endpoint advertises numeric `upp: 1`. Existing clients continue to use their original binding.
 
 ## Implement a compatible peer
 
 Start with the [standalone specifications and test vectors](protocol/README.md). This guide connects those contracts to the reference implementations and their optional features.
 
 - **Browser reader.** Follow the normative [application profile](protocol/browser-wire.md) and [signaling, channel and frame binding](protocol/browser-transport.md). Check your bytes against the [fixtures](protocol/vectors/browser.json) before trying the [standalone consumer](interop/browser/README.md).
-- **Native host reader.** Use the separate [host wire v1](protocol/host-wire.md). Its catalog and request envelopes differ from browser room v3. The [JavaScript SDK](packages/sdk-js/README.md) implements discovery, negotiation, ping, search and verified download. Run `node --test packages/sdk-js/conformance.test.mjs` offline. The [independent client](tests/integration/independent.mjs) and [RTC reader](tests/fixtures/independent-rtc.mjs) exercise a real Rust host without the SDK. Run only in a loopback sandbox with `OPENREAD_HOST` pointing to the test binary.
+- **Native host reader.** Use the separate [host wire v1](protocol/host-wire.md). Its catalog and request envelopes differ from browser room v3. The [JavaScript SDK](packages/sdk-js/README.md) implements discovery, negotiation, ping, search and verified download. Run `node --test packages/sdk-js/conformance.test.mjs` offline. The [independent client](tests/integration/independent.mjs) and [RTC reader](interop/browser/native.mjs) exercise a real Rust host without the SDK. Run only in a loopback sandbox with `OPENREAD_HOST` pointing to the test binary.
 - **Optional extensions.** This guide describes the broader client, including introductions, page exchange and replication. The direct reader does not require them.
 
 Choose by wire identifier and negotiated capabilities. Application release numbers are independent of these contracts.

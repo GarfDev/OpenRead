@@ -4,7 +4,8 @@ import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { once } from 'node:events'
-import { readFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { mkdtemp, writeFile, unlink, rm, readFile } from 'node:fs/promises'
 import { createInterface } from 'node:readline'
 import { dirname, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -12,6 +13,9 @@ import { verifyEvent } from 'nostr-tools/pure'
 import { chromium } from 'playwright-core'
 import { WebSocketServer } from 'ws'
 
+const native = process.argv[2] === '--native'
+const expected = process.env.EXPECT_LOOKUP || 'lookup'
+const isbn = '9780306406157'
 const html = resolve(process.argv[2] || 'OpenRead.html')
 const reader = process.argv[3]
   ? resolve(process.argv[3])
@@ -41,14 +45,37 @@ relay.on('connection', (s) => {
     for (const peer of relay.clients)
       if (peer !== s) {
         for (const [subscription, filters] of peer.subs) {
-          if (filters.some((r) => r.kinds.includes(arg.kind) && r['#x'].includes(arg.tags[0][1])))
+          if (
+            filters.some(
+              (r) =>
+                r.kinds.includes(arg.kind) &&
+                arg.tags.some(([tag, value]) => r['#' + tag]?.includes(value)),
+            )
+          )
             peer.send(JSON.stringify(['EVENT', subscription, arg]))
         }
       }
   })
 })
-let browser, child
-try {
+let browser, child, dir, host
+async function nativePublisher() {
+  dir = await mkdtemp(resolve(tmpdir(), 'openread-upp-'))
+  await writeFile(resolve(dir, name), data)
+  await writeFile(
+    resolve(dir, 'openread.json'),
+    JSON.stringify({ [name]: { title: 'Vườn độc lập', isbn: '0-306-40615-2' } }),
+  )
+  const bin = resolve(process.env.OPENREAD_HOST || 'apps/host/target/debug/openread-host')
+  console.log('Host SHA-256', hash(await readFile(bin)))
+  host = spawn(
+    bin,
+    ['--share', dir, '--listen', '127.0.0.1:0', '--relay', url, '--p2p', '--scan-seconds', '2'],
+    { stdio: 'ignore' },
+  )
+  await once(host, 'spawn')
+  return () => unlink(resolve(dir, name))
+}
+async function webPublisher() {
   console.log('Publisher SHA-256', hash(await readFile(html)))
   browser = await chromium.launch({
     channel: 'chrome',
@@ -88,12 +115,37 @@ try {
   await p.click('#add')
   await p.setInputFiles('#file', { name, mimeType: 'text/plain', buffer: data })
   await p.fill('#bookTitle', 'Vườn độc lập')
+  await p.locator('#bookIsbn').evaluate((input) => {
+    const details = input.closest('details')
+    if (details) details.open = true
+  })
+  await p.fill('#bookIsbn', '0-306-40615-2')
   assert(!(await p.isChecked('#rights')) && !(await p.isChecked('#remember')))
   await p.check('#rights')
   await p.click('#publish')
   const title = p.locator('#rows tr[data-id="' + id + '"] .title')
   await title.waitFor()
-  child = spawn('python3', ['-BI', reader, url + '/reader', query, '--fetch', '--watch'], {
+  return async () => {
+    await title.click()
+    assert.equal(await p.textContent('#toggle'), 'Stop seeding')
+    await p.click('#toggle')
+    await p.waitForSelector('#details', { state: 'hidden' })
+  }
+}
+try {
+  const withdraw = await (native ? nativePublisher() : webPublisher())
+  const args = [
+    native ? url : url + '/reader',
+    query,
+    '--fetch',
+    '--watch',
+    '--isbn',
+    isbn,
+    '--expect',
+    expected,
+  ]
+  if (native) args.push('--native')
+  child = spawn('python3', ['-BI', reader, ...args], {
     cwd: dirname(reader),
     stdio: ['ignore', 'pipe', 'inherit'],
   })
@@ -104,19 +156,26 @@ try {
     const msg = JSON.parse(line)
     if (!count++) {
       assert.deepEqual(msg, { verified: id, size: data.length, pieces: 3, hits: 1 })
-      await title.click()
-      assert.equal(await p.textContent('#toggle'), 'Stop seeding')
-      await p.click('#toggle')
-      await p.waitForSelector('#details', { state: 'hidden' })
+      await withdraw()
     } else assert.deepEqual(msg, { withdrawn: id, refused: ['manifest', 'piece'] })
   }
   assert.deepEqual(await exit, [0, null])
   assert.equal(count, 2)
   assert.deepEqual(errors, [])
   assert(frames > 2)
-  console.log('PASS', browser.version(), frames, 'signed relay events, no HTTP, no relay markers')
+  console.log(
+    'PASS',
+    browser?.version() || 'Rust',
+    frames,
+    'signed relay events, no HTTP, no relay markers',
+  )
 } finally {
   if (child && child.exitCode === null) child.kill()
+  if (host?.pid && host.exitCode === null && host.signalCode === null) {
+    host.kill()
+    await once(host, 'exit')
+  }
+  if (dir) await rm(dir, { force: true, recursive: true })
   await browser?.close()
   for (const socket of relay.clients) socket.terminate()
   relay.close()

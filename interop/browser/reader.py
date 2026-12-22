@@ -1,4 +1,4 @@
-"""Read-only browser profile consumer, Python 3.9+, synthetic loopback use only."""
+"""Read-only unified peer consumer, Python 3.9+, synthetic loopback use only."""
 import argparse
 import base64
 import hashlib
@@ -113,6 +113,11 @@ class Unavailable(Exception):
     pass
 
 
+def browser_operation(offer):
+    version = offer.get('upp')
+    return 'lookup' if type(version) in (int, float) and version == 1 else 'find'
+
+
 class Reader:
     def __init__(self, proc):
         self.proc = proc
@@ -125,11 +130,11 @@ class Reader:
         self.proc.stdin.write(base64.b64encode(buf) + b'\n')
         self.proc.stdin.flush()
 
-    def line(self, until):
+    def line(self, until, limit=90000):
         left = until - time.monotonic()
         if left <= 0 or not select.select([self.proc.stdout], [], [], left)[0]:
             raise TimeoutError('peer timeout')
-        line = self.proc.stdout.readline(90000)
+        line = self.proc.stdout.readline(limit)
         check(line.endswith(b'\n'), 'carrier closed')
         return line.strip()
 
@@ -148,6 +153,7 @@ class Reader:
                 values = {summary(x) for x in items}
                 check(len({x[0] for x in values}) == len(items))
                 self.items = values
+                self.upp = browser_operation(result) == 'lookup'
                 self.volunteer = result.get('volunteer') is True
                 check(not pin or pin in values, 'listing changed')
             elif tag == '@_leave':
@@ -162,55 +168,112 @@ class Reader:
                 return result
 
     def ask(self, tag, obj, pin=None):
-        if tag == 'find':
+        if tag in ('find', 'lookup'):
             check(self.volunteer, 'search unavailable')
             time.sleep(max(0, self.last + .31 - time.monotonic()))
         rid = str(uuid.uuid4())
         self.send(frame(tag, 0 if tag == 'manifest' else 1, obj, {'r': rid}))
-        limit = {'piece': PIECE, 'manifest': 98304, 'find': 32768}[tag]
-        value = self.wait(lambda: False, 4 if tag == 'find' else 12, rid, limit, pin)
-        if tag == 'find':
+        limit = {'piece': PIECE, 'manifest': 98304, 'find': 32768, 'lookup': 32768}[tag]
+        value = self.wait(lambda: False, 4 if tag in ('find', 'lookup') else 12, rid, limit, pin)
+        if tag in ('find', 'lookup'):
             self.last = time.monotonic()
             check(isinstance(value, list) and len(value) <= 20)
         return value
 
-    def run(self, query, watch):
+    def start(self):
         check(self.line(time.monotonic() + 30) == b'READY')
         self.send(frame('catalog', 1, dict(books=[], items=[], largeFiles=True, wanted='')))
         self.wait(lambda: self.items is not None)
-        check(3 <= len(query) <= 192)
-        found = self.ask('find', dict(query=query, leaf=True))
-        matches = []
-        for item in found:
-            key = summary(item)
-            fields = [item['name'], item.get('title', ''), item.get('edition', {}).get('author', '')]
-            text = fold('\n'.join(fields))
-            if key in self.items and all(q in text for q in fold(query).split()):
-                matches.append(key)
-        check(len(matches) == 1, 'expected one direct matching TXT listing')
-        pin = matches[0]
-        digest, size, _ = pin
-        parts = manifest(self.ask('manifest', digest, pin), pin)
-        print('Direct find matched. Manifest piece count', len(parts), file=sys.stderr)
-        content = bytearray()
-        for i, expected in enumerate(parts):
-            chunk = self.ask('piece', dict(id=digest, index=i), pin)
-            check(len(chunk) == min(PIECE, size - len(content)))
-            check(hashlib.sha256(chunk).hexdigest() == expected)
-            content.extend(chunk)
-            print('Verified piece', i, len(chunk), 'B', file=sys.stderr)
-        check(len(content) == size and hashlib.sha256(content).hexdigest() == digest)
-        print(json.dumps(dict(verified=digest, size=size, pieces=len(parts), hits=len(matches))), flush=True)
-        if watch:
-            self.wait(lambda: all(x[0] != digest for x in self.items), 15)
-            check(self.ask('find', dict(query=query, leaf=True)) == [])
-            for action, obj in [('manifest', digest), ('piece', dict(id=digest, index=0))]:
-                try:
-                    self.ask(action, obj)
-                except Unavailable:
-                    continue
-                raise ValueError('unexpected result after withdrawal')
-            print(json.dumps(dict(withdrawn=digest, refused=['manifest','piece'])), flush=True)
+
+    def lookup(self, query):
+        if self.upp:
+            return self.ask('lookup', dict(query=query))
+        return self.ask('find', dict(query=query, leaf=True))
+
+    def withdrawal(self, digest):
+        self.wait(lambda: all(x[0] != digest for x in self.items), 15)
+
+
+class Native(Reader):
+    """Same application operations. A native peer uses revision polling instead of pushes."""
+    def start(self):
+        caps = json.loads(self.line(time.monotonic() + 35))
+        self.upp = caps.get('upp') is True
+        self.legacy = 'search2' if caps.get('textSearch') is True else 'search'
+        self.revision = self.ask('ping', {})
+        check(HEX.fullmatch(self.revision))
+
+    def ask(self, tag, obj, pin=None):
+        if tag == 'manifest':
+            obj = dict(id=obj)
+        self.proc.stdin.write(serialize(dict(op=tag, params=obj)) + b'\n')
+        self.proc.stdin.flush()
+        result = json.loads(self.line(time.monotonic() + 13, 360000))
+        if result is None:
+            raise Unavailable('request refused')
+        return base64.b64decode(result, validate=True) if tag == 'piece' else result
+
+    def lookup(self, query):
+        rows = self.ask('lookup' if self.upp else self.legacy, dict(query=query))
+        check(isinstance(rows, list) and len(rows) <= 50)
+        return rows
+
+    def withdrawal(self, digest):
+        until = time.monotonic() + 15
+        while time.monotonic() < until:
+            time.sleep(1)
+            rev = self.ask('ping', {})
+            if HEX.fullmatch(rev) and rev != self.revision:
+                return
+        raise TimeoutError('no catalog revision')
+
+
+def run(peer, query, watch, isbn=None, expected=None):
+    peer.start()
+    mode = 'lookup' if peer.upp else getattr(peer, 'legacy', 'find')
+    print('Selected', mode, file=sys.stderr)
+    if expected:
+        check(mode == expected, 'unexpected negotiated operation')
+    check(3 <= len(query) <= 192 and query.strip())
+    found = peer.lookup(query)
+    matches = []
+    for item in found:
+        key = summary(item)
+        fields = [item['name'], item.get('title', ''), item.get('edition', {}).get('author', '')]
+        text = fold('\n'.join(fields))
+        if (peer.items is None or key in peer.items) and all(q in text for q in fold(query).split()):
+            matches.append(key)
+    check(len(matches) == 1, 'expected one direct matching TXT listing')
+    pin = matches[0]
+    digest, size, _ = pin
+    if isbn:
+        check(re.fullmatch(r'97[89][0-9]{10}', isbn))
+        check(any(summary(row) == pin and row.get('edition', {}).get('isbn') == isbn
+                  for row in peer.lookup(isbn)), 'edition mismatch')
+        print('Title and ISBN agree', file=sys.stderr)
+    parts = manifest(peer.ask('manifest', digest, pin), pin)
+    print('Direct listing matched. Manifest piece count', len(parts), file=sys.stderr)
+    content = bytearray()
+    for i, expected in enumerate(parts):
+        chunk = peer.ask('piece', dict(id=digest, index=i), pin)
+        check(len(chunk) == min(PIECE, size - len(content)))
+        check(hashlib.sha256(chunk).hexdigest() == expected)
+        content.extend(chunk)
+        print('Verified piece', i, len(chunk), 'B', file=sys.stderr)
+    check(len(content) == size and hashlib.sha256(content).hexdigest() == digest)
+    print(json.dumps(dict(verified=digest, size=size, pieces=len(parts), hits=len(matches))), flush=True)
+    if watch:
+        peer.withdrawal(digest)
+        check(peer.lookup(query) == [])
+        if isbn:
+            check(peer.lookup(isbn) == [])
+        for action, obj in [('manifest', digest), ('piece', dict(id=digest, index=0))]:
+            try:
+                peer.ask(action, obj)
+            except Unavailable:
+                continue
+            raise ValueError('unexpected result after withdrawal')
+        print(json.dumps(dict(withdrawn=digest, refused=['manifest','piece'])), flush=True)
 
 
 if __name__ == '__main__':
@@ -219,11 +282,15 @@ if __name__ == '__main__':
     cli.add_argument('query')
     cli.add_argument('--fetch', required=True, action='store_true')
     cli.add_argument('--watch', action='store_true')
+    cli.add_argument('--native', action='store_true')
+    cli.add_argument('--isbn')
+    cli.add_argument('--expect', choices=('lookup', 'find', 'search2', 'search'))
     args = cli.parse_args()
-    child = subprocess.Popen(['node', str(Path(__file__).with_name('transport.mjs')), args.relay],
+    bridge = 'native-transport.mjs' if args.native else 'transport.mjs'
+    child = subprocess.Popen(['node', str(Path(__file__).with_name(bridge)), args.relay],
                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0)
     try:
-        Reader(child).run(args.query, args.watch)
+        run((Native if args.native else Reader)(child), args.query, args.watch, args.isbn, args.expect)
     finally:
         child.stdin.close()
         try:

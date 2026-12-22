@@ -153,6 +153,7 @@ enum Request {
     Presence { seq: u32 },
     Catalog { seq: u32, page: usize },
     Search { seq: u32, query: String },
+    Lookup { seq: u32, query: String },
     Search2 { seq: u32, query: String },
     Manifest { seq: u32, id: String },
     Piece { seq: u32, id: String, index: usize },
@@ -185,7 +186,7 @@ async fn respond(host: &Host, signer: &Signer, channel: &dyn DataChannel) -> Opt
             return None;
         }
         let request = serde_json::from_slice(&msg.data).ok()?;
-        let text_search = matches!(request, Request::Search2 { .. });
+        let text_search = matches!(request, Request::Search2 { .. } | Request::Lookup { .. });
         let (seq, data) = match request {
             Request::Presence { seq } => {
                 let data = if Instant::now() >= next_sample {
@@ -200,7 +201,9 @@ async fn respond(host: &Host, signer: &Signer, channel: &dyn DataChannel) -> Opt
             Request::Routing { seq } => (seq, Some(host.routing(false).await)),
             Request::Routing2 { seq } => (seq, Some(host.routing(true).await)),
             Request::Catalog { seq, page } => (seq, host.rtc_page(page).await),
-            Request::Search { seq, query } | Request::Search2 { seq, query } => {
+            Request::Search { seq, query }
+            | Request::Search2 { seq, query }
+            | Request::Lookup { seq, query } => {
                 searches += 1;
                 (
                     seq,
@@ -312,7 +315,7 @@ mod tests {
             let catalog = Host::new(books, None).unwrap();
             let signer = Signer::for_test();
             let read = async {
-                for (seq, op) in [(1u32, "search"), (2, "search2")] {
+                for (seq, op) in [(1u32, "search"), (2, "search2"), (3, "lookup")] {
                     let request = serde_json::json!({"op":op,"seq":seq,"query":"dao txt"});
                     dc.send_text(&request.to_string()).await.unwrap();
                     let msg = loop {

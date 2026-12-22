@@ -5,6 +5,7 @@ import { finalizeEvent, generateSecretKey, getPublicKey } from 'nostr-tools/pure
 import { v2 } from 'nostr-tools/nip44'
 import { connect, createReader, openAnswer, readSignal, topic } from './index.js'
 import { parseManifest } from './reader.js'
+import unified from '../../protocol/vectors/unified.json' with { type: 'json' }
 import vectors from '../../protocol/vectors/host.json' with { type: 'json' }
 
 const { summary, parts } = vectors
@@ -273,4 +274,14 @@ test('a pinned piece requires a valid zero-based index, exact final length and m
   const stale = reader.piece(pinned, 0)
   push(frame(2, 2))
   await assert.rejects(stale, /Unavailable/)
+})
+
+test('select UPP per session and retain the two previous native search bindings', async () => {
+  for (const { offer: caps, native: op } of unified.cases) {
+    const { reader, push, sent } = setup(caps)
+    const rows = reader.search('Vườn')
+    assert.deepEqual(sent[0], { op, seq: 1, query: 'vườn' })
+    push(frame(1, 1, '[]'))
+    assert.deepEqual(await rows, [])
+  }
 })

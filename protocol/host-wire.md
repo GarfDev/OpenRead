@@ -1,5 +1,7 @@
 # OpenRead native host RTC wire v1
 
+[Unified Peer Protocol 1](unified.md) adds direct `lookup` when the serving endpoint advertises numeric `upp: 1`. Existing clients continue to use their original binding.
+
 A reader can discover a Rust host, search it and retrieve one verified file without a website, HTTP catalog, browser room or shared identity. This document specifies the interoperable subset and the current optional extensions. It uses NIP-01 events, NIP-44 v2 encryption and one WebRTC data channel. No OpenRead runtime is required by the reader.
 
 ## Version and trust boundary

@@ -188,7 +188,7 @@ export function createPeerNetwork({
         ...(settings().serve && { pageServe: true }),
       }),
       items: [...all.books, ...all.extra].map(summary),
-      ...(volunteer ? { volunteer: true, indexVersion: 1, textVersion: 1 } : {}),
+      ...(volunteer ? { volunteer: true, upp: 1, indexVersion: 1, textVersion: 1 } : {}),
     }
     for (const [id, peer] of direct) {
       if (target && target !== id) continue

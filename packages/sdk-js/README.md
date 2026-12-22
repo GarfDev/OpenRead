@@ -1,5 +1,7 @@
 # Native RTC reader
 
+[Unified Peer Protocol 1](../../protocol/unified.md) adds direct `lookup` when the serving endpoint advertises numeric `upp: 1`. Existing clients continue to use their original binding.
+
 For browser builds, bundle [index.js](index.js) and [reader.js](reader.js) with `nostr-tools` 2.26.1. The reader uses the platform's WebSocket, WebRTC and Web Crypto implementations. No registry publication or OpenRead UI is required. See the [wire specification](../../protocol/host-wire.md).
 
 ## Standalone checkout

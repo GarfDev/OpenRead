@@ -60,6 +60,7 @@ export function parseManifest(value, id) {
 
 // One request in flight. Unknown sequences, framing errors and timeouts end this session.
 export function createReader(channel, capabilities = {}, disconnect = () => {}) {
+  const upp = capabilities.upp === 1
   const textSearch = capabilities.textSearch === 1
   let seq = 0,
     pending,
@@ -120,8 +121,8 @@ export function createReader(channel, capabilities = {}, disconnect = () => {}) 
           else resolve(buffer.subarray(0, used))
         },
       }
-      // Use one sliding window for all operations, including both search variants.
-      const kind = op === 'search2' ? 'search' : op
+      // Use one sliding window for all operations, including all search variants.
+      const kind = op === 'lookup' || op === 'search2' ? 'search' : op
       const limitPerSecond = kind === 'search' ? 6 : kind === 'manifest' ? 8 : 256
       function send() {
         const now = performance.now()
@@ -157,6 +158,7 @@ export function createReader(channel, capabilities = {}, disconnect = () => {}) 
     return part
   }
   return {
+    upp,
     textSearch,
     close: () => close(),
     async ping() {
@@ -169,7 +171,13 @@ export function createReader(channel, capabilities = {}, disconnect = () => {}) 
       query = query.trim().toLowerCase()
       const n = [...query].length
       if (n < 3 || n > 192 || /[\x00-\x1f\x7f-\x9f]/.test(query)) throw Error('Invalid query')
-      const op = textSearch && !legacy && !isDigest(query) ? 'search2' : 'search'
+      const op = legacy
+        ? 'search'
+        : upp
+          ? 'lookup'
+          : textSearch && !isDigest(query)
+            ? 'search2'
+            : 'search'
       const rows = JSON.parse(decoder.decode(await request(op, { query })))
       if (!Array.isArray(rows) || rows.length > 50) throw Error('Invalid results')
       const books = rows.map(summary)

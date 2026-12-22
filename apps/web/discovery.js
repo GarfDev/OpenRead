@@ -65,6 +65,7 @@ export function createDiscovery({
   lookup,
   textPage,
 }) {
+  const directLookup = request(session, 'lookup', 1536, 32 * 1024)
   const find = request(session, 'find', 1536, 32 * 1024)
   const textFind = request(session, 'textFind', 1536, 32 * 1024)
   const intro = request(session, 'intro', 256, 128)
@@ -283,7 +284,10 @@ export function createDiscovery({
     const page = textPage(term, peerId, after)
     return { items: page.items.map(summary), after: page.after }
   })
-  find.onRequest(async ({ query, leaf } = {}, { peerId }) => {
+  // Both spellings of direct search spend the same per-channel allowance.
+  directLookup.onRequest((data, { peerId }) => answerLookup(data?.query, true, peerId))
+  find.onRequest((data, { peerId }) => answerLookup(data?.query, data?.leaf, peerId))
+  async function answerLookup(query, leaf, peerId) {
     if (
       typeof query !== 'string' ||
       query.length > 384 ||
@@ -299,7 +303,7 @@ export function createDiscovery({
         .slice(0, LIMIT)
         .map(summary)
     return lookup(query, peerId, LIMIT)
-  })
+  }
   intro.onRequest(async ({ id, leaf } = {}, { peerId, signal }) => {
     if (!goodHash(id) || typeof leaf !== 'boolean' || !budget(peerId, 'intro'))
       throw Error('Introduction unavailable')

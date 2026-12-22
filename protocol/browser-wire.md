@@ -1,5 +1,7 @@
 # OpenRead direct browser peer protocol
 
+[Unified Peer Protocol 1](unified.md) adds direct `lookup` when the serving endpoint advertises numeric `upp: 1`. Existing clients continue to use their original binding.
+
 This document defines the **direct reader profile**. A reader can enter an existing public-format room through an agreed relay, search a willing publisher, fetch verified bytes and observe withdrawal. It needs no catalog server, host API, OpenRead code, Trystero installation or SDK. Implement both the application rules below and [the WebRTC binding](browser-transport.md) to talk to existing browsers. The [fixtures](vectors/browser.json) are normative byte examples.
 
 “Must” marks a requirement. “May” marks an option. Document conformance as a direct reader. There is no on-wire registration or profile string. Cross-peer routing, introductions, page replication, provider records, partial seeding, private rooms and the native RTC service are distinct optional profiles. A direct reader cannot claim network-wide search.

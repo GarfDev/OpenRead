@@ -55,7 +55,10 @@ function observe() {
   const parse = JSON.parse
   JSON.parse = (...args) => {
     const value = parse(...args)
-    if (value?.offer && typeof value.sdp === 'string') audit.negotiated.push(value.textSearch)
+    if (value?.offer && typeof value.sdp === 'string')
+      audit.negotiated.push(
+        value.upp === 1 ? 'lookup' : value.textSearch === 1 ? 'search2' : 'search',
+      )
     return value
   }
   const proto = globalThis.RTCPeerConnection.prototype
@@ -81,7 +84,7 @@ function observe() {
         event.stopImmediatePropagation()
         audit.catalog++
       }
-      if (request?.op === 'search2') {
+      if (request?.op === audit.negotiated[0]) {
         // This one-book response fits in a single final frame.
         const rows = parse(new TextDecoder().decode(new Uint8Array(event.data, 5)))
         audit.replies.push({
@@ -131,7 +134,8 @@ try {
   await page.waitForFunction(() => globalThis.audit.catalog > 0)
   const row = page.locator('tr[data-id="' + id + '"]')
   assert.equal(await row.count(), 0)
-  assert.deepEqual(await page.evaluate(() => globalThis.audit.negotiated), [1])
+  const op = process.env.EXPECT_LOOKUP || 'lookup'
+  assert.deepEqual(await page.evaluate(() => globalThis.audit.negotiated), [op])
   console.log('PASS textSearch=1, catalog withheld, no synced match')
 
   for (const [input, wire, hit] of [
@@ -145,18 +149,18 @@ try {
     await page.fill('#query', input)
     await page.waitForFunction((query) => {
       const { calls, replies } = globalThis.audit
-      const call = calls.find((c) => c.op === 'search2' && c.query === query)
+      const call = calls.find((c) => c.op === globalThis.audit.negotiated[0] && c.query === query)
       return call && replies.some((r) => r.seq === call.seq)
     }, wire)
     const { calls, replies } = await page.evaluate(() => globalThis.audit)
-    const { seq } = calls.find((c) => c.op === 'search2' && c.query === wire)
+    const { seq } = calls.find((c) => c.op === op && c.query === wire)
     assert.deepEqual(
       replies.find((r) => r.seq === seq),
       { seq, flag: 1, ids: hit ? [id] : [] },
     )
     await row.waitFor({ state: hit ? 'visible' : 'detached' })
     if (hit) assert.match(await row.textContent(), /Rust WebRTC/)
-    console.log('PASS search2', JSON.stringify(wire), 'hits', Number(hit))
+    console.log('PASS', op, JSON.stringify(wire), 'hits', Number(hit))
   }
 
   await row.locator('.primary').click()

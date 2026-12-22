@@ -10,7 +10,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { verifyEvent } from 'nostr-tools/pure'
 import { chromium } from 'playwright-core'
 import { WebSocketServer } from 'ws'
-import { connect, refused } from '../fixtures/independent-rtc.mjs'
+import { connect, refused } from '../../interop/browser/native.mjs'
 
 const hash = (b) => createHash('sha256').update(b).digest('hex')
 const query = 'orchard' + randomUUID().slice(0, 8)

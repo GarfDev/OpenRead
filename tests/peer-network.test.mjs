@@ -81,6 +81,7 @@ test('a WebRTC source satisfies the scheduler directly with target, deadline and
       wanted: '',
       largeFiles: true,
       volunteer: true,
+      upp: 1,
       indexVersion: 1,
       textVersion: 1,
     },
@@ -909,5 +910,24 @@ test('empty readers skip assignment-only updates and still send their first list
   catalog.setSharing(book.id, false)
   rtc.announce()
   assert.deepEqual(list.sent.items, [])
+  rtc.disconnect()
+})
+
+test('UPP lookup is direct, shares the find window and follows volunteering', async () => {
+  const { rtc, catalog, rooms } = setup()
+  catalog.addVerified(book, file)
+  catalog.setSharing(book.id, true)
+  await rtc.connect()
+  const [room] = rooms
+  room.join(peer)
+  const { catalog: list, lookup, find } = room.actions
+  assert.equal(list.sent.data.upp, 1)
+  const query = 'test'
+  assert.equal((await lookup.respond({ query }, peer))[0].id, book.id)
+  assert.deepEqual(await find.respond({ query, leaf: true }, peer), [])
+  rtc.setVolunteer(false)
+  assert.equal(list.sent.data.upp, undefined)
+  room.join({ peerId: 'b' })
+  assert.deepEqual(await lookup.respond({ query }, { peerId: 'b' }), [])
   rtc.disconnect()
 })

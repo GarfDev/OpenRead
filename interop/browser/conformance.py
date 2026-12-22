@@ -4,13 +4,19 @@ import json
 import struct
 import unittest
 from pathlib import Path
-from reader import Frames, frame, manifest, summary, fold
+from reader import browser_operation, Frames, frame, manifest, summary, fold
 
 FIXTURE = Path(__file__).resolve().parents[2] / 'protocol' / 'vectors' / 'browser.json'
 V = json.loads(FIXTURE.read_text(encoding='utf8'))
 
 
 class Conformance(unittest.TestCase):
+    def test_unified(self):
+        profile = json.loads(FIXTURE.with_name('unified.json').read_text(encoding='utf8'))
+        self.assertEqual(fold(profile['title']), profile['query'])
+        for case in profile['cases']:
+            self.assertEqual(browser_operation(case['offer']), case['room'])
+
     def test_transcript(self):
         parser = Frames(self.fail)
         for x in V['inline']:

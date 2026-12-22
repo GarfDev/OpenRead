@@ -36,7 +36,7 @@ export async function connect(page, relay) {
     socket.send(JSON.stringify(['REQ', 'presence', { kinds: [20744], '#t': [topic] }]))
     const presence = await receive(socket, 'presence', 20744, ['t', topic])
     assert.equal(presence.content, '')
-    console.log('PASS signed 20744, fresh session')
+    console.error('PASS signed 20744, fresh session')
     const shared = v2.utils.getConversationKey(secret, presence.pubkey)
     const sdp = await page.evaluate(async (label) => {
       const pc = new globalThis.RTCPeerConnection({ iceServers: [] })
@@ -109,8 +109,8 @@ export async function connect(page, relay) {
       const routing = execFileSync('/sbin/route', ['-n', 'get', ip], { encoding: 'utf8' })
       assert(/interface:\s+lo0\b/.test(routing), 'expected a loopback route')
     }
-    console.log('PASS signed 20745/20746, NIP-44 v2, offer ID, ordered RTC via loopback')
-    return { textSearch: message.textSearch === 1, request: requests(page) }
+    console.error('PASS signed 20745/20746, NIP-44 v2, offer ID, ordered RTC via loopback')
+    return { upp: message.upp === 1, textSearch: message.textSearch === 1, request: requests(page) }
   } finally {
     socket.close()
   }

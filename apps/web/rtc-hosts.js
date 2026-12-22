@@ -157,7 +157,7 @@ export async function rtcCatalog(call, revision, progress, reserve = () => true)
   return snapshot.books
 }
 
-function sourceFor(key, call, update, sync, progress, pool, routingOp, textSearch) {
+function sourceFor(key, call, update, sync, progress, pool, routingOp, searchOp) {
   let complete,
     latest,
     running = false,
@@ -166,7 +166,7 @@ function sourceFor(key, call, update, sync, progress, pool, routingOp, textSearc
     required = 0
 
   const lookup = async (query, signal) => {
-    const op = textSearch && !goodHash(query) ? 'search2' : 'search'
+    const op = searchOp === 'search2' && goodHash(query) ? 'search' : searchOp
     const result = await call(op, { query }, signal)
     const books = readSummaries(JSON.parse(decoder.decode(result)))
     if (
@@ -303,7 +303,7 @@ function connect(
     offer,
     supportsCatalog = false,
     supportsPresence = false,
-    textSearch = false,
+    searchOp = 'search',
     routingOp,
     nextSample = 0,
     closed = false
@@ -348,7 +348,7 @@ function connect(
       },
       pool,
       routingOp,
-      textSearch,
+      searchOp,
     )
     let pending = false
     const ping = async () => {
@@ -406,7 +406,7 @@ function connect(
         (data.sdp.match(/^a=candidate:/gm)?.length ?? 0) > 32
       )
         return
-      textSearch = data.textSearch === 1
+      searchOp = data.upp === 1 ? 'lookup' : data.textSearch === 1 ? 'search2' : 'search'
       supportsCatalog = data.catalog === true
       supportsPresence = data.presence === true
       if (data.routing === 1) routingOp = data.routingCompact === 1 ? 'routing2' : 'routing'

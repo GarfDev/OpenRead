@@ -138,9 +138,9 @@ try {
   assert.equal(data.length, bytes.length)
   assert.deepEqual(calls, [
     'ping',
-    'search2',
+    reader.upp ? 'lookup' : 'search2',
     'search',
-    'search2',
+    reader.upp ? 'lookup' : 'search2',
     'manifest',
     'piece',
     'piece',

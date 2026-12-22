@@ -1,4 +1,6 @@
-# A direct browser reader without the product SDK
+# One Python reader for browser and native sources
+
+[Unified Peer Protocol 1](../../protocol/unified.md) adds direct `lookup` when the serving endpoint advertises numeric `upp: 1`. Existing clients continue to use their original binding.
 
 To implement your own reader, use just the [application contract](../../protocol/browser-wire.md), [transport binding](../../protocol/browser-transport.md) and [vectors](../../protocol/vectors/browser.json). No Rust service, account, catalog server or specific relay operator is required. Two endpoints still need an approved common rendezvous and a working ICE path.
 
@@ -38,3 +40,16 @@ The publisher must permit direct queries and list one matching ASCII-named TXT f
 The demo intentionally supports one candidate, a single relay, a short setup window and no retransmission after a failed session. It is a direct-profile example. It does not implement multi-hop lookup, private rooms, TURN, index replication or all file formats. Real networks may need STUN or separately approved TURN. The local test cannot establish WAN reachability, resistance to abuse or behavior under load.
 
 The expected result for the synthetic book is 524325 bytes in three pieces with SHA-256 `171929fc88d817ab5cdbecbfdbb3545d2575b33144c1cec0afaf9c3bb28e0656`, followed by a withdrawal receipt for the same ID. Only the publisher harness knows the expected file before the exchange.
+
+## One reader, two carriers
+
+From the repository root under loopback isolation, with local dependencies installed and the standalone HTML and native binary built, run
+
+```sh
+node interop/browser/publisher-test.mjs OpenRead.html
+node interop/browser/publisher-test.mjs --native
+```
+
+The second test accepts an absolute OPENREAD_HOST binary path. Both use the same Python application logic, synthetic file, title, ISBN-10 metadata and ISBN-13 query. Only the native run starts a host. Use EXPECT_LOOKUP=find for an older browser or EXPECT_LOOKUP=search2 for an older host supporting text search. The switches assert the observed negotiation. They do not force an operation.
+
+To consume a native source directly use `python3 -BI reader.py "ws://127.0.0.1:${PORT}" "vuon doc lap" --native --isbn 9780306406157 --fetch --watch`. The native bridge verifies signed signaling, uses a blank Chrome data channel and maps replies to JSON lines. The native reader waits for a revision change and rechecks the query. It does not require a pushed browser snapshot. Neither path uses HTTP for discovery or file data.

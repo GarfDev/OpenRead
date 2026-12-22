@@ -1,5 +1,7 @@
 # OpenRead protocol
 
+[Unified Peer Protocol 1](unified.md) adds direct `lookup` when the serving endpoint advertises numeric `upp: 1`. Existing clients continue to use their original binding.
+
 Implementations choose a wire contract by peer type and negotiate capabilities at runtime. Application release numbers do not select a wire format.
 
 | Peer        | Contract                                                                       | Interoperability examples                                         |

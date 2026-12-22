@@ -1,0 +1,14 @@
+{
+  "query": "vuon doc lap",
+  "title": "Vườn độc lập",
+  "isbn10": "0-306-40615-2",
+  "isbn13": "9780306406157",
+  "cases": [
+    { "offer": { "upp": 1, "textSearch": 1 }, "room": "lookup", "native": "lookup" },
+    { "offer": { "upp": 2, "textSearch": 1 }, "room": "find", "native": "search2" },
+    { "offer": { "upp": true }, "room": "find", "native": "search" },
+    { "offer": { "upp": "1" }, "room": "find", "native": "search" },
+    { "offer": { "textSearch": 1 }, "room": "find", "native": "search2" },
+    { "offer": {}, "room": "find", "native": "search" }
+  ]
+}
