@@ -217,6 +217,59 @@ mod tests {
         }
     }
 
+    // Batches bound peak memory. This measures catalog lookup only, not a
+    // single resident two-million-row database or network convergence.
+    #[test]
+    #[ignore = "opt-in multilingual coverage across twenty local catalogs"]
+    fn multilingual_catalogs() {
+        let begin = std::time::Instant::now();
+        let mut timings = Vec::new();
+        for shard in 0..20 {
+            let rows = (0..100_000).map(|i| {
+                let id = shard * 100_000 + i;
+                let (title, edition) = match i % 4 {
+                    0 => ("vườn độc lập", "nguyễn ngọc vi"),
+                    1 => ("the garden", "orchard en"),
+                    2 => ("図書館", "東京 ja"),
+                    _ => ("bibliothèque", "jardin fr"),
+                };
+                let isbn = if i == 0 { " 9780306406157" } else { "" };
+                (
+                    "entry.txt",
+                    Some(format!("{title} {id:07}")),
+                    Some(format!("{edition}{isbn}")),
+                )
+            });
+            let index = SearchIndex::build(rows).unwrap();
+            for (i, words) in [
+                "vuon nguyen vi",
+                "garden orchard en",
+                "図書館 東京 ja",
+                "bibliothèque fr",
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                for offset in [0, 40008, 99996] {
+                    let pos = i + offset;
+                    let query = format!("{words} {:07}", shard * 100_000 + pos);
+                    let start = std::time::Instant::now();
+                    assert_eq!(index.find(&query, 50, true).unwrap(), [pos]);
+                    timings.push(start.elapsed());
+                }
+            }
+            assert_eq!(index.find("0-306-40615-2", 50, true).unwrap(), [0]);
+            assert!(index.find("missing-entry", 50, true).unwrap().is_empty());
+        }
+        timings.sort();
+        println!(
+            "20 x 100000 titles, {} hits, 20 ISBN matches and 20 misses, hit p95 {:?}, workload {:?}",
+            timings.len(),
+            timings[227],
+            begin.elapsed()
+        );
+    }
+
     #[test]
     #[ignore = "opt-in performance check with one million synthetic titles"]
     fn million_titles() {
