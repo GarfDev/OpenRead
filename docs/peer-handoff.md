@@ -67,3 +67,79 @@ The clean `92a856b` export retained 207/207 tracked files after formatting check
 The debug macOS arm64 Rust host built offline with the locked dependencies and embedded the exact 675,530-byte HTML once. Its local SHA-256 was `80c2625461fa1b60b1df3f9b0f2616104221cd8a1d826be9a8f9ff978c46746b`. The existing Python reader found the same title and ISBN, verified three pieces and 524,325 bytes, then observed withdrawal and refusal of manifest and piece requests. Both mixed-source cases (`--paired` and `--paired --alternate` in the [provider instructions](../interop/browser/README.md#standalone-provider-and-mixed-sources)) used two pieces from the browser and one from the other binding. After the browser withdrew, Rust in the first run and the separate Node source in the second each supplied all three pieces, yielding SHA-256 `171929fc88d817ab5cdbecbfdbb3545d2575b33144c1cec0afaf9c3bb28e0656` in each case.
 
 The [ledger](peer-ledger.md) counts only the scoped local checks. No independent security approval, wide-area performance, physical device diversity, outside authorship or completed long-running study follows from this run. The existing study remains separate.
+
+## Mixed startup comparison
+
+On the unchanged reader at `deab8a2`, two diagnostic runs showed reader 8 initiating a connection to the only signed responder at 341 and 344 ms. Peer 7 running 1.0.1 independently sent a directed ping at 455 and 454 ms, before announcing itself. Both responders had the file. The second pair carried setup traffic even though one copy sufficed. These diagnostic runs used extra signaling logs and are excluded from both measured arms.
+
+Waiting until 550 ms from join for a lone signed responder still gave two double connections in six reachable requests. In `627328f`, the first inbound ping or offer also gets one 300 ms window for a catalog to arrive before an ordinary outbound dial. Inbound processing and explicit referrals continue immediately. This can delay a useful second source. If the query is still unresolved, the reader now makes the first scheduled signed retry at 15 s on an approved relay even with an active neighbor. Subsequent retries still require disconnection. No legacy wire changes.
+
+Chrome 159.0.8154.113, loopback only, no Rust host. Each row pools three 12→6 runs. Each run left two approved copies, one Off profile, two reachable cold readers and one isolated reader. Mixed rooms used one current and one 1.0.1 cold reader. The measured app changed for all current participants. Each row had 6/6 correct SHA-256 downloads of 68,510 bytes, zero reachable misses and three expected isolated timeouts. Each run also checked a connected missing title separately and kept Off. Nearest-rank p95 is the maximum at these sample sizes.
+
+| Room and build | Two pairs | ≤32 KiB | Reader p95 B | Group p95 B | Enter to result p95 ms | Join to SHA p95 ms |
+| -------------- | --------: | ------: | -----------: | ----------: | ---------------------: | -----------------: |
+| Mixed, deab8a2 |       2/6 |     0/6 |       57,339 |      76,746 |                    790 |              1,034 |
+| Mixed, 627328f |       0/6 |     1/6 |       42,195 |      69,848 |                    832 |              1,061 |
+| Same, deab8a2  |       0/6 |     6/6 |       31,356 |      45,924 |                    792 |              1,078 |
+| Same, 627328f  |       0/6 |     6/6 |       31,412 |      46,465 |                    786 |              1,041 |
+
+These are reachable request windows. Reader and group costs count WS and UDP, subtracting the file once per verified download. The group includes concurrent traffic from other profiles. Isolated requests spent 3,595 B per reader with no payload and ran to the 10 s search deadline. Including them gives 6/9 verified in each arm.
+
+| Room and build | Six readers B | Six group windows B | Nine group windows B | Nine group p95 B | Gross group B before departures → end, summed over three runs |
+| -------------- | ------------: | ------------------: | -------------------: | ---------------: | ------------------------------------------------------------: |
+| Mixed, deab8a2 |       275,920 |             392,459 |              828,996 |          165,837 |                                         3,358,268 → 4,920,647 |
+| Mixed, 627328f |       233,032 |             352,759 |              877,664 |          187,702 |                                         2,080,084 → 3,646,348 |
+| Same, deab8a2  |       185,798 |             246,441 |              617,163 |          133,146 |                                         1,827,354 → 3,048,562 |
+| Same, 627328f  |       187,344 |             256,465 |              621,044 |          126,847 |                                         1,715,657 → 2,913,983 |
+
+Gross counters include payloads and work outside timed queries. The mixed room saved 42,888 B across reachable readers, while isolated group windows grew from 436,537 to 524,905 B. There is no demonstrated reduction across all nine windows. Timing, background traffic and which source answers vary. The older 57,440 B observation and 100→50 run remain separate.
+
+In the mixed room the three current readers went from 57,339 to 38,314 B p95. The unchanged 1.0.1 readers went from 42,118 to 42,195 B. Even with one pair, the latter maximum comprised 7,965 B WS, 15,809 B application control (10,600 B of routing actions) and 18,421 B other UDP. All three legacy readers used at least 41,777 B. These observed costs exceed the budget and do not establish a protocol minimum.
+
+**Recovery.** With one connected neighbor holding an unrelated title, restoring the other route nine seconds into a search previously left the query pending through a further 20 s timeout on the intermediate inbound-window build. The final reader found the item after 16,327 ms with a current neighbor and 15,823 ms with a legacy neighbor, including the outage. After that neighbor left, both runs verified 336,000 bytes and observed withdrawal from one source to zero. A separate ten-profile Search more test verified 16,777,223 bytes during departure, fresh entry and persistent Off. An earlier intermediate run timed out on fresh entry after the correct SHA. Its cause remains unconfirmed.
+
+## Split catalog search
+
+[The split test](../tests/integration/split-search.mjs) at `6a9e2fb` used the same HTML as `627328f` and two local Rust processes with 10,000 synthetic TXT files each. Chrome discovered them via the private relay with no host addresses entered. A passive DataChannel observer recorded three selective lookup replies, each after just one catalog page. The folded Vietnamese query found the expected digest on A, ISBN-10 normalized to 9780140328721 found a unique digest on B, and the removed 2022 edition returned no result on B after restart.
+
+The initial 400 catalog pages carried up to 50 entries apiece. Disconnecting B reduced 20,000 items to 10,000. Removing two files there and bringing it back yielded 19,998. Removing one more on live A yielded 19,997. Rejoin and live refresh each delivered another 200 pages. The 800 page bodies totaled 5,267,729 bytes before framing.
+
+All 13 UI checks matched the complete expected digest lists, including two misses, decomposed Vietnamese, folded author, year and both ISBN formats. The common term spanned three reader pages at 220 hits, then 110, 219 and 218 through the changes. The reader paginated merged local listings. Cold host lookup remains bounded to 50 results per host. The separate two-million-title FTS5 test used one index. Neither check demonstrates distributed search across millions of titles or independent networks.
+
+## Reproduce both follow-ups
+
+Use a disposable export with cached dependencies, Chrome and the macOS loopback profile. Keep the original checkout and study outputs separate. From the project root after installing offline dependencies, run the following. Each export can resolve the root node_modules.
+
+```sh
+set -eu
+root="$PWD"
+mkdir -p "$root/release"
+out="$(mktemp -d "$root/release/paired.XXXXXX")"
+git show 7b1f4e2:OpenRead.html > "$out/OpenRead-1.0.1.html"
+for rev in deab8a2 627328f; do
+  mkdir "$out/$rev"
+  git archive 6a9e2fb | tar -x -C "$out/$rev"
+  git show "${rev}:OpenRead.html" > "$out/$rev/OpenRead.html"
+  cp "$out/OpenRead-1.0.1.html" "$out/$rev/"
+  cd "$out/$rev"
+  for mode in mixed same; do
+    set --
+    if [ "$mode" = mixed ]; then set -- --mixed; fi
+    for n in 1 2 3; do
+      sandbox-exec -f tests/fixtures/loopback.sb node tests/integration/autonomous-test.mjs "$@" > "$mode$n.log" 2>&1
+    done
+    node benchmarks/reader-report.mjs --pool "$mode"*.log
+  done
+  cd "$root"
+done
+cd "$out/627328f"
+export CARGO_TARGET_DIR="$out/native"
+export OPENREAD_HOST="$CARGO_TARGET_DIR/debug/openread-host"
+cargo build --offline --locked --manifest-path apps/host/Cargo.toml -j2
+sandbox-exec -f tests/fixtures/loopback.sb node tests/integration/rejoin-search.mjs
+sandbox-exec -f tests/fixtures/loopback.sb node tests/integration/rejoin-search.mjs --mixed
+sandbox-exec -f tests/fixtures/loopback.sb node tests/integration/sparse-test.mjs --more
+sandbox-exec -f tests/fixtures/loopback.sb node tests/integration/split-search.mjs
+```
+
+The original local transcripts and checksums are in `release/openread-v1-evidence/unified-peer/owner/paired/`. The branch HTML SHA-256 is `76aad7ba6e0047003dcb3d0d42cfce5cfa69ff127a494731ecfc7bfa8c7a5aee`. The isolated debug host embedded that HTML exactly once.

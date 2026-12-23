@@ -34,7 +34,7 @@ Mười mục cũ đã đánh dấu được đối chiếu lại gồm 5, 6, 10
 - [x] **12 · Tự cân bằng các mảnh chỉ mục theo năng lực peer** — Đạt cục bộ. `e0bd02c` · `peer-index.test` và `upp-routing.test` tính lại 64 vị trí theo trọng số. Theo dõi phân bố dưới tải thực.
 - [x] **13 · Tự bổ sung mảnh chỉ mục bị thiếu** — Đạt cục bộ. `b4817b1` · `index-pages.test` và `text-query.test` thay chủ đã rời, sửa trang qua mirror. Thiếu mọi bản hợp lệ vẫn phải chờ.
 - [x] **14 · Hợp nhất kết quả khi các phần mạng kết nối lại** — Đạt cục bộ. `b4817b1` · mô phỏng nối lại, giữ delta và 4.900/4.900 mục sau rút. Đo thêm với phân vùng kéo dài và máy khác.
-- [ ] **15 · Kiểm chứng tìm kiếm trên hàng triệu đầu sách và nhiều mạng thực tế** — Một phần. `ca48b80` · một chỉ mục FTS5 có 2 triệu tựa, 240/240 hit p95 4,707 ms, 20 miss, một ISBN ở 20 vị trí. Đỉnh 1.218 MiB. Còn thiếu nhiều mạng thật.
+- [ ] **15 · Kiểm chứng tìm kiếm trên hàng triệu đầu sách và nhiều mạng thực tế** — Một phần. `ca48b80` · một chỉ mục FTS5 có 2 triệu tựa, 240/240 hit p95 4,707 ms, 20 miss, một ISBN ở 20 vị trí. Đỉnh 1.218 MiB. [Thử hai host Rust](peer-handoff.md#split-catalog-search) `6a9e2fb` · Chrome qua RTC, 20.000 tựa đồng thời, 3/3 truy vấn trước khi đồng bộ xong và 13/13 danh sách đúng ID, gồm 2 lần trượt dự kiến. Sau rút và nối lại, 220 → 110 → 219 → 218 kết quả. Còn thiếu hàng triệu tựa phân tán trên nhiều mạng thật.
 
 ## Tải và duy trì bản sao
 
@@ -56,7 +56,7 @@ Mười mục cũ đã đánh dấu được đối chiếu lại gồm 5, 6, 10
 
 ## Hiệu năng
 
-- [x] **28 · Giảm lưu lượng điều khiển từ 92 KiB xuống dưới 32 KiB ở p95** — Đạt theo p95 cùng bản. `92a856b` · 100→50 giảm từ 94.271 B ban đầu qua 31.896 B xuống 31.756 B, 45/46 trong mức. Chi phí cả nhóm p95 khi có đường 325.796 B. Hỗn hợp 1.0.1 vẫn vượt ở 2/2, p95 57.440 B. Theo dõi thêm chi phí thiết lập kênh và định tuyến cũ.
+- [x] **28 · Giảm lưu lượng điều khiển từ 92 KiB xuống dưới 32 KiB ở p95** — Đạt theo p95 cùng bản. `92a856b` · 100→50 giảm từ 94.271 B ban đầu qua 31.896 B xuống 31.756 B, 45/46 trong mức. Chi phí cả nhóm p95 khi có đường 325.796 B. Lần cũ hỗn hợp 1.0.1 là 57.440 B. [So sánh riêng 12→6](peer-handoff.md#mixed-startup-comparison) `deab8a2` → `627328f` · 3 lượt mỗi cấu hình. Hỗn hợp 57.339 → 42.195 B, 6/6 SHA, 5/6 còn vượt, cùng bản 31.356 → 31.412 B, 6/6 trong mức. Tổng nhóm hỗn hợp tính cả 3 lượt cô lập tăng 828.996 → 877.664 B. Còn chi phí định tuyến cũ và lưu lượng nền.
 - [x] **29 · Tối ưu tìm kiếm không có kết quả xuống dưới 2 giây** — Đạt cục bộ. `cd736bc` · mô hình 100.000 ID, 20/20 miss đúng, p95 2.470→1.910 ms. Không áp kết quả này cho máy cô lập hoặc WAN.
 - [ ] **30 · Giới hạn RAM, CPU, dung lượng và băng thông theo thiết bị** — Một phần. `5595a3f` · [giới hạn theo ứng dụng](peer-islands.md#application-bounds). Web giữ tối đa 8 lượt đọc và 4 lượt nhận mỗi tab, giảm còn 2 và 2 khi tiết kiệm. Rust giữ 32 mảnh, 4 luồng danh mục, nhường sau 50 mục. `b9b6d74` và `ce4aee0` · [đã đo tốc độ dùng chung](#đo-hạn-mức-tải-lên-và-mô-tả-sách). Chưa có trần tổng CPU, RSS, đĩa hoặc lưu lượng toàn thiết bị.
 - [x] **31 · Tự giảm hoạt động khi thiết bị yếu, pin thấp hoặc mạng chậm** — Đạt cục bộ. `e0bd02c` · `resources.test`, `swarm.test` và `replicas.test` giảm lượt đồng thời, chỉ mục và mục tiêu. Tín hiệu thiết bị mô phỏng. Cần đo pin vật lý.
@@ -68,7 +68,7 @@ Mười mục cũ đã đánh dấu được đối chiếu lại gồm 5, 6, 10
 - [x] **34 · SDK JavaScript** — Đạt cục bộ. `cd736bc` · SDK xuất riêng đạt 14 ca, ví dụ RTC 570.000 B và rút đạt. Giữ gói trong repo.
 - [x] **35 · Client Python độc lập ở mức tải trực tiếp** — Đạt cục bộ. `cd736bc` · cùng reader Python dùng hai binding và dữ liệu chung, kiểm rút. Mẫu đọc trực tiếp cần adapter Node và Chrome.
 - [x] **36 · Đặc tả đầy đủ cho định tuyến, sao lưu và chỉ mục phân tán giữa các implementation** — Đạt trong phạm vi đã đặc tả. `3446d39` + `92a856b` · [trang ký và chuyển bản sao](peer-handoff.md) qua Chrome và chương trình riêng cùng nhóm viết, không nhập ứng dụng hoặc SDK. Vector thêm, xóa, nhận lại đúng chữ ký, cấp riêng quyền sao chép và tải 4.000 B khớp SHA. Ví dụ một trang, một tệp. Phần do bên ngoài tự viết thuộc mục 39.
-- [x] **37 · Quy tắc nâng cấp protocol và tương thích ngược** — Đạt cục bộ. `3e2434c` · `process.md`, thương lượng phiên, quay về find/search2/search và kiểm hai bản cũ. Giữ vector cũ trong lần đổi kế tiếp.
+- [x] **37 · Quy tắc nâng cấp protocol và tương thích ngược** — Đạt cục bộ. `3e2434c` · `process.md`, thương lượng phiên, quay về find/search2/search và kiểm hai bản cũ. [Kiểm lại](peer-handoff.md#mixed-startup-comparison) `627328f` · phòng hỗn hợp 1.0.1 giữ 6/6 SHA, 0/3 khi cô lập. Nguồn đầu chỉ có sách khác, nối lại đường thứ hai sau 9 giây, tìm được sau 15,823 giây với láng giềng cũ, tải đúng SHA rồi thấy rút sách. Giữ vector cũ trong lần đổi kế tiếp.
 - [x] **38 · Bộ kiểm thử để bất kỳ developer nào cũng có thể tự xác nhận tương thích** — Đạt cục bộ. `3e2434c` · `protocol/check.mjs`, Python trả kết quả, `upp-routing.test` đối chiếu web. Bộ con xác định, cần kiểm khi chạy thực tế riêng.
 - [ ] **39 · Ít nhất một implementation do bên ngoài dự án phát triển** — Chờ. `cd736bc` · client viết tách mã ứng dụng nhưng cùng dự án. Chờ triển khai thực sự do bên ngoài tự viết.
 
