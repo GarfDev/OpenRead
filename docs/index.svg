@@ -1,6 +1,6 @@
 <svg id="still" xmlns="http://www.w3.org/2000/svg" width="832" height="473.2" viewBox="0 0 640 364" role="img" aria-labelledby="title desc">
-  <title id="title">How a volunteer finds Orchard</title>
-  <desc id="desc">The first trigram orc hashes to slot 43. The volunteer checks the full query orchard against two candidates. Only The Orchard matches. Its filename is scan-01.txt.</desc>
+  <title id="title">Volunteer lookup by trigram</title>
+  <desc id="desc">In the browser’s legacy index, the first trigram orc hashes to slot 43. The volunteer checks the full query orchard against two candidates. Only The Orchard matches. Its filename is scan-01.txt.</desc>
   <style>
     svg { --page:#fcf9f2; --ink:#27241f; --soft:#665c50; --line:#cdbfae; --paper:#f2eadc; --teal:#095a4b; --mint:#d7eee3; --rust:#954025; --peach:#f9e2d4 }
     @media (prefers-color-scheme:dark) {
@@ -29,7 +29,7 @@
   <text x="38" y="55" class="head">Search</text>
   <rect x="192" y="27" width="60" height="40" rx="5" fill="var(--mint)"/>
   <text x="198" y="56" class="code" style="font-size:26px"><tspan class="good">orc</tspan>hard</text>
-  <text x="600" y="54" class="note" text-anchor="end">First 3 characters</text>
+  <text x="600" y="54" class="note" text-anchor="end">Trigram index</text>
   <path class="line" d="M222 77v30"/>
   <path class="trace prefix" d="M222 77v30" pathLength="1"/>
   <rect x="20" y="108" width="600" height="58" rx="7" fill="var(--mint)"/>
@@ -45,7 +45,7 @@
   <path d="M98 263H604" class="line"/>
   <text x="100" y="305" class="head">The Orchard</text>
   <text x="100" y="334" class="note">scan-01.txt</text>
-  <text x="602" y="313" text-anchor="end" class="good">Full match</text>
+  <text x="602" y="313" text-anchor="end" class="good">Query match</text>
   <path class="line" d="M152 312h99"/>
   <path class="trace match" d="M152 312h99" pathLength="1"/>
 </svg>

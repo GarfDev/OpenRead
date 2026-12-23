@@ -16,7 +16,7 @@ This document defines the **direct reader profile**. A reader can enter an exist
 | Direct queries    | `volunteer:true` in a compact catalog                                            | Allows a direct `find`. Otherwise filter the snapshot locally.                 |
 | Optional profiles | `indexVersion:1`, `textVersion:1`, `providers:1`, `indexPages:1`, `sparseMask:1` | Unknown or missing capabilities are unavailable. Never infer one from another. |
 
-Product releases 1.0.1 and 1.5.0 speak this profile. Product releases do not change these identifiers. The Rust host's `openread-rtc-v1` is a separate binding with different message shapes. Do not send a native request to a browser.
+Application versions 1.0.1, 1.5.0 and 1.6.0-rc.1 speak this profile. Product releases do not change these identifiers. The Rust host's `openread-rtc-v1` is a separate binding with different message shapes. Do not send a native request to a browser.
 
 ## Application rules
 

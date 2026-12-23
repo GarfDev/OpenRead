@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="780" height="585" viewBox="0 0 520 390" role="img" aria-labelledby="title desc">
+  <title id="title">One application protocol, two voluntary peer types</title>
+  <desc id="desc">Approved Nostr relays help peers find each other and set up WebRTC. Browser room v3 and native RTC v1 both support UPP 1. A reader can ask either source for a manifest and pieces. Index work and keeping a shared file copy require separate consent.</desc>
+  <style>
+    svg { --page:#fcf9f2; --ink:#27241f; --soft:#665c50; --line:#cdbfae; --paper:#f2eadc; --teal:#095a4b; --mint:#d7eee3 }
+    @media (prefers-color-scheme:dark) {
+      svg { --page:#22211f; --ink:#f8eddc; --soft:#d3c5b4; --line:#796d5d; --paper:#38332d; --teal:#94e2c4; --mint:#18453b }
+    }
+    text { font:21px Arial,sans-serif; text-anchor:middle; fill:var(--ink) }
+    .head { font:bold 25px Georgia,serif }
+    .binding { fill:var(--teal); font-weight:bold }
+    .note { font-size:20px; fill:var(--soft) }
+  </style>
+  <rect x="1" y="1" width="518" height="388" rx="14" fill="var(--page)" stroke="var(--line)"/>
+  <rect x="16" y="16" width="488" height="66" rx="8" fill="var(--paper)"/>
+  <text x="260" y="44" class="head">Approved Nostr relays</text>
+  <text x="260" y="69" class="note">Peer discovery and connection setup</text>
+  <path d="M134 82v29m252-29v29" stroke="var(--soft)" stroke-width="2" stroke-dasharray="4 4"/>
+  <g fill="var(--mint)">
+    <rect x="16" y="111" width="236" height="79" rx="8"/>
+    <rect x="268" y="111" width="236" height="79" rx="8"/>
+  </g>
+  <text x="134" y="143" class="head">Browser peer</text>
+  <text x="386" y="143" class="head">Rust peer</text>
+  <text x="134" y="173" class="binding">Room v3</text>
+  <text x="386" y="173" class="binding">Native RTC v1</text>
+  <path d="M134 190v24h252v-24m-126 24v13" stroke="var(--teal)" fill="none" stroke-width="3"/>
+  <text x="260" y="253" class="head">UPP 1 over WebRTC</text>
+  <text x="260" y="282">Lookup → manifest → verified pieces</text>
+  <path d="M28 303h464" stroke="var(--line)"/>
+  <text x="260" y="335" class="binding">Separate permissions</text>
+  <text x="260" y="364">Help index listings · Share a file copy</text>
+</svg>

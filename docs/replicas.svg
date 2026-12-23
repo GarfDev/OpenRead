@@ -1,6 +1,6 @@
 <svg id="still" xmlns="http://www.w3.org/2000/svg" width="832" height="410.8" viewBox="0 0 640 316" role="img" aria-labelledby="title desc">
-  <title id="title">When a new catalog becomes searchable</title>
-  <desc id="desc">A Rust host imports 126 summaries in three pages. It verifies the complete revision before replacing its searchable SQLite index. A failed refresh withdraws the source.</desc>
+  <title id="title">A Rust index replica stores listings</title>
+  <desc id="desc">A Rust host imports 126 summaries in three pages. It verifies the complete revision before replacing its searchable SQLite index. A failed refresh withdraws this source from the index. Serving a file copy requires a separate pin.</desc>
   <style>
     svg { --page:#fcf9f2; --ink:#27241f; --soft:#665c50; --line:#cdbfae; --paper:#f2eadc; --teal:#095a4b; --mint:#d7eee3; --rust:#954025; --peach:#f9e2d4 }
     @media (prefers-color-scheme:dark) {
@@ -27,7 +27,7 @@
     svg:target .trace { animation:none }
   </style>
   <rect x="1" y="1" width="638" height="314" rx="13" fill="var(--page)" stroke="var(--line)"/>
-  <text x="26" y="45" class="head">One catalog revision</text>
+  <text x="26" y="45" class="head">Index replica · metadata only</text>
   <text x="612" y="44" class="note" text-anchor="end">126 listings</text>
   <g text-anchor="middle">
     <rect x="26" y="68" width="224" height="63" rx="6" fill="var(--paper)"/>
@@ -48,7 +48,7 @@
   <path class="trace commit" d="M320 196v17H168v26" pathLength="1"/>
     <rect x="22" y="238" width="292" height="56" rx="6" fill="var(--mint)"/>
     <rect x="326" y="238" width="292" height="56" rx="6" fill="var(--peach)"/>
-    <text x="168" y="273" class="good">Pass · publish index</text>
+    <text x="168" y="273" class="good">Pass · swap index</text>
     <text x="472" y="273" class="bad">Fail · drop source</text>
   </g>
 </svg>

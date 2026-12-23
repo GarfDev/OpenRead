@@ -2,7 +2,7 @@
 
 [Phạm vi và cách tái hiện](unified-peer.md) · [Bộ thử và điều kiện thực địa](peer-trials.md) · [Giới hạn và kết nối lại](peer-islands.md) · [Đặc tả](../protocol/README.md)
 
-**34 đạt trong phạm vi ghi rõ, 5 một phần, 1 đang đo, 5 chờ điều kiện.** Đây là kết quả cục bộ của nhánh `work/unified-peer`. Chưa phê duyệt phát hành. Mỗi mục có căn cứ và bước tiếp theo. Mục đã đánh dấu không đại diện cho kiểm định an toàn hay kết quả WAN.
+**34 đạt trong phạm vi ghi rõ, 5 một phần, 1 đang đo, 5 chờ điều kiện.** [Bản mã nguồn v1.6.0-rc.1](1.6.0-rc.1.md) tổng hợp kết quả cục bộ của nhánh `work/unified-peer`. Chưa phê duyệt phát hành. Mỗi mục có căn cứ và bước tiếp theo. Mục đã đánh dấu không đại diện cho kiểm định an toàn hay kết quả WAN.
 
 Mười mục cũ đã đánh dấu được đối chiếu lại gồm 5, 6, 10, 11, 16, 17, 18, 33, 34, 35. Mốc trước là `04377f0`. Các mã ngắn chỉ lần thêm thay đổi hoặc mốc đo. Bản trước `b631c6f` bổ sung chào lại khi phân vùng sau các lượt `cd736bc`, `528cab2` và `9e1121c`. Đợt tiếp theo đo trên mã sản phẩm `ef3c154` và bộ thử `749ce17`. Xem [đợt chuyển giao mới nhất](peer-handoff.md) và [mốc đối chiếu](peer-parity.md), gồm cả lượt chuẩn bị trượt. Mục không có mã là điều kiện ngoài dự án. Đối chiếu phép đo Chrome theo bảng trong [kết quả](unified-peer.md#measurements), tách lượt không có đường. Giữ đóng các cổng rà soát đang dừng.
 

@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="780" height="555" viewBox="0 0 520 370" role="img" aria-labelledby="title desc">
+  <title id="title">Reader control bytes at p95 on Chrome loopback</title>
+  <desc id="desc">Three runs per configuration, six reachable requests per row. In mixed rooms with 1.0.1 the p95 fell from 57,339 to 42,195 bytes. Five of six still exceeded 32,768 bytes. In same-version rooms it rose from 31,356 to 31,412 bytes, within budget.</desc>
+  <style>
+    svg { --page:#fcf9f2; --ink:#27241f; --soft:#665c50; --line:#cdbfae; --teal:#095a4b; --rust:#954025 }
+    @media (prefers-color-scheme:dark) {
+      svg { --page:#22211f; --ink:#f8eddc; --soft:#d3c5b4; --line:#796d5d; --teal:#94e2c4; --rust:#ffb798 }
+    }
+    text { font:21px Arial,sans-serif; fill:var(--ink); font-variant-numeric:tabular-nums }
+    .head { font:bold 25px Georgia,serif }
+    .group { font-weight:bold }
+    .before { fill:var(--soft) }
+    .after { fill:var(--teal) }
+    .limit { fill:var(--rust); font-weight:bold }
+  </style>
+  <rect x="1" y="1" width="518" height="368" rx="14" fill="var(--page)" stroke="var(--line)"/>
+  <text x="21" y="37" class="head">Reader control bytes · p95</text>
+  <text x="21" y="68" class="limit">Budget 32,768 B</text>
+  <path d="M192 61H267" stroke="var(--rust)" stroke-width="2" stroke-dasharray="5 4"/>
+  <text x="21" y="108" class="group">Mixed with v1.0.1</text>
+  <text x="21" y="231" class="group">Same version</text>
+  <!-- All bars start at 92 and use 320 units per 60,000 bytes. -->
+  <g class="before">
+    <rect x="92" y="127" width="305.808" height="20" rx="3"/>
+    <rect x="92" y="250" width="167.232" height="20" rx="3"/>
+  </g>
+  <g class="after">
+    <rect x="92" y="165" width="225.04" height="20" rx="3"/>
+    <rect x="92" y="288" width="167.531" height="20" rx="3"/>
+  </g>
+  <path d="M266.763 61V313" stroke="var(--page)" stroke-width="5" stroke-dasharray="5 4"/>
+  <path d="M266.763 61V313" stroke="var(--rust)" stroke-width="2.5" stroke-dasharray="5 4"/>
+  <text x="21" y="145">Before</text>
+  <text x="21" y="183">After</text>
+  <text x="21" y="268">Before</text>
+  <text x="21" y="306">After</text>
+  <g text-anchor="end" class="group">
+    <text x="498" y="145">57,339</text>
+    <text x="498" y="183" class="limit">42,195</text>
+    <text x="498" y="268">31,356</text>
+    <text x="498" y="306" class="after">31,412</text>
+  </g>
+  <path d="M21 324H499" stroke="var(--line)"/>
+  <text x="21" y="353">Loopback · 3 runs · 6 reachable reads per row</text>
+</svg>

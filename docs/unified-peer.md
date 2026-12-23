@@ -1,6 +1,6 @@
 # Unified peer acceptance
 
-Local integration after [1.5](acceptance-1.5.md). No release or version change. A browser volunteer and a host volunteer are equal participants. Being present, stable or fast never grants extra authority. The protocol does not require any particular operator. Discovery still requires a shared approved rendezvous or a reachable existing path. Operators may choose different transport bindings.
+[Source candidate v1.6.0-rc.1](1.6.0-rc.1.md) follows the [1.5 baseline](acceptance-1.5.md). Stable distribution remains at v1.0.1. A browser volunteer and a host volunteer are equal participants. Being present, stable or fast never grants extra authority. The protocol does not require any particular operator. Discovery still requires a shared approved rendezvous or a reachable existing path. Operators may choose different transport bindings.
 
 See the [signed handoff](peer-handoff.md) and [mixed-source baseline](peer-parity.md) for the current build and the [45-item ledger](peer-ledger.md) for the prior ten checks, current evidence, revision and next step per item. [Trial kit](peer-trials.md) describes local reproduction, resource limits and the separate field plan.
 

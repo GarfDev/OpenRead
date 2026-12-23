@@ -1,5 +1,7 @@
 # ![OpenRead](docs/banner.svg)
 
+**Source candidate [v1.6.0-rc.1](docs/1.6.0-rc.1.md)** · **Latest stable downloads [v1.0.1](https://github.com/GarfDev/OpenRead/releases/tag/v1.0.1)**
+
 OpenRead is a peer-to-peer book catalog and downloader. The browser client fits in one HTML file. The optional Rust host serves a directory over HTTP, indexes other libraries and can join browsers directly over WebRTC.
 
 [Contributing](CONTRIBUTING.md) · [Wire protocol](PROTOCOL.md) · [Security](SECURITY.md) · [Rust host](apps/host/README.md) · [User guide](docs/usage.md) · [Tiếng Việt](docs/vi.md) · [Releases](https://github.com/GarfDev/OpenRead/releases/latest)
@@ -8,17 +10,37 @@ OpenRead is a peer-to-peer book catalog and downloader. The browser client fits 
 
 Search by title, author or ISBN. Results come from saved files and connected sources. Press **Enter** to focus the first result.
 
-## Try OpenRead on two computers
+## Try the stable release on two computers
 
-1. Download [OpenRead.html](https://github.com/GarfDev/OpenRead/releases/latest/download/OpenRead.html) on both computers. [Verify the file](CONTRIBUTING.md#verify-a-download) before opening it in desktop Chrome. No installation or host setup is required.
+1. Download [OpenRead.html](https://github.com/GarfDev/OpenRead/releases/download/v1.0.1/OpenRead.html) on both computers. [Verify the file](CONTRIBUTING.md#verify-a-download) before opening it in desktop Chrome. No installation or host setup is required.
 2. On the first computer, choose **Share** and select a file you have permission to distribute. Confirm permission, select **Start seeding** and keep the tab open.
 3. On the second, search for its title. Select **Download** and leave sharing unchecked.
 
 Closing the first tab stops it from seeding. To finish the download, you need a reachable source for each missing piece. Some networks block direct WebRTC connections, and you can optionally add a trusted TURN relay under **Hosts** for new connections. See [Interrupted downloads](docs/usage.md#interrupted-downloads).
 
+## Volunteer peers in the source candidate
+
+A browser or a Rust host can supply books. Neither has priority because of its implementation. [Unified Peer Protocol 1](protocol/unified.md) lets a reader use the same lookup, manifest and piece operations over two different WebRTC bindings. The reader selects a binding and capabilities per connection.
+
+![Approved Nostr relays introduce peers. Browser room v3 and native RTC v1 carry UPP 1 over WebRTC. Indexing and sharing copies require separate decisions.](docs/peers.svg)
+
+Nostr handles rendezvous. Search terms and pieces travel over the data connection. A relay acknowledgment cannot tell you whether a source has a book. A reader can use an index hint to locate a source, then verify the downloaded bytes. Sharing a copy requires its own permission. Older peers keep their existing search operations.
+
+## Reader cost on loopback
+
+![Reader control p95 fell from 57,339 to 42,195 bytes in mixed rooms and rose from 31,356 to 31,412 bytes in same-version rooms. Budget 32,768 bytes.](docs/reader-cost.svg)
+
+[Before and after the connection change](docs/peer-handoff.md#mixed-startup-comparison), three Chrome runs per configuration went from 12 profiles to 6. Each row covers six reachable cold reads. All six verified the file in each configuration. With this sample size p95 is the maximum. Control counts WebSocket and UDP bytes through verification, less one file payload.
+
+**Mixed with v1.0.1.** Two simultaneous RTC pairs fell from 2/6 reads to 0/6. **Five of six reads still exceeded 32 KiB.** Reachable group p95 fell from 76,746 to 69,848 B. Including three isolated timeouts, total group traffic across all nine request windows rose from 828,996 to 877,664 B.
+
+**Same version.** All six reads stayed within budget in both builds. These comparisons use `deab8a2` and `627328f` on one computer. They measure the setup change, with no WAN or physical mobile measurements.
+
+**Split catalogs.** [Two Rust hosts](docs/peer-handoff.md#split-catalog-search) served 10,000 synthetic titles each. Chrome matched all three early lookups and all 13 expected result lists, including Vietnamese titles, ISBNs and two misses. One query returned 220 results, then 110 after departure, 219 after rejoin and 218 after another withdrawal.
+
 ## Repository map
 
-The [unified peer integration](docs/unified-peer.md) treats volunteer browsers and hosts as equal participants. See the [acceptance ledger](docs/peer-ledger.md) for measured scope and remaining work. This branch retains the previous version labels and has no published build.
+See the [integration notes](docs/unified-peer.md) and [acceptance ledger](docs/peer-ledger.md) for test coverage and pending reviews.
 
 | Component                                               | Start here                                                                                      |
 | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
@@ -64,7 +86,7 @@ The [host integration test](tests/integration/host-test.mjs) starts loopback ser
 
 ## Discovery
 
-See [joining with an invitation](docs/usage.md#join-without-the-default-relays) and the [architecture review](docs/architecture-review.md). The [1.5 acceptance checklist](docs/acceptance-1.5.md) tracks local measurements and outstanding release gates.
+See [joining with an invitation](docs/usage.md#join-without-the-default-relays) and the [architecture review](docs/architecture-review.md). The [1.5 checklist](docs/acceptance-1.5.md) records the earlier baseline. See the [candidate notes](docs/1.6.0-rc.1.md) for the current scope.
 
 **Browser ↔ Rust.** Run `./apps/host/target/release/openread-host --share ./public-books --p2p` with a dedicated directory of redistributable files. This makes the indexed files public even if the HTTP listener is on loopback. Both clients need v0.16.0 or later for search. With v0.16.1 on both ends, the standalone HTML also loads the catalog automatically over WebRTC. If the shared 32 MiB RTC metadata budget is exhausted, use search or add the HTTPS host to browse it in full.
 
@@ -74,7 +96,7 @@ See [joining with an invitation](docs/usage.md#join-without-the-default-relays) 
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/signaling.svg#still" />
-  <img src="docs/signaling.svg" alt="Two Nostr paths. Browsers exchange WebRTC signaling. Rust hosts verify signed library addresses over HTTPS." />
+  <img src="docs/signaling.svg" alt="Browser and native peers use Nostr for WebRTC setup. Hosts can separately publish signed HTTPS origins for catalog discovery." />
 </picture>
 
 **Browser.** [Trystero](apps/web/peer-network.js) joins room `community` under `openread-p2p-v3`. STUN supplies address candidates. ICE tests the path between browsers. A green signaling indicator does not guarantee a usable data path. A user-supplied TURN server can help with restrictive networks.
@@ -87,7 +109,7 @@ The [relay panel](apps/web/relay-panel.js) tracks WebSocket state separately fro
 
 ## Search and group books
 
-A record can display **The Orchard** while the download remains `scan-01.txt`. The optional `title` comes from the share form or [openread.json](apps/host/README.md#book-titles). Without it, the browser displays the filename stem. The original `name` determines file type, screening and download name. SHA-256 identifies the file. Two peers sharing identical bytes supply one download.
+A record can display **The Orchard** while the download remains `scan-01.txt`. The optional `title` comes from the share form or [openread.json](apps/host/README.md#book-titles). Without it, the browser displays the filename stem. The original `name` determines file type, screening and download name. SHA-256 identifies the file bytes. Sources can disagree about a title or author. The details view shows provenance and keeps your local description. Two peers sharing identical bytes supply one download.
 
 [editions.js](apps/web/editions.js) groups filtered results in the browser. For example, two scans of one edition and a translation can appear under one work with two edition headings and three downloads.
 
@@ -106,9 +128,9 @@ The browser automatically loads the full catalog from each configured web host. 
 
 [peer-index.js](apps/web/peer-index.js) indexes overlapping three-character sequences from the title, original title, author, ISBN and filename, plus the exact digest. Each seeder assigns 64 slots to its connected volunteers using rendezvous hashing. Up to two volunteers hold each slot. A routing bitset helps the requester choose whom to ask.
 
-For `orchard`, a volunteer looks up `orc` and checks the entire query against each candidate. It answers from RAM. When the requester selects a result, [discovery.js](apps/web/discovery.js) asks the seeder for a temporary room ticket. The requester then connects directly to the seeder.
+In the legacy trigram index, a volunteer looking for `orchard` looks up `orc` and checks the entire query against each candidate. It answers from RAM. When the requester selects a result, [discovery.js](apps/web/discovery.js) asks the seeder for a temporary room ticket. The requester then connects directly to the seeder.
 
-Volunteering is on by default. Disabling **Help peers search** clears the in-memory index. File sharing has separate consent.
+**Help peers search** starts on and controls the in-memory volunteer index. The [signed page extension](protocol/index-pages.md) has separate choices for publishing, caching and serving pages. All three start off. Neither index authorizes file sharing.
 
 ### Rust replicas
 
@@ -123,7 +145,7 @@ Volunteering is on by default. Disabling **Help peers search** clears the in-mem
 
 A search returns up to 50 local matches and five neighboring hosts per page. The browser contacts a suggested host only after the user saves its address. Index replicas hold listings. Operators can separately [pin individual files on disk](apps/host/README.md#durable-file-copies) to serve them after the origin goes offline.
 
-Use [Contribution limits](docs/usage.md#contribution-limits) in **Hosts** to cap session replica space, upload rate and daily file uploads. Only files you choose to share can use these allowances.
+The host can [limit combined HTTP and RTC book uploads](apps/host/README.md#shared-book-upload-rate). In the browser, use [Contribution limits](docs/usage.md#contribution-limits) in **Hosts** to cap session replica space, upload rate and daily file uploads. Only files you choose to share can use these allowances.
 
 ## Piece verification and recovery
 
@@ -132,7 +154,7 @@ Use [Contribution limits](docs/usage.md#contribution-limits) in **Hosts** to cap
   <img src="docs/transport.svg" alt="Piece zero passes. A bad hash on piece one excludes the WebRTC source. The browser retries just that piece over HTTP." />
 </picture>
 
-[swarm.js](apps/web/swarm.js) pins a manifest and schedules up to four different 256 KiB pieces at once, rarest first. WebRTC and [HTTP](apps/web/webseeds.js) implement the same `request(id, index, signal)` interface. A network error puts a source on cooldown for five seconds. A wrong length or hash excludes it for the rest of the transfer.
+[swarm.js](apps/web/swarm.js) pins a manifest and schedules up to four different 256 KiB pieces at once, rarest first. WebRTC and [HTTP](apps/web/webseeds.js) implement the same `request(id, index, signal)` interface. A network error puts a source on cooldown for five seconds. A wrong length or hash excludes a direct source. For a temporary ticket the reader can request a new introduction, up to twice per transfer. Verified pieces stay available.
 
 [storage.js](apps/web/storage.js) keeps the transfer token and manifest in session storage and verified pieces in IndexedDB. On a same-tab reload within 24 hours, the client rehashes surviving pieces. The [WebKit test](tests/integration/ipad.mjs) corrupts piece 0 and drops piece 4, then checks that only those two are requested again.
 

@@ -1,6 +1,6 @@
 <svg id="still" xmlns="http://www.w3.org/2000/svg" width="832" height="436.8" viewBox="0 0 640 336" role="img" aria-labelledby="title desc">
   <title id="title">The filename boundary in WebAssembly</title>
-  <desc id="desc">Lá.pdf has six JavaScript code units but seven UTF-8 bytes. JavaScript allocates the buffer before creating its view. Rust splits the name from the PDF at byte seven. The display title never enters the buffer.</desc>
+  <desc id="desc">Lá.pdf has six JavaScript code units but seven UTF-8 bytes. JavaScript allocates the buffer before creating its view. Rust splits the name from the PDF at byte seven. The display title never enters the buffer. This check does not certify file safety.</desc>
   <style>
     svg { --page:#fcf9f2; --ink:#27241f; --soft:#665c50; --line:#cdbfae; --paper:#f2eadc; --teal:#095a4b; --mint:#d7eee3; --rust:#954025; --peach:#f9e2d4 }
     @media (prefers-color-scheme:dark) {
@@ -25,10 +25,10 @@
     svg:target .trace { animation:none }
   </style>
   <rect x="1" y="1" width="638" height="334" rx="13" fill="var(--page)" stroke="var(--line)"/>
-  <text x="25" y="46" class="head">Wasm input buffer</text>
+  <text x="25" y="46" class="head">Rust scanner · Wasm input</text>
   <text x="612" y="45" class="code" text-anchor="end">reserve(7 + N)</text>
   <text x="26" y="94" class="note">UTF-8 filename</text>
-  <text x="311" y="94" class="note">File bytes</text>
+  <text x="311" y="94" class="note">File bytes (N)</text>
   <rect x="26" y="111" width="262" height="65" rx="6" fill="var(--mint)"/>
   <rect x="294" y="111" width="320" height="65" rx="6" fill="var(--paper)"/>
   <text x="157" y="151" text-anchor="middle" class="code good">Lá.pdf</text>
@@ -43,5 +43,5 @@
   <path class="trace boundary" d="M291 109V227" pathLength="1"/>
   <rect x="214" y="227" width="154" height="44" rx="6" fill="var(--mint)"/>
   <text x="291" y="256" class="code good" text-anchor="middle">check(7)</text>
-  <text x="320" y="311" text-anchor="middle">Rust splits the buffer at byte 7.</text>
+  <text x="320" y="311" text-anchor="middle">check(7) splits the name from the file at byte 7.</text>
 </svg>

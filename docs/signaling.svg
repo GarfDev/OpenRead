@@ -1,6 +1,6 @@
 <svg id="still" xmlns="http://www.w3.org/2000/svg" width="832" height="429.0" viewBox="0 0 640 330" role="img" aria-labelledby="title desc">
-  <title id="title">Two uses of Nostr</title>
-  <desc id="desc">Browsers exchange offers and answers, then check direct connectivity. Rust hosts listen for signed origins and check the key over HTTPS. Files travel on the resulting WebRTC or HTTP connection.</desc>
+  <title id="title">WebRTC setup and HTTPS discovery</title>
+  <desc id="desc">Browser and native peers exchange WebRTC offers and answers, then check ICE connectivity. Rust hosts listen for signed origins and check the key over HTTPS. Files travel on the resulting WebRTC or HTTP connection.</desc>
   <style>
     svg { --page:#fcf9f2; --ink:#27241f; --soft:#665c50; --line:#cdbfae; --paper:#f2eadc; --teal:#095a4b; --mint:#d7eee3; --rust:#954025; --peach:#f9e2d4 }
     @media (prefers-color-scheme:dark) {
@@ -25,24 +25,24 @@
   <rect x="1" y="1" width="638" height="328" rx="13" fill="var(--page)" stroke="var(--line)"/>
   <rect x="20" y="18" width="600" height="56" rx="7" fill="var(--paper)"/>
   <g text-anchor="middle">
-    <text x="320" y="55" class="head">Nostr relays</text>
+    <text x="320" y="55" class="head">Approved Nostr relays</text>
     <path d="M320 99V304" class="line" stroke-dasharray="3 7"/>
-    <text x="165" y="115" class="code">SDP + ICE</text>
+    <text x="165" y="115" class="code">Room v3 / RTC v1</text>
     <text x="475" y="115" class="code">Kind 20743</text>
-    <text x="165" y="142" class="note">Offer and answer</text>
+    <text x="165" y="142" class="note">Offer and answer (SDP)</text>
     <text x="475" y="142" class="note">Signed HTTPS origin</text>
   <path class="line" d="M165 154v34"/>
   <path class="trace signal" d="M165 154v34" pathLength="1"/>
   <path class="line" d="M475 154v34"/>
   <path class="trace signal" d="M475 154v34" pathLength="1"/>
     <path d="m158 181 7 8 7-8m296 0 7 8 7-8" fill="none" stroke="var(--teal)" stroke-width="3"/>
-    <text x="165" y="220" class="head">Browser</text>
+    <text x="165" y="220" class="head">WebRTC peers</text>
     <text x="475" y="220" class="head">Rust host</text>
     <text x="165" y="248">Test ICE candidates</text>
     <text x="475" y="248">Verify catalog key</text>
     <rect x="28" y="266" width="274" height="44" rx="6" fill="var(--mint)"/>
     <rect x="338" y="266" width="274" height="44" rx="6" fill="var(--mint)"/>
-    <text x="165" y="295" class="good">WebRTC channel</text>
+    <text x="165" y="295" class="good">Data channel</text>
     <text x="475" y="295" class="good">HTTPS catalog</text>
   <path class="line" d="M40 310h250"/>
   <path class="trace connected" d="M40 310h250" pathLength="1"/>
