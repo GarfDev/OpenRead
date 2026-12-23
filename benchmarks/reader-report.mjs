@@ -2,7 +2,13 @@
 import { readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 
-for (const path of process.argv.slice(2)) {
+const pool = process.argv[2] === '--pool'
+const paths = process.argv.slice(pool ? 3 : 2)
+assert(paths.length && new Set(paths).size === paths.length, 'pass distinct autonomous-test logs')
+const combined = []
+const gross = []
+let fixture
+for (const path of paths) {
   const log = (await readFile(path, 'utf8'))
     .split('\n')
     .filter((s) => s.startsWith('{'))
@@ -51,6 +57,16 @@ for (const path of process.argv.slice(2)) {
       wholeWindow: rank('windowControl').windowControl,
     }
   }
+  if (pool) {
+    const key = JSON.stringify(meta)
+    fixture ??= key
+    assert.equal(key, fixture, 'pool only runs of the same fixture, browser and builds')
+    assert(log.some((row) => row.orphan && row.excluded) && log.some((row) => row.idleVisible))
+    const start = log.find((row) => row.before)
+    gross.push([start.ws + start.udp, end.ws + end.udp])
+    combined.push(...jobs)
+    continue
+  }
   console.log(
     JSON.stringify({
       digest: meta.digest,
@@ -65,4 +81,38 @@ for (const path of process.argv.slice(2)) {
     }),
   )
 }
-assert(process.argv.length > 2, 'pass one or more autonomous-test logs')
+// Pool individual requests across runs, never percentiles of percentiles.
+if (pool) {
+  const group = (rows) => {
+    if (!rows.length) return
+    const verified = rows.filter((row) => row.verified)
+    const p95 = (key, items = rows) =>
+      items.map((row) => row[key]).sort((a, b) => a - b)[Math.ceil(0.95 * items.length) - 1] ?? null
+    return {
+      n: rows.length,
+      verified: verified.length,
+      misses: rows.length - verified.length,
+      within: verified.filter((row) => row.control <= 32768).length,
+      extraPairs: rows.filter((row) => row.pairs > 1).length,
+      searchMs: p95('searchEndMs'),
+      shaMs: p95('verifiedMs', verified),
+      endMs: p95('endMs'),
+      reader: p95('control'),
+      window: p95('windowControl'),
+      totalReader: rows.reduce((n, row) => n + row.control, 0),
+      totalWindow: rows.reduce((n, row) => n + row.windowControl, 0),
+    }
+  }
+  const reachable = combined.filter((row) => row.reachable)
+  console.log(
+    JSON.stringify({
+      fixture: JSON.parse(fixture),
+      gross,
+      reachable: group(reachable),
+      current: group(reachable.filter((row) => !row.legacy)),
+      legacy: group(reachable.filter((row) => row.legacy)),
+      isolated: group(combined.filter((row) => !row.reachable)),
+      all: group(combined),
+    }),
+  )
+}

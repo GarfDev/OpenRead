@@ -55,10 +55,12 @@ function join(config, id, changed) {
   // Trystero expires unanswered offers at 57.333 s and inbound setups at 23.333 s.
   const offerLease = 58000
   const answerLease = 24000
+  const firstRetry = 15000
   let self,
     timer,
     nextDial = 0,
     lastDial,
+    firstInboundUntil = 0,
     idleAfter = 0,
     answeredBy,
     searchingSince,
@@ -108,9 +110,15 @@ function join(config, id, changed) {
       )
         continue
       if (![...entry.routes].some(([c, expiry]) => expiry > now() && online(c))) continue
-      // Let a modern newcomer initiate. Otherwise every existing neighbor
-      // can start an expensive inbound handshake for the same announcement.
-      const until = Math.max(entry.defer ?? 0, !expanded && live.size ? idleAfter : 0)
+      // Legacy neighbors can initiate at 450 ms without announcing first.
+      // Give a lone responder a short grace period. Referrals bypass it.
+      const lone = !lastDial && !live.size && roster.size === 1 && entry.returned
+      const until = Math.max(
+        entry.defer ?? 0,
+        !expanded && live.size ? idleAfter : 0,
+        lone ? joinedAt + 550 : 0,
+        !lastDial && !live.size ? firstInboundUntil : 0,
+      )
       if (!requested && until > time) {
         deferred = Math.min(deferred, until)
         continue
@@ -359,6 +367,15 @@ function join(config, id, changed) {
         !pending.has(peer)
       )
         pending.set(peer, Date.now() + answerLease)
+      // Bare directed pings can precede both presence and offer. Process
+      // them immediately but let just one inbound setup get a head start.
+      if (
+        !firstInboundUntil &&
+        !lastDial &&
+        !live.size &&
+        (typeof msg.offer === 'string' || Object.keys(msg).length === 1)
+      )
+        firstInboundUntil = Date.now() + firstCatalogWait
       client.busy = Date.now() + answerLease
       client.forward(topic, event.content)
       return
@@ -586,9 +603,9 @@ function join(config, id, changed) {
     for (const [id, expiry] of seen) if (expiry <= time) seen.delete(id)
     for (const c of clients)
       for (const [id, challenge] of c.challenges) if (!fresh(challenge)) c.challenges.delete(id)
-    // A relay can stay open throughout a partition. Retry only the signed
-    // hello, on one approved socket, while a search has no live peers.
-    if (expanded && !live.size && Date.now() >= retrySearchAt) {
+    // A connected peer may lack the book. Give an unresolved search one
+    // more hello after warmup. Only disconnected readers repeat it.
+    if (expanded && (!live.size || searchDelay === firstRetry) && Date.now() >= retrySearchAt) {
       const route = retryRoute(
         clients.filter((c) => online(c) && !c.challenges.size),
         Date.now(),
@@ -657,7 +674,7 @@ function join(config, id, changed) {
       expanded = value
       if (value) {
         searchingSince = Date.now()
-        searchDelay = 15000
+        searchDelay = firstRetry
         retrySearchAt = searchingSince + searchDelay
       }
       // A completed search can yield to the selected transfer. Idle peers
