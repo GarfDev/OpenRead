@@ -6,8 +6,7 @@ import { once } from 'node:events'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { networkInterfaces, tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { verifyEvent } from 'nostr-tools/pure'
-import { WebSocketServer } from 'ws'
+import { nativeRelay } from '../fixtures/native-relay.mjs'
 import { isolatedPage, launchChrome } from '../fixtures/private-relay.mjs'
 
 const name = 'fixture.txt'
@@ -15,39 +14,8 @@ const payload = Buffer.from('Synthetic reading sample.\n'.repeat(23000))
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex')
 const id = hash(payload)
 const errors = []
-const relay = new WebSocketServer({ host: '127.0.0.1', port: 0 })
-await once(relay, 'listening')
-const url = 'ws://127.0.0.1:' + relay.address().port
-const events = new Set()
-relay.on('connection', (socket) => {
-  socket.subs = new Map()
-  socket.on('message', (raw) => {
-    const [op, event, ...filters] = JSON.parse(raw)
-    if (op === 'REQ') {
-      socket.subs.set(event, filters)
-      socket.send(JSON.stringify(['EOSE', event]))
-      return
-    }
-    if (op === 'CLOSE') return socket.subs.delete(event)
-    if (op !== 'EVENT' || ![20744, 20745, 20746].includes(event.kind) || events.has(event.id))
-      return
-    if (!verifyEvent(event)) return errors.push('Invalid signature')
-    events.add(event.id)
-    for (const peer of relay.clients) {
-      if (peer === socket) continue
-      for (const [sub, rules] of peer.subs) {
-        if (
-          rules.some(
-            (rule) =>
-              rule.kinds?.includes(event.kind) &&
-              event.tags.some(([k, v]) => rule['#' + k]?.includes(v)),
-          )
-        )
-          peer.send(JSON.stringify(['EVENT', sub, event]))
-      }
-    }
-  })
-})
+const relay = await nativeRelay(errors)
+const { url } = relay
 
 // Observe the negotiated capability after decryption. Never log the SDP or keys.
 function observe() {
@@ -214,7 +182,6 @@ try {
     child.kill('SIGTERM')
     await exit
   }
-  for (const socket of relay.clients) socket.terminate()
   relay.close()
   await rm(dir, { recursive: true, force: true })
 }
